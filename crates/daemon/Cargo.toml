@@ -1,0 +1,26 @@
+[package]
+name = "cs2-manager"
+description = "Local CS2 manager: playbook, server control and in-game capture"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+axum = "0.8"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "fs", "sync", "signal", "net", "process", "io-util", "time"] }
+tokio-stream = { version = "0.1", features = ["sync"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = { version = "0.8", features = ["preserve_order"] }
+directories = "5"
+ureq = { version = "2", features = ["native-certs"] }
+fs2 = "0.4"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+sha2 = "0.10"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+flate2 = "1"
+tar = "0.4"
+

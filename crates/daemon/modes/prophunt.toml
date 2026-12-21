@@ -1,0 +1,150 @@
+id = "prophunt"
+name = "Prophunt"
+version = "1.0"
+description = "Hide as a prop, or seek. The whole game runs inside Angel's Prophunt Workshop maps (cs_script): props get 60 s to hide, about 30% of players seek with an M4A1-S, missed shots cost seekers health. In game: !i opens the info menu, !r rerolls your prop. Needs about 3 players or more."
+icon = "box"
+
+[settings.map]
+label = "Map"
+type = "map"
+default = ""
+help = "Leave empty to play the gamemode's maps (Prophunt Dust2, Inferno, Mirage, Nuke, Office). Only Prophunt maps work: the game is in the map."
+
+[settings.max_players]
+label = "Max players"
+type = "int"
+min = 2
+max = 64
+default = 16
+
+[settings.hide_time]
+label = "Hiding time: seekers released after (seconds) (SeekerRespawnTime)"
+type = "int"
+min = 5
+max = 120
+default = 60
+apply = "live"
+group = "Round"
+help = "How long props hide before the seekers are released. Takes effect at the next round."
+
+[settings.round_time]
+label = "Round time (minutes)"
+type = "int"
+min = 1
+max = 60
+default = 6
+apply = "live"
+group = "Round"
+help = "Takes effect at the next round. The map's forced taunts and wallhack grenades are timed for 6-minute rounds."
+
+[settings.random_seekers]
+label = "Random seekers every round (RandomSeekers)"
+type = "bool"
+default = true
+apply = "live"
+group = "Round"
+
+[settings.reroll_mid_round]
+label = "Reroll every prop mid-round (ForceReroll)"
+type = "bool"
+default = true
+apply = "live"
+group = "Props"
+help = "Halfway through, every prop becomes a new one and the seekers are blinded while props hide again."
+
+[settings.rerolls]
+label = "Rerolls per life (PropMaxRerolls)"
+type = "int"
+min = 0
+max = 10
+default = 3
+apply = "live"
+group = "Props"
+help = "How often a prop can change into another one (R or !r)."
+
+[settings.taunts]
+label = "Forced taunts (ForceTaunt)"
+type = "bool"
+default = true
+apply = "live"
+group = "Props"
+help = "Props make a sound every minute. How often is fixed by the map."
+
+[settings.clones]
+label = "Decoy clones per prop (PropMaxClones)"
+type = "int"
+min = 0
+max = 10
+default = 4
+apply = "live"
+group = "Props"
+
+[settings.miss_damage]
+label = "Health lost per missed shot (MissDamage)"
+type = "int"
+min = 0
+max = 25
+default = 2
+apply = "live"
+group = "Seekers"
+help = "A seeker's shot or knife swing that hits no prop costs this much health. 0 turns it off. The damage a hit does to a prop is fixed by the map (25 a hit: small props 25 health, medium 50, big 100)."
+
+[settings.wallhack_grenades]
+label = "Wallhack grenades (TAGrenade)"
+type = "bool"
+default = true
+apply = "live"
+group = "Seekers"
+help = "A random seeker gets a grenade that outlines nearby props, with 2 minutes and 1 minute left."
+
+[settings.knife]
+label = "Seekers get a knife"
+type = "bool"
+default = true
+apply = "live"
+group = "Seekers"
+help = "Off: seekers are released with only the M4A1-S. A seeker who has a knife already keeps it until their next release."
+
+[settings.radar]
+label = "Radar"
+type = "bool"
+default = false
+apply = "live"
+group = "Seekers"
+help = "The map turns the radar off."
+
+[cvars]
+sv_cheats = "0"
+# The map's own cfg sets the rest (teams, respawns, round rules). The plugin sends these to the map's script (say
+# !config) after each map load, since the script starts from its defaults every time.
+cs2m_ph = "1"
+cs2m_ph_hidetime = "{hide_time}"
+cs2m_ph_roundtime = "{round_time}"
+cs2m_ph_randomseekers = "{random_seekers}"
+cs2m_ph_forcereroll = "{reroll_mid_round}"
+cs2m_ph_rerolls = "{rerolls}"
+cs2m_ph_forcetaunt = "{taunts}"
+cs2m_ph_clones = "{clones}"
+cs2m_ph_missdamage = "{miss_damage}"
+cs2m_ph_tagrenade = "{wallhack_grenades}"
+cs2m_ph_knife = "{knife}"
+cs2m_ph_radar = "{radar}"
+# Hibernation resets every game cvar, the map cfg's included, and nothing runs that again.
+sv_hibernate_when_empty = "0"
+
+[launch]
+game_alias = "casual"
+map = "{map}"
+max_players = "{max_players}"
+
+# Angel's Prophunt maps; IDs and titles checked against the Steam API (all live, updated 2026-09-28 for Prophunt 2.0).
+[playlist]
+matchEnd = true
+vote = true
+maps = [
+  { map = "3758986810", title = "Prophunt Dust2" },
+  { map = "3608612434", title = "Prophunt Inferno" },
+  { map = "3615968422", title = "Prophunt Mirage" },
+  { map = "3711322683", title = "Prophunt Nuke" },
+  { map = "3644811896", title = "Prophunt Office" },
+]

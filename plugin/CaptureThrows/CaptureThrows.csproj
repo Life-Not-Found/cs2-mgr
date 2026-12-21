@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- Match the target framework of the CounterStrikeSharp release you installed
+         (net8.0 for older releases, net10.0 for current ones). -->
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>CaptureThrows</AssemblyName>
+    <RootNamespace>CaptureThrows</RootNamespace>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <!-- No folder names of the PC it was built on in the DLL. -->
+    <PathMap>$(MSBuildProjectDirectory)=/CaptureThrows</PathMap>
+  </PropertyGroup>
+  <!-- A Release build also replaces the copy the manager embeds (crates/daemon/plugin), so a manager built
+       afterwards carries this plugin; commit it with the plugin change. -->
+  <Target Name="CopyToManager" AfterTargets="Build" Condition="'$(Configuration)' == 'Release'">
+    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(MSBuildProjectDirectory)/../../crates/daemon/plugin" />
+  </Target>
+  <ItemGroup>
+    <PackageReference Include="CounterStrikeSharp.API" Version="1.0.*" />
+  </ItemGroup>
+</Project>

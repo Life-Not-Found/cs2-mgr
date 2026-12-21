@@ -1,0 +1,5 @@
+# The same line endings everywhere: these files are built into the program.
+* text=auto eol=lf
+*.dll binary
+*.jpg binary
+*.png binary

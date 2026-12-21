@@ -1,0 +1,36 @@
+id = "casual"
+name = "Casual"
+version = "1.0"
+description = "Casual rules: bigger teams, no friendly fire. Cheats off."
+icon = "users"
+
+[settings.map]
+label = "Map"
+type = "map"
+default = "de_dust2"
+
+[settings.max_players]
+label = "Max players"
+type = "int"
+min = 2
+max = 64
+default = 20
+
+[settings.bots]
+label = "Bots"
+type = "int"
+min = 0
+max = 20
+default = 0
+apply = "live"
+
+[cvars]
+mp_team_intro_type = "none"   # no team walk-out animation when the first round starts
+sv_cheats = "0"
+bot_quota_mode = "normal"
+bot_quota = "{bots}"
+
+[launch]
+game_alias = "casual"
+map = "{map}"
+max_players = "{max_players}"

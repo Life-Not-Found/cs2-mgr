@@ -1,0 +1,117 @@
+id = "surf"
+name = "Surf"
+version = "1.0"
+description = "High air acceleration and no stamina loss. Surf maps come from the Workshop: paste the map's ID or build a playlist. Timer, speed and keys on screen by SharpTimer."
+icon = "wave"
+
+[settings.map]
+label = "Surf map (Workshop ID)"
+type = "map"
+default = ""
+required = true
+help = "The number at the end of the map's Workshop link (…?id=123456789), or a map name already on the server."
+
+[settings.difficulty]
+label = "Difficulty"
+type = "enum"
+options = [ { label = "Fun", value = 800 }, { label = "Easy", value = 400 },
+            { label = "Skill (classic)", value = 150 }, { label = "Hard", value = 100 } ]
+default = 150
+apply = "map"
+help = "Air acceleration. SharpTimer takes it on the next map load, so a change waits for the next map."
+
+[settings.autobhop]
+label = "Auto bunnyhop"
+type = "bool"
+default = false
+apply = "live"
+
+[settings.sharptimer]
+label = "Timer and HUD by SharpTimer"
+type = "bool"
+default = true
+group = "Timer and HUD (SharpTimer)"
+apply = "live"
+help = "SharpTimer, a surf timer plugin the manager installs with the in-game plugin: run timer with personal bests from the map's zones, speed and keys in the middle of the screen, !r back to the start. It stays loaded in every preset; off, it is hidden and leaves the game alone."
+
+[settings.st_timer]
+label = "Show the timer"
+type = "bool"
+default = true
+apply = "live"
+group = "Timer and HUD (SharpTimer)"
+
+[settings.st_speed]
+label = "Show speed"
+type = "bool"
+default = true
+apply = "live"
+group = "Timer and HUD (SharpTimer)"
+
+[settings.st_keys]
+label = "Show keys pressed"
+type = "bool"
+default = true
+apply = "live"
+group = "Timer and HUD (SharpTimer)"
+
+[settings.st_sync]
+label = "Show strafe sync %"
+type = "bool"
+default = false
+apply = "live"
+group = "Timer and HUD (SharpTimer)"
+
+[settings.st_mapinfo]
+label = "Show map name, tier and type"
+type = "bool"
+default = true
+apply = "live"
+group = "Timer and HUD (SharpTimer)"
+
+[settings.max_players]
+label = "Max players"
+type = "int"
+min = 1
+max = 64
+default = 16
+
+[cvars]
+sv_cheats = "0"
+cs2m_no_warmup = "1"
+sv_airaccelerate = "{difficulty}"
+sv_accelerate = "10"
+sv_autobunnyhopping = "{autobhop}"
+sv_enablebunnyhopping = "1"
+sv_maxvelocity = "3500"
+sv_staminajumpcost = "0"
+sv_staminalandcost = "0"
+sv_falldamage_scale = "0"
+mp_freezetime = "0"
+mp_team_intro_type = "none"
+mp_roundtime = "60"
+mp_respawn_on_death_ct = "1"
+mp_respawn_on_death_t = "1"
+mp_ignore_round_win_conditions = "1"
+bot_quota = "0"
+sharptimer_enable_timer_hud = "{st_timer}"
+sharptimer_enable_velocity_hud = "{st_speed}"
+sharptimer_enable_keys_hud = "{st_keys}"
+sharptimer_enable_strafesync_hud = "{st_sync}"
+sharptimer_enable_map_name_hud = "{st_mapinfo}"
+sharptimer_enable_map_tier_hud = "{st_mapinfo}"
+sharptimer_enable_map_type_hud = "{st_mapinfo}"
+# No ranks (decided for surf): no rank icons, tags, !rank or !top; no chat adverts.
+sharptimer_enable_rankicons_hud = "0"
+sharptimer_rank_enabled = "0"
+sharptimer_top_enabled = "0"
+sharptimer_display_rank_tags_chat = "0"
+sharptimer_display_rank_tags_scoreboard = "0"
+sharptimer_ad_messages_enabled = "0"
+sharptimer_ad_sr_enabled = "0"
+
+[launch]
+game_alias = "casual"
+map = "{map}"
+max_players = "{max_players}"
+sharptimer = "{sharptimer}"

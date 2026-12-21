@@ -1,0 +1,142 @@
+using CounterStrikeSharp.API.Core;
+using CounterStrikeSharp.API.Modules.Admin;
+using CounterStrikeSharp.API.Modules.Cvars;
+using CounterStrikeSharp.API.Modules.Utils;
+
+namespace CaptureThrows;
+
+/// <summary>
+/// /menu: like a CLI's help. With no argument, every command this player may use here, one line each with what it
+/// does. /menu &lt;group&gt; lists the group with usage; /menu &lt;command&gt; shows its usage, what it does and how to bind it.
+/// Admins see which commands are theirs only in this gamemode, and the admin options (-f, /rcon).
+/// </summary>
+public partial class CaptureThrowsPlugin
+{
+  private record HelpCmd(string Group, string Name, string Args, string What, string More = "", string AdminMore = "", string Alias = "");
+
+  private static readonly HelpCmd[] HelpCmds =
+  {
+    new("General", "s", "[name]", "stop and keep what you're doing", "Keeps your /rec recording or your last throw. Training jumps or boosts: the last try you made replaces the recording (admins). Stops the lineup trainer.", Alias: "save"),
+    new("General", "c", "", "cancel what's running", "A round restart countdown, your map vote, your recording, the trainer.", Alias: "cancel"),
+    new("Practice", "noclip", "", "fly through walls, on/off", "Keeps your speed when it turns off.", Alias: "nc"),
+    new("Practice", "waypoint", "", "remember this spot", "One spot, until the map changes. /w takes you back to it."),
+    new("Practice", "w", "", "back to your waypoint", "While a /rec runs it starts your try again: a skill jump or boost then starts at the waypoint."),
+    new("Practice", "god", "", "take no damage, on/off"),
+    new("Practice", "bot", "", "an enemy bot on your spot, with your weapon", "It stands there every round and does not shoot. If this gamemode lets you kill it, it comes back on the same spot. /kickbot all removes them."),
+    new("Practice", "kickbot", "[all]", "kick the bot you aim at", "/kickbot all kicks every bot you placed.", Alias: "k"),
+    new("Practice", "crouchbot", "[all]", "crouch or stand the bot you aim at", "/crouchbot all does every placed bot."),
+    new("Practice", "boost", "[stand]", "a bot to stand on, where you look", "It crouches there. Get on its head and jump: it stands up under you. Look down: it is right under you. On its head, /boost again: it crouches or stands up. /boost stand: it stands and stays standing. /rec records what you do from there, /train boosts trains it."),
+    new("Practice", "clear", "", "remove smokes and fires"),
+    new("Practice", "rethrow", "", "throw your last grenade again", "Needs cheats on (the Practice gamemode)."),
+    new("Practice", "last", "", "back to where you threw your last grenade"),
+    new("Lineups", "rec", "[round [-f]] [name]", "record a lineup, route, boost or skill jump; /s keeps it",
+      "Throw, run-up included: a lineup (the last throw from a spot). Walk without throwing: a route. Walk far (1200 units) and throw: both. Stand still, jump on someone's head and go on from there: a boost, up to where you stand when you /s. Stand still, jump somewhere and stop there: a skill jump. Missed? Try again, the last try counts. Saved as the wrong one? /s jump or /s route changes it. /rec round starts it with the round (10 s restart, 3 s freeze). /c drops it.",
+      "Admins: /rec round -f restarts at once."),
+    new("Lineups", "name", "<name>", "rename the lineup you saved last"),
+    new("Lineups", "lineups", "", "this map's lineups, numbered"),
+    new("Lineups", "l", "<number>", "go to a lineup from /lineups (/l 3 or /l3)", "Puts you on the spot with the aim and the grenade in hand."),
+    new("Trainer", "train", "[jumps|boosts|reset|easy|medium|hard]", "the trainer, on/off: lineups, or jumps or boosts",
+      "jumps, boosts: this map's skill jumps or boosts (/train jumps 2 starts at the second); you go back to the start after every try, and a bot stands in for your teammate. Lineups: land each lineup a few times, then the next one, map after map. reset: back on the exact spot and aim. /s: the last jump or boost you made replaces its recording (admins). easy: on the spot, aimed. medium: on the spot. hard: near the spot, and it doesn't say how to throw. Jumps and boosts: easy draws a trail to follow and a green circle where it ends, medium only the circle, hard nothing. Lineups, jumps and boosts each keep their own difficulty: /train hard sets the one you are training, /train jumps hard that one, /train mode shows all three."),
+    new("Trainer", "next", "", "trainer: the next one", "Skips this lineup, jump or boost. /n votes no while a map vote runs.", Alias: "n"),
+    new("Trainer", "hint", "", "trainer: help with this one", "Lineups: on hard how to throw it, then the spot, then the aim; on medium the aim. Jumps and boosts: on hard where it ends, then the trail; on medium the trail. Only for the one you are on."),
+    new("Trainer", "jumps", "", "this map's skill jumps, numbered"),
+    new("Trainer", "boosts", "", "this map's boosts, numbered", "/train boosts trains them."),
+    new("Maps", "map", "[number|next] [-f]", "the maps; /map 2 starts a vote to change", "Everyone votes !yes or !no for 20 s. Alone on the server it changes at once.",
+      "Admins: -f changes at once."),
+    new("Admin", "rcon", "<command>", "run a server command"),
+  };
+
+  private static readonly string[] HelpGroups = { "General", "Practice", "Lineups", "Trainer", "Maps", "Admin" };
+
+  /// <summary>Commands this player can use right now: allowed for them in the gamemode, /rcon for full admins.</summary>
+  private IEnumerable<HelpCmd> HelpFor(CCSPlayerController p) => HelpCmds.Where(c =>
+    (c.Group == "Admin" ? IsRoot(p) : CanUse(p, c.Name))
+    && (c.Name != "rethrow" || ConVar.Find("sv_cheats")?.GetPrimitiveValue<bool>() == true));
+
+  /// <summary>Admin parts of a command (the -f force) are left out for everyone else.</summary>
+  private static string Use(HelpCmd c, bool admin)
+  {
+    var args = admin ? c.Args : c.Args.Replace(" [-f]", "");
+    return Names(c) + (args == "" ? "" : $" {ChatColors.Grey}{args}{ChatColors.Default}");
+  }
+
+  /// <summary>"/s, /save": the command and its other name.</summary>
+  private static string Names(HelpCmd c) =>
+    $"{ChatColors.Green}/{c.Name}{ChatColors.Default}" + (c.Alias == "" ? "" : $", {ChatColors.Green}/{c.Alias}{ChatColors.Default}");
+
+  /// <summary>Shown to admins after commands that only admins may use in this gamemode.</summary>
+  private string AdminTag(HelpCmd c) => c.Group != "Admin" && CmdLevel(c.Name) == 2 ? $" {ChatColors.Grey}(admins){ChatColors.Default}" : "";
+
+  private static string MoreFor(HelpCmd c, bool admin) => admin && c.AdminMore != "" ? (c.More + " " + c.AdminMore).Trim() : c.More;
+
+  private void Menu(CCSPlayerController p, string arg)
+  {
+    var cmds = HelpFor(p).ToList();
+    var admin = IsRoot(p);
+    var a = arg.Trim().TrimStart('/').ToLowerInvariant();
+    if (a.StartsWith("css_")) a = a[4..];
+
+    if (a == "" && TrainingMenu(p)) return;
+    if (a is "" or "all")
+    {
+      // Every command this gamemode allows, one line each with what it does.
+      p.PrintToChat(Tag + $"Commands  {ChatColors.Grey}/menu <command> for how to use one{ChatColors.Default}");
+      foreach (var c in cmds) p.PrintToChat($" {Names(c)}  {Extra(p, c)}{AdminTag(c)}");
+      if (cmds.Count == 0) p.PrintToChat(" No commands in this gamemode.");
+      return;
+    }
+
+    var group = HelpGroups.FirstOrDefault(g => g.ToLowerInvariant() == a || (a == "lineup" && g == "Lineups"));
+    if (group != null)
+    {
+      var rows = cmds.Where(c => c.Group == group).ToList();
+      p.PrintToChat(Tag + $"{ChatColors.Gold}{group.ToUpperInvariant()}{ChatColors.Default}");
+      if (rows.Count == 0) p.PrintToChat(" Switched off in this gamemode.");
+      foreach (var c in rows) p.PrintToChat($" {Use(c, admin)}  {ChatColors.Grey}-{ChatColors.Default} {Extra(p, c)}{AdminTag(c)}");
+      return;
+    }
+
+    // Admin commands do not exist for everyone else, not even as "admins only".
+    var cmd = HelpCmds.FirstOrDefault(c => (c.Name == a || c.Alias == a) && (c.Group != "Admin" || IsRoot(p)));
+    if (cmd == null) { p.PrintToChat(Tag + $"No command {ChatColors.Green}/{a}{ChatColors.Default}. {ChatColors.Green}/menu{ChatColors.Default} lists them."); return; }
+    if (!cmds.Contains(cmd))
+    {
+      p.PrintToChat(Tag + $"{ChatColors.Green}/{cmd.Name}{ChatColors.Default} is not available here"
+        + (cmd.Name == "rethrow" && CanUse(p, "rethrow") ? " (needs cheats on)."
+          : CmdLevel(cmd.Name) == 2 ? ": for admins in this gamemode." : ": switched off in this gamemode."));
+      return;
+    }
+    p.PrintToChat(Tag + $"Usage: {Use(cmd, admin)}{AdminTag(cmd)}");
+    var more = MoreFor(cmd, admin);
+    p.PrintToChat($" {Extra(p, cmd)}" + (more == "" ? "" : $" {ChatColors.Grey}{more}{ChatColors.Default}"));
+    p.PrintToChat($" {ChatColors.Grey}Key: bind <key> \"css_{cmd.Name}\"{ChatColors.Default}");
+  }
+
+  /// <summary>While training, /menu only shows what is of use there; /menu all shows the rest. False when not training.</summary>
+  private bool TrainingMenu(CCSPlayerController p)
+  {
+    var s = State(p);
+    if (s.Jump == null && s.Train == null || !CanUse(p, "train")) return false;
+    var one = s.Jump == null ? "lineup" : Things(s.Jump.Boosts, 1);
+    var mode = s.Jump == null ? ModeFor(p) : JumpMode(p, s.Jump);
+    void Row(string cmd, string what) => p.PrintToChat($" {ChatColors.Green}{cmd}{ChatColors.Default}  {what}");
+    p.PrintToChat(Tag + $"Training {(s.Jump == null ? "lineups" : Things(s.Jump.Boosts))}  {ChatColors.Grey}/menu all for every command{ChatColors.Default}");
+    Row("/n, /next", $"next {one}");
+    Row("/train reset", s.Jump == null ? "back on the spot and aim" : "back to the start");
+    if (mode != "easy") Row("/hint", s.Jump == null ? "help with this lineup" : mode == "hard" ? "show where it ends" : "show the trail");
+    Row("/train easy|medium|hard", $"difficulty (now {(s.Jump == null ? OwnMode(p) : OwnMode(p, s.Jump.Boosts ? Kind.Boosts : Kind.Jumps))})");
+    if (s.Jump != null && MaySave(p)) Row("/s, /save", "your last made try replaces the recording");
+    if (s.Jump != null) Row(s.Jump.Boosts ? "/boosts" : "/jumps", $"this map's {Things(s.Jump.Boosts)}");
+    else if (CanUse(p, "lineups")) Row("/lineups", "this map's lineups");
+    Row("/c, /train", "stop the trainer");
+    return true;
+  }
+
+  /// <summary>A command's line, with its current state where it has one.</summary>
+  private string Extra(CCSPlayerController p, HelpCmd c) => c.Name switch
+  {
+    "god" => $"{c.What} (now {(GodFor(p) ? "on" : "off")})",
+    "train" => State(p) switch { { Train: not null } => "stop the lineup trainer", { Jump: { } j } => $"stop the {Things(j.Boosts, 1)} trainer", _ => "start the lineup trainer; jumps, boosts: those" },
+    _ => c.What,
+  };
+}

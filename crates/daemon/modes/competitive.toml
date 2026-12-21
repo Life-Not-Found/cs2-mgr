@@ -1,0 +1,53 @@
+id = "competitive"
+name = "Competitive"
+version = "1.0"
+description = "Standard 5v5 rules. Cheats off."
+icon = "trophy"
+
+[settings.map]
+label = "Map"
+type = "map"
+default = "de_dust2"
+
+[settings.max_players]
+label = "Max players"
+type = "int"
+min = 2
+max = 64
+default = 10
+
+[settings.max_rounds]
+label = "Match length"
+type = "enum"
+options = [ { label = "MR12 (24 rounds)", value = 24 }, { label = "MR15 (30 rounds)", value = 30 } ]
+default = 24
+apply = "map"
+group = "Match"
+
+[settings.overtime]
+label = "Overtime"
+type = "bool"
+default = true
+apply = "map"
+group = "Match"
+
+[settings.bots]
+label = "Bots"
+type = "int"
+min = 0
+max = 10
+default = 0
+apply = "live"
+group = "Match"
+
+[cvars]
+sv_cheats = "0"
+mp_maxrounds = "{max_rounds}"
+mp_overtime_enable = "{overtime}"
+bot_quota_mode = "normal"
+bot_quota = "{bots}"
+
+[launch]
+game_alias = "competitive"
+map = "{map}"
+max_players = "{max_players}"

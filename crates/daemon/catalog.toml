@@ -1,0 +1,1478 @@
+# Server settings any preset can add on top of its gamemode (the preset editor's "Server settings" section).
+# Same format as a gamemode's [settings]; the setting id is the cvar it sets. `default` is only the value the field
+# starts with when added. Everything here applies live; a few take effect at the next round or match.
+id = "catalog"
+name = "Server settings"
+
+[settings.hostname]
+label = "Server name"
+type = "string"
+default = "CS2 Manager server"
+apply = "live"
+group = "Server"
+
+[settings.sv_password]
+label = "Password"
+type = "string"
+default = ""
+apply = "live"
+group = "Server"
+help = "Players need it to join. Stored in the manager's presets.json as plain text."
+
+[settings.sv_visiblemaxplayers]
+label = "Player slots shown in the browser"
+type = "int"
+min = -1
+max = 64
+default = -1
+apply = "live"
+group = "Server"
+help = "-1 shows the real maximum."
+
+[settings.sv_hibernate_when_empty]
+label = "Sleep when empty"
+type = "bool"
+default = true
+help = "Sleeping resets the game settings; the manager applies the preset again when the server wakes up."
+apply = "live"
+group = "Server"
+
+[settings.sv_allow_votes]
+label = "Allow votes"
+type = "bool"
+default = true
+apply = "live"
+group = "Server"
+
+[settings.mp_autokick]
+label = "Kick idle players and team killers"
+type = "bool"
+default = true
+apply = "live"
+group = "Server"
+
+[settings.mp_maxrounds]
+label = "Rounds per match"
+type = "int"
+min = 1
+max = 99
+default = 24
+apply = "live"
+group = "Match"
+help = "Takes effect for the next match (mp_restartgame 1 starts one)."
+
+[settings.mp_match_can_clinch]
+label = "End the match when it is decided"
+type = "bool"
+default = true
+apply = "live"
+group = "Match"
+
+[settings.mp_overtime_enable]
+label = "Overtime"
+type = "bool"
+default = false
+apply = "live"
+group = "Match"
+
+[settings.mp_overtime_maxrounds]
+label = "Overtime rounds"
+type = "int"
+min = 2
+max = 30
+default = 6
+apply = "live"
+group = "Match"
+
+[settings.mp_halftime]
+label = "Switch sides at half time"
+type = "bool"
+default = true
+apply = "live"
+group = "Match"
+
+[settings.mp_halftime_duration]
+label = "Half time, seconds"
+type = "float"
+min = 0
+max = 300
+default = 15
+apply = "live"
+group = "Match"
+
+[settings.mp_roundtime]
+label = "Round time, minutes"
+type = "float"
+min = 0.5
+max = 60
+default = 1.92
+apply = "live"
+group = "Match"
+help = "Hostage and other maps. Takes effect next round."
+
+[settings.mp_roundtime_defuse]
+label = "Round time on bomb maps, minutes"
+type = "float"
+min = 0.5
+max = 60
+default = 1.92
+apply = "live"
+group = "Match"
+help = "Takes effect next round."
+
+[settings.mp_freezetime]
+label = "Freeze time, seconds"
+type = "int"
+min = 0
+max = 60
+default = 15
+apply = "live"
+group = "Match"
+
+[settings.mp_round_restart_delay]
+label = "Pause between rounds, seconds"
+type = "float"
+min = 0
+max = 30
+default = 7
+apply = "live"
+group = "Match"
+
+[settings.mp_ignore_round_win_conditions]
+label = "Rounds never end"
+type = "bool"
+default = false
+apply = "live"
+group = "Match"
+
+[settings.mp_fraglimit]
+label = "Kills to win (0 off)"
+type = "int"
+min = 0
+max = 1000
+default = 0
+apply = "live"
+group = "Match"
+
+[settings.mp_warmup_online_enabled]
+label = "Warmup at the start"
+type = "bool"
+default = true
+apply = "live"
+group = "Match"
+
+[settings.mp_warmuptime]
+label = "Warmup, seconds"
+type = "int"
+min = 0
+max = 99999
+default = 60
+apply = "live"
+group = "Match"
+
+[settings.mp_warmup_pausetimer]
+label = "Warmup never ends"
+type = "bool"
+default = false
+apply = "live"
+group = "Match"
+
+[settings.mp_match_restart_delay]
+label = "End-of-match screen, seconds"
+type = "int"
+min = 0
+max = 300
+default = 15
+apply = "live"
+group = "Match"
+
+[settings.mp_win_panel_display_time]
+label = "Win panel, seconds"
+type = "float"
+min = 0
+max = 60
+default = 3
+apply = "live"
+group = "Match"
+
+[settings.mp_team_intro_type]
+label = "Team intro animation"
+type = "enum"
+options = [ { label = "Off", value = "none" }, { label = "CS2 default (with half time)", value = "auto" }, { label = "Always", value = "normal" } ]
+default = "none"
+apply = "live"
+group = "Match"
+help = "The teams walking out before the first round. Practice, Casual and Surf turn it off."
+
+[settings.mp_display_kill_assists]
+label = "Show assists in the kill feed"
+type = "bool"
+default = true
+apply = "live"
+group = "Match"
+
+[settings.mp_teamname_1]
+label = "CT team name"
+type = "string"
+default = ""
+apply = "live"
+group = "Match"
+
+[settings.mp_teamname_2]
+label = "T team name"
+type = "string"
+default = ""
+apply = "live"
+group = "Match"
+
+[settings.mp_startmoney]
+label = "Start money"
+type = "int"
+min = 0
+max = 65535
+default = 800
+apply = "live"
+group = "Economy"
+
+[settings.mp_maxmoney]
+label = "Max money"
+type = "int"
+min = 0
+max = 65535
+default = 16000
+apply = "live"
+group = "Economy"
+
+[settings.mp_afterroundmoney]
+label = "Money everyone gets after each round"
+type = "int"
+min = 0
+max = 65535
+default = 0
+apply = "live"
+group = "Economy"
+
+[settings.mp_buytime]
+label = "Buy time, seconds"
+type = "int"
+min = 0
+max = 99999
+default = 20
+apply = "live"
+group = "Economy"
+
+[settings.mp_buy_anywhere]
+label = "Buy anywhere"
+type = "bool"
+default = false
+apply = "live"
+group = "Economy"
+
+[settings.mp_free_armor]
+label = "Free armor"
+type = "enum"
+default = 0
+apply = "live"
+group = "Economy"
+options = [ { label = "None", value = 0 }, { label = "Kevlar", value = 1 }, { label = "Kevlar and helmet", value = 2 } ]
+
+[settings.mp_friendlyfire]
+label = "Friendly fire"
+type = "bool"
+default = false
+apply = "live"
+group = "Teams and players"
+
+[settings.mp_teammates_are_enemies]
+label = "Free for all (teammates are enemies)"
+type = "bool"
+default = false
+apply = "live"
+group = "Teams and players"
+
+[settings.mp_autoteambalance]
+label = "Auto team balance"
+type = "bool"
+default = true
+apply = "live"
+group = "Teams and players"
+
+[settings.mp_limitteams]
+label = "Max player difference between teams (0 = off)"
+type = "int"
+min = 0
+max = 30
+default = 2
+apply = "live"
+group = "Teams and players"
+
+[settings.mp_respawn_on_death_ct]
+label = "Respawn CTs"
+type = "bool"
+default = false
+apply = "live"
+group = "Teams and players"
+
+[settings.mp_respawn_on_death_t]
+label = "Respawn Ts"
+type = "bool"
+default = false
+apply = "live"
+group = "Teams and players"
+
+[settings.mp_randomspawn]
+label = "Random spawns"
+type = "enum"
+default = 0
+apply = "live"
+group = "Teams and players"
+options = [ { label = "Off", value = 0 }, { label = "Both teams", value = 1 }, { label = "Ts only", value = 2 }, { label = "CTs only", value = 3 } ]
+
+[settings.mp_forcecamera]
+label = "Dead players can watch"
+type = "enum"
+default = 1
+apply = "live"
+group = "Teams and players"
+options = [ { label = "Anyone", value = 0 }, { label = "Own team", value = 1 }, { label = "Own team, first person only", value = 2 } ]
+
+[settings.bot_quota]
+label = "Bots"
+type = "int"
+min = 0
+max = 64
+default = 0
+apply = "live"
+group = "Bots"
+
+[settings.bot_quota_mode]
+label = "Bot count means"
+type = "enum"
+default = "normal"
+apply = "live"
+group = "Bots"
+options = [ { label = "Exactly this many bots", value = "normal" }, { label = "Fill up to this many players", value = "fill" }, { label = "One bot per human", value = "match" } ]
+
+[settings.bot_difficulty]
+label = "Bot difficulty"
+type = "enum"
+default = 1
+apply = "live"
+group = "Bots"
+options = [ { label = "Easy", value = 0 }, { label = "Normal", value = 1 }, { label = "Hard", value = 2 }, { label = "Expert", value = 3 } ]
+help = "Applies to bots added after the change."
+
+[settings.bot_join_after_player]
+label = "Bots wait for a human"
+type = "bool"
+default = true
+apply = "live"
+group = "Bots"
+
+[settings.bot_chatter]
+label = "Bot chatter"
+type = "enum"
+default = "normal"
+apply = "live"
+group = "Bots"
+options = [ { label = "Off", value = "off" }, { label = "Radio only", value = "radio" }, { label = "Minimal", value = "minimal" }, { label = "Normal", value = "normal" } ]
+
+[settings.bot_knives_only]
+label = "Bots use knives only"
+type = "bool"
+default = false
+apply = "live"
+group = "Bots"
+
+[settings.bot_pistols_only]
+label = "Bots use pistols only"
+type = "bool"
+default = false
+apply = "live"
+group = "Bots"
+
+[settings.sv_gravity]
+label = "Gravity"
+type = "float"
+min = 0
+max = 4000
+default = 800
+apply = "live"
+group = "Movement"
+
+[settings.sv_airaccelerate]
+label = "Air acceleration"
+type = "float"
+min = 0
+max = 10000
+default = 12
+apply = "live"
+group = "Movement"
+help = "Surf servers use 150 to 800+."
+
+[settings.sv_accelerate]
+label = "Ground acceleration"
+type = "float"
+min = 0
+max = 100
+default = 5.5
+apply = "live"
+group = "Movement"
+
+[settings.sv_friction]
+label = "Ground friction"
+type = "float"
+min = 0
+max = 100
+default = 5.2
+apply = "live"
+group = "Movement"
+
+[settings.sv_maxspeed]
+label = "Max speed"
+type = "float"
+min = 0
+max = 2000
+default = 320
+apply = "live"
+group = "Movement"
+
+[settings.sv_autobunnyhopping]
+label = "Auto bunnyhop (hold jump)"
+type = "bool"
+default = false
+apply = "live"
+group = "Movement"
+
+[settings.sv_enablebunnyhopping]
+label = "No speed cap when bunnyhopping"
+type = "bool"
+default = false
+apply = "live"
+group = "Movement"
+
+[settings.sv_staminamax]
+label = "Stamina max"
+type = "float"
+min = 0
+max = 100
+default = 80
+apply = "live"
+group = "Movement"
+
+[settings.sv_staminajumpcost]
+label = "Stamina cost per jump"
+type = "float"
+min = 0
+max = 1
+default = 0.08
+apply = "live"
+group = "Movement"
+help = "0 with the landing cost at 0 removes the slowdown after jumps."
+
+[settings.sv_staminalandcost]
+label = "Stamina cost per landing"
+type = "float"
+min = 0
+max = 1
+default = 0.05
+apply = "live"
+group = "Movement"
+
+[settings.sv_falldamage_scale]
+label = "Fall damage scale"
+type = "float"
+min = 0
+max = 10
+default = 1
+apply = "live"
+group = "Movement"
+
+[settings.sv_cheats]
+label = "Cheats (noclip, give, rethrow)"
+type = "bool"
+default = false
+apply = "live"
+group = "Practice"
+
+[settings.sv_infinite_ammo]
+label = "Infinite ammo"
+type = "enum"
+default = 0
+apply = "live"
+group = "Practice"
+options = [ { label = "Off", value = 0 }, { label = "Never reload", value = 1 }, { label = "Endless reserve", value = 2 } ]
+
+[settings.ammo_grenade_limit_total]
+label = "Grenades a player can carry"
+type = "int"
+min = 0
+max = 20
+default = 4
+apply = "live"
+group = "Practice"
+
+[settings.sv_grenade_trajectory_prac_trailtime]
+label = "Grenade flight path, seconds (0 = off)"
+type = "int"
+min = 0
+max = 8
+default = 8
+apply = "live"
+group = "Practice"
+
+[settings.sv_grenade_trajectory_prac_pipreview]
+label = "Picture-in-picture landing preview"
+type = "bool"
+default = false
+apply = "live"
+group = "Practice"
+
+[settings.sv_showimpacts]
+label = "Show bullet impacts"
+type = "enum"
+default = 0
+apply = "live"
+group = "Practice"
+options = [ { label = "Off", value = 0 }, { label = "Client and server", value = 1 }, { label = "Client", value = 2 }, { label = "Server", value = 3 } ]
+
+[settings.sv_alltalk]
+label = "Both teams hear each other"
+type = "bool"
+default = false
+apply = "live"
+group = "Voice"
+
+[settings.sv_deadtalk]
+label = "Dead players talk to the living"
+type = "bool"
+default = false
+apply = "live"
+group = "Voice"
+
+[settings.sv_full_alltalk]
+label = "Everyone hears everyone (spectators too)"
+type = "bool"
+default = false
+apply = "live"
+group = "Voice"
+
+[settings.sv_voiceenable]
+label = "Voice chat"
+type = "bool"
+default = true
+apply = "live"
+group = "Voice"
+
+[launch]
+game_alias = "casual"
+map = "de_dust2"
+
+# ---- added for the gamemode maker (checked on a CS2 server, 2026-12-17); cs2m_* need the CS2 Manager plugin
+
+[settings.cs2m_godmode]
+label = "God mode for everyone"
+type = "bool"
+default = false
+apply = "live"
+group = "Health and damage"
+help = "No player takes damage. Needs the CS2 Manager plugin (Server, In-game plugin)."
+
+[settings.cs2m_spawn_health]
+label = "Health at spawn"
+type = "int"
+min = 1
+max = 10000
+default = 100
+apply = "live"
+group = "Health and damage"
+help = "Needs the CS2 Manager plugin."
+
+[settings.mp_damage_headshot_only]
+label = "Headshots only"
+type = "bool"
+default = false
+apply = "live"
+group = "Health and damage"
+help = "Only headshots do damage."
+
+[settings.mp_damage_scale_ct_head]
+label = "CT head damage taken (scale)"
+type = "float"
+min = 0
+max = 10
+default = 1
+apply = "live"
+group = "Health and damage"
+
+[settings.mp_damage_scale_ct_body]
+label = "CT body damage taken (scale)"
+type = "float"
+min = 0
+max = 10
+default = 1
+apply = "live"
+group = "Health and damage"
+
+[settings.mp_damage_scale_t_head]
+label = "T head damage taken (scale)"
+type = "float"
+min = 0
+max = 10
+default = 1
+apply = "live"
+group = "Health and damage"
+
+[settings.mp_damage_scale_t_body]
+label = "T body damage taken (scale)"
+type = "float"
+min = 0
+max = 10
+default = 1
+apply = "live"
+group = "Health and damage"
+
+[settings.ff_damage_reduction_bullets]
+label = "Team damage from bullets (scale)"
+type = "float"
+min = 0
+max = 1
+default = 0.33
+apply = "live"
+group = "Health and damage"
+help = "With friendly fire on."
+
+[settings.ff_damage_reduction_grenade]
+label = "Team damage from grenades (scale)"
+type = "float"
+min = 0
+max = 1
+default = 0.85
+apply = "live"
+group = "Health and damage"
+help = "With friendly fire on."
+
+[settings.ff_damage_reduction_grenade_self]
+label = "Own grenade damage (scale)"
+type = "float"
+min = 0
+max = 1
+default = 1
+apply = "live"
+group = "Health and damage"
+
+[settings.ff_damage_reduction_other]
+label = "Other team damage (scale)"
+type = "float"
+min = 0
+max = 1
+default = 0.4
+apply = "live"
+group = "Health and damage"
+
+[settings.sv_falldamage_to_below_player_multiplier]
+label = "Damage when landing on a player (scale)"
+type = "float"
+min = 0
+max = 10
+default = 1
+apply = "live"
+group = "Health and damage"
+
+[settings.sv_hegrenade_damage_multiplier]
+label = "HE grenade damage (scale)"
+type = "float"
+min = 0
+max = 10
+default = 1
+apply = "live"
+group = "Health and damage"
+
+[settings.sv_hegrenade_radius_multiplier]
+label = "HE grenade radius (scale)"
+type = "float"
+min = 0
+max = 10
+default = 1
+apply = "live"
+group = "Health and damage"
+
+[settings.healthshot_health]
+label = "Health from a healthshot"
+type = "int"
+min = 1
+max = 500
+default = 50
+apply = "live"
+group = "Health and damage"
+
+[settings.mp_tagging_scale]
+label = "Slowdown when hit (scale)"
+type = "float"
+min = 0
+max = 10
+default = 1
+apply = "live"
+group = "Health and damage"
+help = "0 = no tagging slowdown."
+
+[settings.sv_regeneration_force_on]
+label = "Health regenerates"
+type = "bool"
+default = false
+apply = "live"
+group = "Health and damage"
+
+[settings.mp_suicide_penalty]
+label = "Penalty for suicide"
+type = "bool"
+default = true
+apply = "live"
+group = "Health and damage"
+
+[settings.mp_spawnprotectiontime]
+label = "Spawn protection, seconds"
+type = "int"
+min = 0
+max = 60
+default = 5
+apply = "live"
+group = "Spawning"
+help = "Kicks team killers during this time after a round starts."
+
+[settings.mp_respawn_immunitytime]
+label = "Immunity after respawn, seconds"
+type = "float"
+min = -1
+max = 60
+default = -1
+apply = "live"
+group = "Spawning"
+help = "-1 off. Used in deathmatch-style modes."
+
+[settings.mp_buy_during_immunity]
+label = "Buy while immune"
+type = "enum"
+default = 0
+apply = "live"
+group = "Spawning"
+options = [ { label = "No", value = 0 }, { label = "Yes", value = 1 } ]
+
+[settings.mp_randomspawn_los]
+label = "Random spawns avoid enemies' sight"
+type = "bool"
+default = false
+apply = "live"
+group = "Spawning"
+
+[settings.mp_randomspawn_dist]
+label = "Random spawn minimum distance to enemies"
+type = "int"
+min = 0
+max = 10000
+default = 0
+apply = "live"
+group = "Spawning"
+
+[settings.mp_use_respawn_waves]
+label = "Respawn in waves"
+type = "enum"
+default = 0
+apply = "live"
+group = "Spawning"
+options = [ { label = "Off", value = 0 }, { label = "Waves", value = 1 }, { label = "Waves, team gets a turn", value = 2 } ]
+
+[settings.mp_respawnwavetime_ct]
+label = "CT respawn wave, seconds"
+type = "float"
+min = 0
+max = 120
+default = 10
+apply = "live"
+group = "Spawning"
+
+[settings.mp_respawnwavetime_t]
+label = "T respawn wave, seconds"
+type = "float"
+min = 0
+max = 120
+default = 10
+apply = "live"
+group = "Spawning"
+
+[settings.mp_solid_teammates]
+label = "Teammates collide"
+type = "enum"
+default = 1
+apply = "live"
+group = "Spawning"
+options = [ { label = "No", value = 0 }, { label = "Yes", value = 1 }, { label = "Yes, but can push through", value = 2 } ]
+
+[settings.mp_humanteam]
+label = "Humans join"
+type = "enum"
+default = "any"
+apply = "live"
+group = "Spawning"
+options = [ { label = "Any team", value = "any" }, { label = "CT only", value = "CT" }, { label = "T only", value = "T" } ]
+
+[settings.mp_spectators_max]
+label = "Spectator slots"
+type = "int"
+min = 0
+max = 64
+default = 2
+apply = "live"
+group = "Spawning"
+
+[settings.mp_force_pick_time]
+label = "Seconds to pick a team before auto-assign"
+type = "int"
+min = 0
+max = 300
+default = 15
+apply = "live"
+group = "Spawning"
+
+[settings.mp_ct_default_primary]
+label = "CT primary at spawn"
+type = "string"
+default = ""
+apply = "live"
+group = "Weapons and grenades"
+help = "Weapon name, e.g. weapon_m4a1. Empty = none."
+
+[settings.mp_ct_default_secondary]
+label = "CT pistol at spawn"
+type = "string"
+default = "weapon_hkp2000"
+apply = "live"
+group = "Weapons and grenades"
+
+[settings.mp_ct_default_melee]
+label = "CT melee at spawn"
+type = "string"
+default = "weapon_knife"
+apply = "live"
+group = "Weapons and grenades"
+
+[settings.mp_ct_default_grenades]
+label = "CT grenades at spawn"
+type = "string"
+default = ""
+apply = "live"
+group = "Weapons and grenades"
+help = "Grenades given at spawn: weapon names separated by spaces, e.g. weapon_flashbang weapon_smokegrenade"
+
+[settings.mp_t_default_primary]
+label = "T primary at spawn"
+type = "string"
+default = ""
+apply = "live"
+group = "Weapons and grenades"
+help = "Weapon name, e.g. weapon_ak47. Empty = none."
+
+[settings.mp_t_default_secondary]
+label = "T pistol at spawn"
+type = "string"
+default = "weapon_glock"
+apply = "live"
+group = "Weapons and grenades"
+
+[settings.mp_t_default_melee]
+label = "T melee at spawn"
+type = "string"
+default = "weapon_knife"
+apply = "live"
+group = "Weapons and grenades"
+
+[settings.mp_t_default_grenades]
+label = "T grenades at spawn"
+type = "string"
+default = ""
+apply = "live"
+group = "Weapons and grenades"
+help = "Grenades given at spawn: weapon names separated by spaces, e.g. weapon_flashbang weapon_smokegrenade"
+
+[settings.mp_items_prohibited]
+label = "Banned items"
+type = "string"
+default = ""
+apply = "live"
+group = "Weapons and grenades"
+help = "Item definition indexes separated by commas (e.g. 1 = Deagle, 9 = AWP)."
+
+[settings.mp_weapons_allow_map_placed]
+label = "Weapons placed on the map"
+type = "bool"
+default = true
+apply = "live"
+group = "Weapons and grenades"
+
+[settings.mp_weapons_allow_zeus]
+label = "Zeus per player (-1 unlimited, 0 off)"
+type = "int"
+min = -1
+max = 100
+default = 5
+apply = "live"
+group = "Weapons and grenades"
+
+[settings.mp_weapons_allow_heavy]
+label = "Heavy weapons per team (-1 unlimited)"
+type = "int"
+min = -1
+max = 100
+default = -1
+apply = "live"
+group = "Weapons and grenades"
+
+[settings.mp_weapons_allow_pistols]
+label = "Pistols per team (-1 unlimited)"
+type = "int"
+min = -1
+max = 100
+default = -1
+apply = "live"
+group = "Weapons and grenades"
+
+[settings.mp_weapons_allow_typecount]
+label = "Copies of one weapon per team (-1 unlimited)"
+type = "int"
+min = -1
+max = 100
+default = 5
+apply = "live"
+group = "Weapons and grenades"
+
+[settings.mp_weapons_max_gun_purchases_per_weapon_per_match]
+label = "Purchases per weapon per match (-1 unlimited)"
+type = "int"
+min = -1
+max = 100
+default = -1
+apply = "live"
+group = "Weapons and grenades"
+
+[settings.mp_buy_allow_guns]
+label = "Buyable guns (bit flags, 255 all)"
+type = "int"
+min = 0
+max = 255
+default = 255
+apply = "live"
+group = "Weapons and grenades"
+
+[settings.mp_buy_allow_grenades]
+label = "Grenades can be bought"
+type = "bool"
+default = true
+apply = "live"
+group = "Weapons and grenades"
+
+[settings.ammo_grenade_limit_flashbang]
+label = "Flashbangs a player can carry"
+type = "int"
+min = 0
+max = 20
+default = 2
+apply = "live"
+group = "Weapons and grenades"
+
+[settings.ammo_grenade_limit_default]
+label = "Of each other grenade a player can carry"
+type = "int"
+min = 0
+max = 20
+default = 1
+apply = "live"
+group = "Weapons and grenades"
+
+[settings.sv_extract_ammo_from_dropped_weapons]
+label = "Pick up ammo from dropped weapons"
+type = "bool"
+default = false
+apply = "live"
+group = "Weapons and grenades"
+
+[settings.mp_death_drop_gun]
+label = "Drop a gun on death"
+type = "enum"
+default = 1
+apply = "live"
+group = "Weapons and grenades"
+options = [ { label = "None", value = 0 }, { label = "Best", value = 1 }, { label = "Current", value = 2 } ]
+
+[settings.mp_death_drop_grenade]
+label = "Drop grenades on death"
+type = "enum"
+default = 2
+apply = "live"
+group = "Weapons and grenades"
+options = [ { label = "None", value = 0 }, { label = "Best", value = 1 }, { label = "Current or best", value = 2 }, { label = "All", value = 3 } ]
+
+[settings.mp_death_drop_taser]
+label = "Drop the Zeus on death"
+type = "bool"
+default = true
+apply = "live"
+group = "Weapons and grenades"
+
+[settings.mp_drop_knife_enable]
+label = "Knives can be dropped"
+type = "bool"
+default = false
+apply = "live"
+group = "Weapons and grenades"
+
+[settings.weapon_accuracy_nospread]
+label = "No bullet spread"
+type = "bool"
+default = false
+apply = "live"
+group = "Weapons and grenades"
+
+[settings.inferno_flame_lifetime]
+label = "Molotov burn time, seconds"
+type = "float"
+min = 0
+max = 60
+default = 7
+apply = "live"
+group = "Weapons and grenades"
+
+[settings.inferno_max_flames]
+label = "Molotov flame count"
+type = "int"
+min = 1
+max = 64
+default = 16
+apply = "live"
+group = "Weapons and grenades"
+
+[settings.mp_c4timer]
+label = "Bomb timer, seconds"
+type = "int"
+min = 10
+max = 300
+default = 40
+apply = "live"
+group = "Bomb"
+
+[settings.mp_give_player_c4]
+label = "A T gets the bomb"
+type = "bool"
+default = true
+apply = "live"
+group = "Bomb"
+
+[settings.mp_plant_c4_anywhere]
+label = "Plant anywhere"
+type = "bool"
+default = false
+apply = "live"
+group = "Bomb"
+
+[settings.mp_anyone_can_pickup_c4]
+label = "Anyone can pick up the bomb"
+type = "bool"
+default = false
+apply = "live"
+group = "Bomb"
+
+[settings.mp_c4_cannot_be_defused]
+label = "Bomb cannot be defused"
+type = "bool"
+default = false
+apply = "live"
+group = "Bomb"
+
+[settings.mp_death_drop_c4]
+label = "Drop the bomb on death"
+type = "bool"
+default = true
+apply = "live"
+group = "Bomb"
+
+[settings.mp_death_drop_defuser]
+label = "Drop the defuse kit on death"
+type = "bool"
+default = true
+apply = "live"
+group = "Bomb"
+
+[settings.mp_defuser_allocation]
+label = "Free defuse kits"
+type = "enum"
+default = 0
+apply = "live"
+group = "Bomb"
+options = [ { label = "None", value = 0 }, { label = "Random CTs", value = 1 }, { label = "Every CT", value = 2 } ]
+
+[settings.mp_hostages_rescuetime]
+label = "Hostage rescue time added, minutes"
+type = "float"
+min = 0
+max = 30
+default = 1
+apply = "live"
+group = "Bomb"
+
+[settings.sv_maxvelocity]
+label = "Max velocity"
+type = "float"
+min = 0
+max = 100000
+default = 3500
+apply = "live"
+group = "Movement"
+
+[settings.sv_stopspeed]
+label = "Stop speed"
+type = "float"
+min = 0
+max = 1000
+default = 80
+apply = "live"
+group = "Movement"
+
+[settings.sv_air_max_wishspeed]
+label = "Air max wish speed"
+type = "float"
+min = 0
+max = 1000
+default = 30
+apply = "live"
+group = "Movement"
+
+[settings.sv_wateraccelerate]
+label = "Water acceleration"
+type = "float"
+min = 0
+max = 1000
+default = 10
+apply = "live"
+group = "Movement"
+
+[settings.sv_water_slow_amount]
+label = "Water slowdown (scale)"
+type = "float"
+min = 0
+max = 1
+default = 0.9
+apply = "live"
+group = "Movement"
+
+[settings.sv_jump_impulse]
+label = "Jump strength"
+type = "float"
+min = 0
+max = 3000
+default = 301.99338
+apply = "live"
+group = "Movement"
+
+[settings.sv_jump_spam_penalty_time]
+label = "Jump spam penalty, seconds"
+type = "float"
+min = 0
+max = 5
+default = 0.015625
+apply = "live"
+group = "Movement"
+
+[settings.sv_staminarecoveryrate]
+label = "Stamina recovery rate"
+type = "float"
+min = 0
+max = 1000
+default = 60
+apply = "live"
+group = "Movement"
+
+[settings.sv_timebetweenducks]
+label = "Seconds between crouches"
+type = "float"
+min = 0
+max = 5
+default = 0.4
+apply = "live"
+group = "Movement"
+
+[settings.sv_ladder_scale_speed]
+label = "Ladder speed (scale)"
+type = "float"
+min = 0
+max = 10
+default = 0.78
+apply = "live"
+group = "Movement"
+
+[settings.sv_bounce]
+label = "Bounce on landing"
+type = "float"
+min = 0
+max = 10
+default = 0
+apply = "live"
+group = "Movement"
+
+[settings.sv_showimpacts_time]
+label = "Bullet impacts shown, seconds"
+type = "float"
+min = 0
+max = 60
+default = 4
+apply = "live"
+group = "Practice"
+
+[settings.sv_disable_radar]
+label = "Radar off"
+type = "bool"
+default = false
+apply = "live"
+group = "Practice"
+
+[settings.sv_party_mode]
+label = "Party mode (confetti, balloons)"
+type = "bool"
+default = false
+apply = "live"
+group = "Practice"
+
+[settings.mp_playercashawards]
+label = "Players earn money"
+type = "bool"
+default = true
+apply = "live"
+group = "Economy"
+
+[settings.mp_teamcashawards]
+label = "Teams earn money"
+type = "bool"
+default = true
+apply = "live"
+group = "Economy"
+
+[settings.bot_dont_shoot]
+label = "Bots do not shoot"
+type = "bool"
+default = false
+apply = "live"
+group = "Bots"
+
+[settings.bot_crouch]
+label = "Bots crouch"
+type = "bool"
+default = false
+apply = "live"
+group = "Bots"
+
+[settings.bot_zombie]
+label = "Bots stand still (zombie)"
+type = "bool"
+default = false
+apply = "live"
+group = "Bots"
+
+[settings.bot_ignore_players]
+label = "Bots ignore players"
+type = "bool"
+default = false
+apply = "live"
+group = "Bots"
+
+[settings.bot_join_team]
+label = "Bots join"
+type = "enum"
+default = "any"
+apply = "live"
+group = "Bots"
+options = [ { label = "Any team", value = "any" }, { label = "CT", value = "CT" }, { label = "T", value = "T" } ]
+
+[settings.bot_allow_pistols]
+label = "Bots may use pistols"
+type = "bool"
+default = true
+apply = "live"
+group = "Bots"
+
+[settings.bot_allow_rifles]
+label = "Bots may use rifles"
+type = "bool"
+default = true
+apply = "live"
+group = "Bots"
+
+[settings.bot_allow_snipers]
+label = "Bots may use snipers"
+type = "bool"
+default = true
+apply = "live"
+group = "Bots"
+
+[settings.bot_allow_shotguns]
+label = "Bots may use shotguns"
+type = "bool"
+default = true
+apply = "live"
+group = "Bots"
+
+[settings.bot_allow_sub_machine_guns]
+label = "Bots may use SMGs"
+type = "bool"
+default = true
+apply = "live"
+group = "Bots"
+
+[settings.bot_allow_machine_guns]
+label = "Bots may use machine guns"
+type = "bool"
+default = true
+apply = "live"
+group = "Bots"
+
+[settings.cs2m_bot_killable]
+label = "/bot and /boost bots can be killed"
+type = "bool"
+default = false
+apply = "live"
+group = "Bots"
+help = "Bots placed with /bot or /boost take damage, also with god mode on, and come back on the same spot. Off: they cannot die. The trainer's bots never die. Needs the CS2 Manager plugin."
+
+[settings.cs2m_bot_respawn]
+label = "/bot and /boost respawn time, seconds"
+type = "float"
+min = 0
+max = 120
+default = 1
+apply = "live"
+group = "Bots"
+help = "How long after a kill a /bot or /boost bot is back on its spot. 0 = at once. Needs the CS2 Manager plugin."
+
+[settings.bot_allow_grenades]
+label = "Bots may use grenades"
+type = "bool"
+default = true
+apply = "live"
+group = "Bots"
+
+[settings.bot_defer_to_human_items]
+label = "Bots leave items for humans"
+type = "bool"
+default = true
+apply = "live"
+group = "Bots"
+
+[settings.bot_defer_to_human_goals]
+label = "Bots leave objectives to humans"
+type = "bool"
+default = true
+apply = "live"
+group = "Bots"
+
+[settings.sv_talk_enemy_dead]
+label = "Dead players hear the enemy"
+type = "bool"
+default = false
+apply = "live"
+group = "Voice"
+
+[settings.sv_talk_enemy_living]
+label = "Living players hear the enemy"
+type = "bool"
+default = false
+apply = "live"
+group = "Voice"
+
+[settings.sv_auto_full_alltalk_during_warmup_half_end]
+label = "All talk during warmup, half time and match end"
+type = "bool"
+default = false
+apply = "live"
+group = "Voice"
+
+# ---- player commands of the CS2 Manager plugin (cs2m_cmd_*): who may use them in this gamemode.
+# 0 = nobody (admins too), 1 = everyone, 2 = admins only (the admin list's lineups or full level). Older saves with
+# true/false read as 1/0.
+
+[settings.cs2m_cmd_noclip]
+label = "/noclip, /waypoint, /w (get around)"
+type = "enum"
+default = 1
+apply = "live"
+group = "Player commands"
+options = [ { label = "Off (nobody)", value = 0 }, { label = "Everyone", value = 1 }, { label = "Admins only", value = 2 } ]
+help = "Who may use it in this gamemode. Admins: players on the admin list (Server, Players) with lineups or full rights. Needs the CS2 Manager plugin."
+
+[settings.cs2m_cmd_god]
+label = "/god (no damage for you)"
+type = "enum"
+default = 1
+apply = "live"
+group = "Player commands"
+options = [ { label = "Off (nobody)", value = 0 }, { label = "Everyone", value = 1 }, { label = "Admins only", value = 2 } ]
+help = "Who may use it in this gamemode. Admins: players on the admin list (Server, Players) with lineups or full rights. The gamemode's God mode for everyone is a separate setting. Needs the CS2 Manager plugin."
+
+[settings.cs2m_cmd_bots]
+label = "/bot, /kickbot, /crouchbot, /boost"
+type = "enum"
+default = 1
+apply = "live"
+group = "Player commands"
+options = [ { label = "Off (nobody)", value = 0 }, { label = "Everyone", value = 1 }, { label = "Admins only", value = 2 } ]
+help = "Who may use it in this gamemode. Admins: players on the admin list (Server, Players) with lineups or full rights. Needs the CS2 Manager plugin."
+
+[settings.cs2m_cmd_clear]
+label = "/clear (remove smokes and fires)"
+type = "enum"
+default = 1
+apply = "live"
+group = "Player commands"
+options = [ { label = "Off (nobody)", value = 0 }, { label = "Everyone", value = 1 }, { label = "Admins only", value = 2 } ]
+help = "Who may use it in this gamemode. Admins: players on the admin list (Server, Players) with lineups or full rights. Needs the CS2 Manager plugin."
+
+[settings.cs2m_cmd_rethrow]
+label = "/rethrow and /last"
+type = "enum"
+default = 1
+apply = "live"
+group = "Player commands"
+options = [ { label = "Off (nobody)", value = 0 }, { label = "Everyone", value = 1 }, { label = "Admins only", value = 2 } ]
+help = "Who may use it in this gamemode. Admins: players on the admin list (Server, Players) with lineups or full rights. /rethrow also needs cheats on. Needs the CS2 Manager plugin."
+
+[settings.cs2m_cmd_lineups]
+label = "/lineups and /go (teleport to a lineup)"
+type = "enum"
+default = 1
+apply = "live"
+group = "Player commands"
+options = [ { label = "Off (nobody)", value = 0 }, { label = "Everyone", value = 1 }, { label = "Admins only", value = 2 } ]
+help = "Who may use it in this gamemode. Admins: players on the admin list (Server, Players) with lineups or full rights. Needs the CS2 Manager plugin."
+
+[settings.cs2m_cmd_trainer]
+label = "/train (lineups, jumps, boosts)"
+type = "enum"
+default = 1
+apply = "live"
+group = "Player commands"
+options = [ { label = "Off (nobody)", value = 0 }, { label = "Everyone", value = 1 }, { label = "Admins only", value = 2 } ]
+help = "Who may use it in this gamemode. Admins: players on the admin list (Server, Players) with lineups or full rights. Needs the CS2 Manager plugin."
+
+[settings.cs2m_cmd_record]
+label = "/rec, /s, /name (record lineups and routes)"
+type = "enum"
+default = 1
+apply = "live"
+group = "Player commands"
+options = [ { label = "Off (nobody)", value = 0 }, { label = "Everyone", value = 1 }, { label = "Admins only", value = 2 } ]
+help = "Who may use it in this gamemode. Admins: players on the admin list (Server, Players) with lineups or full rights. Server tab, \"Who can record lineups: Only admins\" makes Everyone admins only here. Needs the CS2 Manager plugin."
+
+[settings.cs2m_cmd_maps]
+label = "/map (players vote to change the map)"
+type = "enum"
+default = 1
+apply = "live"
+group = "Player commands"
+options = [ { label = "Off (nobody)", value = 0 }, { label = "Everyone", value = 1 }, { label = "Admins only", value = 2 } ]
+help = "Who may use it in this gamemode. Admins: players on the admin list (Server, Players) with lineups or full rights. Admins can always add -f to change at once. Needs the CS2 Manager plugin."

@@ -1,0 +1,105 @@
+# CaptureThrows (CounterStrikeSharp plugin)
+
+Records lineups for CS2 Manager. Each throw by a player who may record is kept in the plugin; `/s` after it lands
+posts where they stood, eye position and view angles, the technique, the real projectile path (sampled each couple of
+ticks, with bounces) and the detonation point to `POST /api/throw`. A missed throw is simply not saved. It also reports
+who is connected (`POST /api/server/players`).
+
+## Commands (type `/x` in chat: others do not see it; `!x` works too but shows in chat; console `css_x`)
+
+| Command | What it does |
+|---|---|
+| `/menu [command]` | every command this player may use here, one line each (admins see `(admins)` after commands only they may use in this gamemode, plus `-f` and `/rcon`); `/menu bot` shows one command (usage, detail, bind line); `/menu practice` lists a group. While training it shows only the trainer's commands (`/menu all`: every one). Told once per visit after joining a team |
+| `/s`, `/save [name]` | stop and keep: the `/rec` recording, else your last throw that landed or the last jump or boost you made in the trainer (it replaces the recording), whichever is newer, else it stops the lineup trainer |
+| `/c`, `/cancel` | cancel: a `/rec round` countdown (anyone's), your `/map` vote (or any, for admins), your recording, the trainer |
+| `/rec [name]` | record: throw within 1200 units of the start (a run-up; further than long doors to long corner on Dust II) = a lineup per spot (the last throw from it), walk without throwing = a route, go further and throw = the route and every throw (`/rec round`: from 150 units on), stand still, get on a teammate or the `/boost` bot and go on from there = a boost (and the throws; it starts where you last stood 150 units or more from them, ends where you stand at `/s`, a walk after the last landing included; the trainer puts a bot where your teammate stood), stand still and jump without throwing = a skill jump (a failed try is replaced by the next) when it ends within 400 units of where the last jump landed and stayed within 2000 units, else a route: `/s jump` / `/s route` (while recording or after it was saved) or the button in Captures changes that; `/s`, death or (round recordings) the round end keeps it, one chat line says what was recorded |
+| `/rec round [-f] [name]` | the same from the next round start, with round times: the round restarts in 10 s (`/c` stops the countdown, `/rec round` again proposes it again) with a 3 s freeze; `-f` (full admins) restarts now |
+| `/name <name>` | rename your last saved lineup while it waits in Captures |
+| `/god` | god mode for you, on/off; it wins over the gamemode's `cs2m_godmode` for you |
+| `/last` | teleport back to where you threw your last grenade, with that grenade in hand |
+| `/rethrow` | throw the last grenade again (`sv_rethrow_last_grenade`, needs cheats) |
+| `/lineups [page]` | this map's playbook lineups, numbered (8 a page) |
+| `/l <number>`, `/l3` | go to a lineup from `/lineups` (`css_l1` to `css_l99` are registered): teleport there with that grenade in hand |
+| `/hint` | in the trainer: what the next easier difficulty would show, for this one only (lineups on hard: how to throw, then the spot, then the aim; medium: the aim; jumps and boosts: the end circle, then the trail) |
+| `/train [reset/easy/medium/hard]` | lineup trainer on/off; `reset` back to the exact spot and aim, `easy/medium/hard` difficulty for you (see Trainer below) |
+| `/next`, `/n` | trainer: the next lineup, jump or boost (`/n` votes no while a map vote runs) |
+| `/train jumps [number]`, `/jumps` | skill jump trainer on/off (or from that jump), `/train reset` and `/n` work here too, back to the start after every try; `/jumps` lists them |
+| `/train boosts [number]`, `/boosts` | the same for this map's boosts, with a bot in your teammate's place; numbered on their own. For both: `easy` draws the recorded path and a green circle where it ends (only the trainee sees them), `medium` only the circle, `hard` nothing; `/hint` shows a step more for this one |
+| `/s` while training | jumps and boosts, admins: the last try you made replaces the recording (POST /api/trainer/jump; the manager keeps the one before) |
+| | A boost that ends crouched (0.5 s or more, typing `/s` may stand you up) only counts crouched; "Ends crouched" in the manager changes that for any jump or boost |
+| `/train [lineups/jumps/boosts] easy/medium/hard`, `/train mode` | difficulty for you, kept for each of the three, over server restarts too (`difficulty.json` beside the plugin's config) (without a name: the one you are training); `mode` shows them. The gamemode's defaults: `cs2m_train_mode`, `cs2m_train_mode_jumps`, `cs2m_train_mode_boosts` |
+| `/waypoint`, `/w` | remember where you stand and look (one spot, until the map changes), and go back to it. During a `/rec`, `/w` starts the try again: a skill jump or boost then starts exactly at the waypoint (so does a `/rec` started on it), and a finished try still counts when no other jump follows |
+| `/noclip`, `/nc` | fly through walls, toggle (no `sv_cheats` needed) |
+| `/bot` | an enemy bot where you stand with the weapon you hold (a knife for the bomb) that takes no damage; with `cs2m_bot_killable 1` it can be killed, god mode or not, and is back on its spot after `cs2m_bot_respawn` seconds (Bots.cs). It cannot fire (its next attack is pushed ten minutes ahead, renewed every half second), frozen, back on that spot at every respawn. Players can walk through it until nobody is inside it (debris collision group, then its own again) |
+| `/kickbot`, `/k [all]` | kick the bot you aim at (any bot, within about 12 degrees); `all`: every bot placed with `/bot` |
+| `/crouchbot [all]` | crouch or stand the placed bot you aim at (within about 12 degrees); `all`: every placed bot |
+| `/boost [stand]` | an enemy bot with its side's rifle (AK or M4; killable like a `/bot` one) where you look: crouched. Get on its head and jump: once your feet are above its standing height it stands up under you; it crouches again 1.5 s after you left. Looking down, it stands right under you (full boost). On its head, `/boost` again: it crouches or stands. `stand`: it stands where you look (or under you) and stays standing |
+| `/clear` | remove all smokes and fires (and molotovs in the air) |
+| `/map [number/next] [-f]` | no argument: the gamemode's playlist, numbered. `/map 2` or `/map next` starts a vote: `!yes` / `!no` (`!y` / `!n`), 20 s, 5-seconds-left line; passes with more yes than no, at once when more than half of the players said yes (the proposer counts as yes), fails at once when it no longer can. Alone on the server the map just changes. `-f` (full admins) changes now. Not while the end-of-match vote runs |
+| `/rcon <command>` | run a server console command (full admins, `@css/root`) |
+| `css_cs2m_reload_admins` | server console only: reload the admins CS2 Manager wrote |
+| `css_cs2m_goto` | server console only: CS2 Manager's "Go to in CS2" (puts admins in the game on the waiting lineup) |
+
+Not `/help` or `/goto`: SharpTimer (always loaded) owns `css_help` and `css_goto`.
+
+Recording: nothing is sent without `/s` (or `/rec`). The plugin keeps only each player's last throw that landed (cleared
+on a map change), so throw, look where it went, and `/s` it or throw again. After the first throw on a map that could be
+saved, the player gets a one-line tip (not from the spot of a lineup the playbook already has).
+
+`cs2m_godmode` 1 = nobody takes damage (the pawn's `TakesDamage`, put back twice a second and at each spawn; 0 puts it
+back on), `cs2m_spawn_health` = health and max health at spawn (100 leaves CS2's own). Untested with players.
+
+Who may use which commands (plugin 0.35, server settings group "Player commands", per gamemode): `cs2m_cmd_<group>`
+0 = nobody (admins too: "switched off in this gamemode"), 1 = everyone on the server, 2 = admins only (anyone on the
+manager's list with Lineups or Full admin: "for admins in this gamemode"). /menu leaves out what the player may not use.
+Groups: `noclip` (/noclip, /nc, /waypoint, /w), `clear`, `rethrow` (/rethrow, /last), `bots` (/bot, /kickbot, /k, /crouchbot, /boost),
+`god`, `lineups` (/lineups, /l, /l1-/l99), `trainer` (/train), `record` (/rec, /s's keeping of a throw, /save, /name), `maps`
+(/map). All default to 1; the starter Competitive and Casual gamemodes set all but `maps` to 2. `record` at 1 still
+means admins only when the manager's "Who can record lineups" is "Only admins" (`RequireAdmin`). `/menu`, `/s`, `/c`
+have no switch. Older saves with true/false read as 1/0. Untested in game.
+
+## Recording and admins
+
+Every command above (recording, lineups, trainer, maps) is admins-only unless `RequireAdmin` is false (the manager's "Everyone can record" switch). Admins come from
+the manager's Players and admins list, written into CounterStrikeSharp's `configs/admins.json` as `cs2m:<steamid>`
+entries: Lineups = `@cs2m/lineups`, Full admin = `@css/root` + `@cs2m/lineups`.
+
+Technique, sent as `how` (a label) and `game.technique`: the click from the grenade's `ThrowStrength` on the last tick
+the pin was pulled (1 left, 0 right, 0.5 left+right), jump from the grenade's `JumpThrow` or the player being off the
+ground, movement from horizontal speed (under 5 standing, up to 150 walking, else running) and crouch.
+
+## Build
+
+    nix develop .#plugin -c dotnet build -c Release plugin/CaptureThrows   # from the repo root; any .NET 10 SDK works
+
+Then use **Install lineup capture** in the manager's Server panel: it installs Metamod, CounterStrikeSharp and this
+build (looked up in CS2M_CAPTURE_PLUGIN, `<data dir>/plugins/`, `plugins/` next to the manager binary, then this
+folder's `bin/Release/net10.0/`). CounterStrikeSharp v1.0.381 targets net10.0; keep `<TargetFramework>` in step.
+
+## Config
+
+`game/csgo/addons/counterstrikesharp/configs/plugins/CaptureThrows/CaptureThrows.json` (created on first load):
+
+    { "ManagerUrl": "http://127.0.0.1:7878", "Token": "", "Enabled": true, "RequireAdmin": true, "IncludeBots": false,
+      "PathEveryTicks": 2, "MaxFlightSeconds": 25 }
+
+## Surf overlay
+
+Surf's timer, speed and keys overlay is SharpTimer's (installed by the manager and always loaded; presets without it get settings that hide it and turn off its gameplay changes); 0.6
+removed this plugin's own overlay, run timer and `!r`. `cs2m_train_trail` = seconds a grenade's flight path stays while anyone trains lineups
+(Movement.cs). `cs2m_normal_movement 1` (Practice sets it) puts movement
+and grenades (flight, molotov spread, HE radius) back to CS2's own values while anyone records or trains (Movement.cs), then the gamemode's again. `cs2m_no_warmup 1` ends every warmup so the trainer status and
+the center menu keep the middle of the screen.
+
+## Go to in CS2
+
+The manager's **Go to in CS2** button on a lineup (or a skill jump or boost: its start, with a boost bot in your teammate's place) keeps it waiting at `GET /api/server/goto` and starts the
+server on its map (or changes to it). When an admin spawns on that map (or is already in: `css_cs2m_goto`), the plugin
+teleports them there with the grenade in hand and clears it (`DELETE`). With no admins in CS2 Manager, anyone counts.
+
+The manager writes `ManagerUrl` and `Token` on install and on every server start; other settings are kept.
+
+## Payload
+
+See "Capture format" in [docs/api.md](../../docs/api.md). The extra fields (`eye`, `path`, `bounces`, `release`, `launch`, `ducked`, `build`)
+feed the flight path on the map and the copied setpos line.

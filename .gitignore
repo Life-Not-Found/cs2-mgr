@@ -1,0 +1,52 @@
+# build output
+target/
+/dist/
+plugin/*/bin/
+plugin/*/obj/
+tests/*/bin/
+tests/*/obj/
+result
+result-*
+node_modules/
+/package.json
+/package-lock.json
+__pycache__/
+*.pyc
+
+# the manager's own data: tokens, passwords, players, recordings
+/data/
+/config.toml
+server.json
+admins.json
+access.json
+presets.json
+db.json
+inbox.json
+*.bak
+*.log
+.env
+.env.*
+*.pem
+*.key
+
+# crash dumps, temporary files, history backups
+core.[0-9]*
+*.core
+*.dmp
+*.mdmp
+*.tmp
+*.tri
+*.bundle
+
+# editors, tools and the system
+/CLAUDE.md
+/CLAUDE.local.md
+.claude/
+.vscode/
+.idea/
+*.swp
+*~
+.direnv/
+.DS_Store
+Thumbs.db
+desktop.ini

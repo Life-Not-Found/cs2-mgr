@@ -1,0 +1,144 @@
+# CS2//MGR
+
+A Counter-Strike 2 toolbox that runs on your own PC: a playbook for your team's plays and lineups, and a practice server
+that installs, runs and trains you on them.
+
+<p>
+  <a href="https://0rwx.com/"><picture>
+    <source srcset="docs/img/ai-made-dark.svg" media="(prefers-color-scheme: dark)">
+    <img src="docs/img/ai-made-light.svg" alt="AI:X, AI made" width="72">
+  </picture></a>
+</p>
+
+**AI disclosure: AI MADE** (`AI:X` on the [0rwx](https://0rwx.com/) scale). See [below](#ai-disclosure).
+
+![The playbook playing a B execute on Dust II: five players walk their routes while the smokes and a flash land](docs/img/demo.gif)
+
+## What it does
+
+**Playbook**
+- Draw plays on the map: players, routes, grenades and a timeline you can play back. Click a route to reshape it; Ctrl+Z undoes.
+- Record lineups, routes, skill jumps and boosts in the game with `/rec`, then import them with a click.
+- See the real flight path and what a smoke, molotov, HE or flash covers.
+- Share a play or a lineup as a code, or export the whole playbook as a file.
+
+**Server**
+- Installs and updates the CS2 dedicated server and starts it with one click.
+- Gamemodes with settings you can change while it runs: Practice, Competitive, Surf, KZ and Prophunt, or make your own.
+- Map lists with a Workshop browser, and map votes in game.
+- Private by default: only players on your list can join.
+
+**Training in game**
+- `/train` takes you through your lineups one by one; `/train jumps` and `/train boosts` do the same for movement.
+- Practice commands: `/noclip`, `/god`, `/bot`, `/boost`, `/clear`, `/last` and more. `/menu` lists them all.
+
+**Tools**
+- Crosshair maker (reads and writes CS2 share codes), viewmodel editor and key binds.
+
+## Get started
+
+You need about 75 GB of free disk space for the game server. The playbook works without it.
+
+### Windows
+
+1. Download `cs2-mgr.exe` from the [Releases page](https://github.com/Life-Not-Found/cs2-mgr/releases) and run it.
+2. Open <http://127.0.0.1:7878> in your browser.
+3. On the **Server** tab, install the server, pick a gamemode and press Start.
+
+### Linux
+
+Needs Rust 1.80 or newer:
+
+    cargo run --release
+
+Notes for each system are in [docs/platforms.md](docs/platforms.md).
+
+### NixOS
+
+Add it to your system flake:
+
+```nix
+{
+  inputs.cs2-mgr.url = "github:Life-Not-Found/cs2-mgr";
+
+  outputs = { nixpkgs, cs2-mgr, ... }: {
+    nixosConfigurations.my-pc = nixpkgs.lib.nixosSystem {
+      modules = [
+        ./configuration.nix
+        cs2-mgr.nixosModules.default
+        {
+          programs.cs2-manager.enable = true;
+          programs.cs2-manager.openFirewall = true;   # only when friends join your server
+        }
+      ];
+    };
+  };
+}
+```
+
+Or only for your user: `nix profile install github:Life-Not-Found/cs2-mgr`. To try it without installing:
+`nix run github:Life-Not-Found/cs2-mgr`.
+
+**CS2//MGR** is then in your application menu. It starts the manager in the background and opens the page in your
+browser. To close the manager, right-click the entry and pick **Stop CS2//MGR**, or run `cs2-manager --stop`. SteamCMD
+and `steam-run` come with it. They are unfree, but you do not have to allow that in your own configuration.
+
+### Playing with friends
+
+Friends outside your home network need UDP port 27015 forwarded on your router and a free
+[game server token](https://steamcommunity.com/dev/managegameservers) (App ID 730). Keep that token to yourself.
+
+## What has been tested
+
+- **Linux (NixOS)**: used regularly with a real server.
+- **Windows**: GitHub builds and tests the exe on Windows, but it has only been used under Wine so far. Reports are welcome.
+- Arch and other distributions: not tested.
+
+## New versions
+
+When a new version is out, a "New version" link appears at the top of the page. Your data stays where it is.
+
+- **Windows**: the manager asks whether to update. **Update now** downloads the new exe, checks it, replaces the old one and
+  restarts the manager; the page reloads by itself. The game server stops, so do it when nobody is playing. Nothing is
+  installed without your click.
+- **NixOS**: run `nix flake update cs2-mgr` and rebuild (or `nix profile upgrade cs2-mgr`), then stop and start the manager.
+- **From source**: `git pull`, then `cargo run --release`.
+
+## Settings
+
+Defaults, then `config.toml`, then environment variables, then flags.
+
+| Setting | Flag | Environment | Default |
+|---|---|---|---|
+| Address | `--bind` | `CS2M_BIND` | `127.0.0.1:7878` |
+| Data folder | `--data-dir` | `CS2M_DATA_DIR` | your user data folder |
+| Access token | `--token` | `CS2M_TOKEN` | none |
+| Look for new versions | | `CS2M_UPDATE_CHECK` (`0` = off) | on |
+| Config file | `--config` | | `<config folder>/cs2-manager/config.toml` |
+
+`cs2-manager --open` shows the page in your browser (and starts the manager if it is not running); `--stop` closes it.
+
+The manager only listens on your own PC. Any other address is refused unless you set an access token.
+
+## Your data
+
+Everything stays in the data folder on your PC. There is no account and no tracking. The manager goes online to download the
+server and its plugins from their official sources, to check for updates of CS2 and of the manager itself (on GitHub), to look up Workshop maps, and to load map pictures and fonts.
+
+## AI disclosure
+
+This project is **AI MADE** (`AI:X`, "execute") on the [0rwx framework](https://0rwx.com/), a simple scale for how much AI
+was used. The code, the tests and the documentation were written by an AI, Anthropic's Claude. A person decides what gets built
+and tries it in the game, but does not review the code line by line. Keep that in mind before you run it, above all on a
+server that is open to the internet.
+
+## Development
+
+See [docs/development.md](docs/development.md) and [docs/api.md](docs/api.md). In-game commands are described in
+[plugin/CaptureThrows/README.md](plugin/CaptureThrows/README.md).
+
+## Licence
+
+[MIT](LICENSE). Work by others is listed in [THIRD-PARTY.md](THIRD-PARTY.md).
+
+Not affiliated with or endorsed by Valve. Counter-Strike and Steam are trademarks of Valve Corporation.

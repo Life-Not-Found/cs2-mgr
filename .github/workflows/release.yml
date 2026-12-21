@@ -1,0 +1,75 @@
+# Raise `version` in Cargo.toml and push to main: this builds cs2-mgr.exe on Windows and publishes it as release v<version>.
+# A version that has a release already does nothing, so other pushes are free.
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      needed: ${{ steps.version.outputs.needed }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)
+          [[ $v =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::version in Cargo.toml must look like 1.2.3, got '$v'"; exit 1; }
+          # An error here stops the job; no releases at all is an empty list.
+          tags=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[].tag_name')
+          if grep -qxF "v$v" <<< "$tags"; then needed=false; else needed=true; fi
+          echo "version $v, release needed: $needed"
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "needed=$needed" >> "$GITHUB_OUTPUT"
+
+  windows:
+    needs: check
+    if: needs.check.outputs.needed == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+      TARGET: x86_64-pc-windows-msvc
+      # The C runtime goes into the exe, so nobody has to install it.
+      RUSTFLAGS: -C target-feature=+crt-static
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Test
+        run: cargo test --target "$TARGET"
+      - name: Build
+        run: |
+          cargo build --release --target "$TARGET"
+          mkdir -p dist
+          cp "target/$TARGET/release/cs2-manager.exe" dist/cs2-mgr.exe
+      - name: Start it once
+        run: |
+          got=$(dist/cs2-mgr.exe --version | tr -d '\r')
+          [ "$got" = "cs2-manager $VERSION" ] || { echo "::error::the exe says '$got'"; exit 1; }
+          dist/cs2-mgr.exe --data-dir "$RUNNER_TEMP/data" &
+          curl -fsS --retry 20 --retry-delay 1 --retry-all-errors http://127.0.0.1:7878/api/health
+          dist/cs2-mgr.exe --stop
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "v$VERSION" dist/cs2-mgr.exe --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "CS2//MGR $VERSION" --generate-notes

@@ -1,0 +1,14 @@
+[workspace]
+members = ["crates/daemon"]
+resolver = "2"
+
+[workspace.package]
+version = "0.3.0"
+edition = "2021"
+license = "MIT"
+# The GitHub page: the manager looks there for new releases. Empty = it never looks.
+repository = "https://github.com/Life-Not-Found/cs2-mgr"
+
+[profile.release]
+lto = true
+strip = true

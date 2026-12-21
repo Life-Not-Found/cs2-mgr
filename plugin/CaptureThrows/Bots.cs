@@ -1,0 +1,95 @@
+using System.Globalization;
+using CounterStrikeSharp.API;
+using CounterStrikeSharp.API.Core;
+using CounterStrikeSharp.API.Modules.Cvars;
+using CounterStrikeSharp.API.Modules.Utils;
+
+namespace CaptureThrows;
+
+/// <summary>
+/// What a /bot bot holds (the weapon in the hand of whoever placed it) and a /boost bot (its side's rifle), and the gamemode settings for killing it: whether it
+/// can die (cs2m_bot_killable, whatever god mode says) and how long until it is back on its spot (cs2m_bot_respawn).
+/// The trainer's bots are unarmed and never take damage.
+/// </summary>
+public partial class CaptureThrowsPlugin
+{
+  public FakeConVar<string> BotKillableCvar = new("cs2m_bot_killable", "1 = /bot and /boost bots take damage and come back on their spot, 0 = they cannot die", "0");
+  public FakeConVar<string> BotRespawnCvar = new("cs2m_bot_respawn", "Seconds until a killed /bot or /boost bot is back on its spot", "1");
+
+  private bool BotsKillable => CvarInt(BotKillableCvar, 0) != 0;
+  private bool Killable(Placed spot) => BotsKillable && spot.TrainFor == 0;
+  private float BotRespawn => float.TryParse(BotRespawnCvar.Value.Trim().Trim('"'), NumberStyles.Float, CultureInfo.InvariantCulture, out var s) ? Math.Clamp(s, 0f, 120f) : 1f;
+
+  private void LoadBots()
+  {
+    RegisterEventHandler<EventPlayerDeath>((e, _) =>
+    {
+      if (e.Userid is not { IsValid: true, IsBot: true, UserId: { } id } b || !_placed.TryGetValue(id, out var spot)) return HookResult.Continue;
+      // Its gun would stay on the ground, one more with every kill.
+      var guns = spot.Guns.ToList();
+      spot.Guns.Clear();
+      AddTimer(0.1f, () =>
+      {
+        foreach (var g in guns)
+          if (new CHandle<CBasePlayerWeapon>(g).Value is { IsValid: true } w && !w.OwnerEntity.IsValid) w.Remove();
+      }, CounterStrikeSharp.API.Modules.Timers.TimerFlags.STOP_ON_MAPCHANGE);
+      spot.BackAt = Server.CurrentTime + BotRespawn;
+      void Back() { if (b.IsValid && _placed.ContainsKey(id) && (spot.Parked || AlivePawn(b) == null)) b.Respawn(); }
+      if (BotRespawn < 0.02f) Server.NextFrame(Back);   // 0: at once
+      else AddTimer(BotRespawn, Back, CounterStrikeSharp.API.Modules.Timers.TimerFlags.STOP_ON_MAPCHANGE);
+      return HookResult.Continue;
+    });
+  }
+
+  /// <summary>
+  /// The gamemode can respawn a killed bot by itself (Practice does) before cs2m_bot_respawn is over: it then waits under
+  /// the map, frozen, until the timer respawns it onto its spot.
+  /// </summary>
+  private static bool Park(CCSPlayerPawn pawn, Placed spot)
+  {
+    spot.Parked = Server.CurrentTime < spot.BackAt;
+    if (!spot.Parked) return false;
+    pawn.Teleport(new Vector(spot.Pos[0], spot.Pos[1], spot.Pos[2] - 3000), null, new Vector(0, 0, 0));
+    SetMove(pawn, MoveType_t.MOVETYPE_OBSOLETE);
+    return true;
+  }
+
+  private static string SideRifle(CsTeam team) => team == CsTeam.CounterTerrorist ? "weapon_m4a1" : "weapon_ak47";
+
+  /// <summary>
+  /// The item name of the weapon in the player's hand. Some share an entity name with the one they replace in the loadout
+  /// (the M4A1-S is a weapon_m4a1): their item number tells. The bomb is not given away: a knife instead.
+  /// </summary>
+  private static string WeaponInHand(CCSPlayerPawn pawn)
+  {
+    if (pawn.WeaponServices?.ActiveWeapon.Value is not { IsValid: true } w) return "weapon_knife";
+    return w.AttributeManager.Item.ItemDefinitionIndex switch
+    {
+      60 => "weapon_m4a1_silencer", 61 => "weapon_usp_silencer", 63 => "weapon_cz75a", 64 => "weapon_revolver", 23 => "weapon_mp5sd",
+      _ => w.DesignerName is "weapon_c4" or "" || w.DesignerName.Contains("knife") || w.DesignerName.Contains("bayonet") ? "weapon_knife" : w.DesignerName,
+    };
+  }
+
+  /// <summary>Only that weapon, so it is the one in its hand. No money: bots buy their own (seen on a real server, with buy anywhere).</summary>
+  private void ArmBot(CCSPlayerController b, Placed spot)
+  {
+    spot.Rearms = 0;
+    if (b.InGameMoneyServices is { } m) m.Account = 0;
+    b.GiveNamedItem(spot.Weapon);
+    HoldFire(b);
+    AddTimer(0.15f, () => { if (b.IsValid && !spot.Parked && AlivePawn(b) is { } pawn) KeepWeapon(b, pawn, spot); });
+  }
+
+  /// <summary>Takes away what else it got (the spawn pistol comes after RemoveWeapons) and gives its weapon again.</summary>
+  private void KeepWeapon(CCSPlayerController b, CCSPlayerPawn pawn, Placed spot)
+  {
+    if (pawn.WeaponServices is not { } ws) return;
+    if ((ws.MyWeapons.Count != 1 || WeaponInHand(pawn) != spot.Weapon) && spot.Rearms++ < 5)
+    {
+      b.RemoveWeapons();
+      b.GiveNamedItem(spot.Weapon);
+      AddTimer(0.05f, () => { if (b.IsValid) HoldFire(b); });
+    }
+    spot.Guns = ws.MyWeapons.Where(h => h.IsValid).Select(h => h.Raw).ToList();
+  }
+}

@@ -1,0 +1,194 @@
+[
+  {
+    "commands": [],
+    "id": "practice",
+    "mode": "practice",
+    "name": "Practice",
+    "overrides": {
+      "cs2m_godmode": true,
+      "sv_autobunnyhopping": true
+    },
+    "playlist": {
+      "maps": [],
+      "matchEnd": true,
+      "minutes": 0,
+      "shuffle": false,
+      "vote": true
+    },
+    "values": {
+      "bots": 0,
+      "buy_anywhere": true,
+      "endless": "mp_warmup_end",
+      "infinite_ammo": true,
+      "map": "de_dust2",
+      "pip_preview": true,
+      "trail": 7,
+      "train_hits": 5,
+      "train_miss_resets": true,
+      "train_mode": "medium",
+      "train_radius": 80
+    }
+  },
+  {
+    "commands": [],
+    "id": "competitive",
+    "mode": "competitive",
+    "name": "Competitive",
+    "overrides": {
+      "cs2m_cmd_bots": 2,
+      "cs2m_cmd_clear": 2,
+      "cs2m_cmd_god": 2,
+      "cs2m_cmd_lineups": 2,
+      "cs2m_cmd_noclip": 2,
+      "cs2m_cmd_record": 2,
+      "cs2m_cmd_rethrow": 2,
+      "cs2m_cmd_trainer": 2
+    },
+    "playlist": {
+      "maps": [],
+      "matchEnd": true,
+      "minutes": 0,
+      "shuffle": false,
+      "vote": true
+    },
+    "values": {}
+  },
+  {
+    "commands": [],
+    "id": "surf",
+    "mode": "surf",
+    "name": "Surf",
+    "overrides": {
+      "cs2m_cmd_bots": 0,
+      "cs2m_cmd_clear": 0,
+      "cs2m_cmd_lineups": 0,
+      "cs2m_cmd_noclip": 0,
+      "cs2m_cmd_record": 0,
+      "cs2m_cmd_rethrow": 0,
+      "cs2m_cmd_trainer": 0
+    },
+    "playlist": {
+      "maps": [
+        {
+          "map": "3076980482",
+          "title": "surf_mesa_revo"
+        },
+        {
+          "map": "3076153623",
+          "title": "surf_kitsune"
+        },
+        {
+          "map": "3073875025",
+          "title": "surf_utopia_njv"
+        }
+      ],
+      "matchEnd": true,
+      "minutes": 0,
+      "shuffle": true,
+      "vote": true
+    },
+    "values": {
+      "autobhop": true,
+      "difficulty": 150,
+      "map": "",
+      "max_players": 16,
+      "sharptimer": true,
+      "st_keys": true,
+      "st_mapinfo": true,
+      "st_speed": true,
+      "st_sync": false,
+      "st_timer": true
+    }
+  },
+  {
+    "commands": [],
+    "id": "kz",
+    "mode": "kz",
+    "name": "KZ",
+    "overrides": {},
+    "playlist": {
+      "maps": [
+        {
+          "map": "3121168339",
+          "title": "kz_grotto"
+        }
+      ],
+      "matchEnd": true,
+      "minutes": 0,
+      "shuffle": false,
+      "vote": true
+    },
+    "values": {
+      "autobhop": false,
+      "checkpoints": true,
+      "map": "",
+      "max_players": 16,
+      "movement": 12,
+      "sharptimer": true,
+      "st_keys": true,
+      "st_speed": true
+    }
+  },
+  {
+    "commands": [],
+    "id": "prophunt",
+    "mode": "prophunt",
+    "name": "Prophunt",
+    "overrides": {
+      "cs2m_cmd_bots": 0,
+      "cs2m_cmd_clear": 0,
+      "cs2m_cmd_god": 0,
+      "cs2m_cmd_lineups": 0,
+      "cs2m_cmd_noclip": 0,
+      "cs2m_cmd_record": 0,
+      "cs2m_cmd_rethrow": 0,
+      "cs2m_cmd_trainer": 0,
+      "mp_forcecamera": 0,
+      "mp_maxrounds": 17,
+      "sv_infinite_ammo": 2
+    },
+    "playlist": {
+      "maps": [
+        {
+          "map": "3758986810",
+          "title": "Prophunt Dust2"
+        },
+        {
+          "map": "3608612434",
+          "title": "Prophunt Inferno"
+        },
+        {
+          "map": "3615968422",
+          "title": "Prophunt Mirage"
+        },
+        {
+          "map": "3711322683",
+          "title": "Prophunt Nuke"
+        },
+        {
+          "map": "3644811896",
+          "title": "Prophunt Office"
+        }
+      ],
+      "matchEnd": true,
+      "minutes": 0,
+      "shuffle": false,
+      "vote": true
+    },
+    "values": {
+      "clones": 4,
+      "hide_time": 60,
+      "knife": true,
+      "map": "",
+      "max_players": 16,
+      "miss_damage": 1,
+      "radar": false,
+      "random_seekers": true,
+      "reroll_mid_round": true,
+      "rerolls": 5,
+      "round_time": 8,
+      "taunts": true,
+      "wallhack_grenades": true
+    }
+  }
+]

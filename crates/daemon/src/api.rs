@@ -1,0 +1,1075 @@
+use crate::{
+    config::Config,
+    presets::{self, Preset},
+    servers::ServerHub,
+    store::Store,
+};
+use axum::{
+    body::Body,
+    extract::{DefaultBodyLimit, Path, Request, State},
+    http::{header, HeaderMap, StatusCode},
+    middleware::{self, Next},
+    response::{
+        sse::{Event, KeepAlive, Sse},
+        Html, IntoResponse, Response,
+    },
+    routing::{delete, get, post, put},
+    Json, Router,
+};
+use serde_json::{json, Map, Value};
+use std::{
+    convert::Infallible,
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Arc, Mutex,
+    },
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
+use tokio::sync::broadcast;
+use tokio_stream::{wrappers::BroadcastStream, Stream, StreamExt};
+
+const UI: &str = include_str!("../ui/index.html");
+/// Capture types: grenades, "route" (a recorded walk) and "jump" (a skill jump from the plugin's /rec).
+const TYPES: [&str; 6] = ["smoke", "flash", "molly", "he", "route", "jump"];
+
+pub struct AppState {
+    cfg: Config,
+    store: Store,
+    inbox: Mutex<Vec<Value>>,
+    tx: broadcast::Sender<(String, String)>,
+    counter: AtomicU64,
+    write_lock: tokio::sync::Mutex<()>,
+    server: Arc<ServerHub>,
+    updates: Arc<crate::update::Updates>,
+    /// Told when the manager should close (POST /api/quit).
+    pub quit: tokio::sync::Notify,
+    /// The program an update just replaced: main starts it after closing.
+    pub relaunch: Mutex<Option<std::path::PathBuf>>,
+    /// Saved presets (presets.json). Held across a whole create/update/launch so they cannot interleave.
+    presets: tokio::sync::Mutex<Vec<Preset>>,
+}
+
+impl AppState {
+    pub fn server_hub(&self) -> Arc<ServerHub> {
+        self.server.clone()
+    }
+
+    pub fn new(cfg: Config) -> std::io::Result<Self> {
+        let store = Store::open(&cfg.data_dir)?;
+        let inbox = store
+            .read_sync("inbox.json")
+            .and_then(|b| serde_json::from_slice::<Vec<Value>>(&b).ok())
+            .unwrap_or_default();
+        let bind = cfg.bind.parse::<std::net::SocketAddr>().ok();
+        let loopback = bind.is_some_and(|a| a.ip().is_loopback());
+        let server = ServerHub::new(cfg.data_dir.clone(), loopback || cfg.allow_exec_settings, plugin_url(bind), cfg.token.clone());
+        let (tx, _) = broadcast::channel(64);
+        let mut presets = match store.read_sync("presets.json") {
+            Some(b) => serde_json::from_slice::<Vec<Preset>>(&b).map_err(|e| std::io::Error::other(format!("presets.json: {e}")))?,
+            None => presets::starter_presets(&server.legacy_map(), now_ms() / 1000),
+        };
+        // Gamemodes saved before they carried their rules' maps get them now (kept in memory, saved with the next change).
+        presets::fill_playlists(&mut presets, &presets::load_modes(&cfg.data_dir).0);
+        Ok(Self { cfg, store, inbox: Mutex::new(inbox), tx, counter: AtomicU64::new(0), write_lock: tokio::sync::Mutex::new(()), server, updates: Default::default(), quit: Default::default(), relaunch: Default::default(), presets: tokio::sync::Mutex::new(presets) })
+    }
+
+    fn new_id(&self) -> String {
+        format!("{:x}-{:x}", now_ms(), self.counter.fetch_add(1, Ordering::Relaxed))
+    }
+
+    async fn persist_inbox(&self) {
+        let snapshot = self.inbox.lock().unwrap().clone();
+        let _g = self.write_lock.lock().await;
+        if let Ok(bytes) = serde_json::to_vec(&snapshot) {
+            if let Err(e) = self.store.write("inbox.json", &bytes).await {
+                eprintln!("could not save inbox.json: {e}");
+            }
+        }
+    }
+}
+
+/// The game server runs on this machine, so the plugin uses loopback unless the manager is bound to one address only.
+pub fn plugin_url(bind: Option<std::net::SocketAddr>) -> String {
+    let Some(mut a) = bind else { return "http://127.0.0.1:7878".into() };
+    if a.ip().is_unspecified() {
+        a.set_ip(if a.is_ipv4() { std::net::Ipv4Addr::LOCALHOST.into() } else { std::net::Ipv6Addr::LOCALHOST.into() });
+    }
+    format!("http://{a}")
+}
+
+fn now_ms() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
+}
+
+fn bad(msg: &str) -> (StatusCode, String) {
+    (StatusCode::BAD_REQUEST, msg.to_string())
+}
+
+pub fn router(state: Arc<AppState>) -> Router {
+    let api = Router::new()
+        .route("/db", get(get_db).put(put_db).layer(DefaultBodyLimit::max(64 * 1024 * 1024)))
+        .route("/media", get(media_list))
+        .route("/media/{id}", get(media_get).put(media_put).delete(media_delete).layer(DefaultBodyLimit::disable()))
+        .route("/inbox", get(list_inbox))
+        .route("/inbox/{id}", delete(discard))
+        .route("/inbox/name", post(name_capture))
+        .route("/inbox/kind", post(swap_capture))
+        .route("/throw", post(post_throw).layer(DefaultBodyLimit::max(64 * 1024)))
+        .route("/events", get(events))
+        .route("/update", get(update_status).post(update_install))
+        .route("/quit", post(quit))
+        .route("/server", get(server_status))
+        .route("/server/config", put(server_config))
+        .route("/server/install", post(server_install))
+        .route("/server/capture/install", post(server_capture_install))
+        .route("/trainer", get(trainer_lineups))
+        .route("/trainer/jump", post(replace_jump).layer(DefaultBodyLimit::max(256 * 1024)))
+        .route("/modes", get(list_modes).post(create_mode))
+        .route("/modes/{id}", put(update_mode).delete(delete_mode))
+        .route("/modes/{id}/toml", get(mode_toml).put(put_mode_toml).layer(DefaultBodyLimit::max(512 * 1024)))
+        .route("/presets", get(list_presets).post(create_preset))
+        .route("/presets/import", post(import_preset).layer(DefaultBodyLimit::max(1024 * 1024)))
+        .route("/presets/{id}/export", get(export_preset))
+        .route("/presets/{id}", put(update_preset).delete(delete_preset))
+        .route("/presets/{id}/launch", post(launch_preset))
+        .route("/server/players", post(server_players).layer(DefaultBodyLimit::max(64 * 1024)))
+        .route("/server/admins/{steamid}", put(admin_put).delete(admin_delete))
+        .route("/server/start", post(server_start))
+        .route("/server/playlist", get(server_playlist).put(server_playlist_order))
+        .route("/server/goto", get(goto_pending).post(goto_item).delete(goto_done))
+        .route("/server/map", post(server_map))
+        .route("/server/match-end", post(server_match_end))
+        .route("/workshop/search", get(workshop_search))
+        .route("/workshop/details", get(workshop_details))
+        .route("/tools/cs2-settings", get(cs2_settings))
+        .route("/workshop/resolve", post(workshop_resolve).layer(DefaultBodyLimit::max(256 * 1024)))
+        .route("/server/stop", post(server_stop))
+        .route("/server/command", post(server_command))
+        .route("/server/commands", get(server_commands))
+        .route("/server/log", get(server_log))
+        .layer(middleware::from_fn_with_state(state.clone(), auth));
+    Router::new()
+        .route("/", get(index))
+        .route("/maps.jpg", get(map_pictures))
+        .route("/api/health", get(health))
+        .nest("/api", api)
+        .with_state(state)
+}
+
+/// Header `Authorization: Bearer X` or `?token=X` (EventSource cannot set headers).
+async fn auth(State(s): State<Arc<AppState>>, req: Request, next: Next) -> Response {
+    let Some(want) = s.cfg.token.as_deref() else {
+        return next.run(req).await;
+    };
+    let by_header = req
+        .headers()
+        .get(header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.strip_prefix("Bearer "))
+        .is_some_and(|t| t == want);
+    let by_query = req.uri().query().is_some_and(|q| q.split('&').any(|p| p.strip_prefix("token=") == Some(want)));
+    if by_header || by_query {
+        next.run(req).await
+    } else {
+        (StatusCode::UNAUTHORIZED, "missing or wrong token").into_response()
+    }
+}
+
+async fn index(State(s): State<Arc<AppState>>) -> Response {
+    if let Some(dir) = &s.cfg.ui_dir {
+        return match tokio::fs::read_to_string(dir.join("index.html")).await {
+            Ok(t) => Html(t).into_response(),
+            Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, format!("cannot read index.html in ui_dir: {e}")).into_response(),
+        };
+    }
+    Html(UI).into_response()
+}
+
+/// Small pictures of CS2's own maps, one image (see STOCK_THUMBS in the UI).
+async fn map_pictures() -> Response {
+    ([(header::CONTENT_TYPE, "image/jpeg"), (header::CACHE_CONTROL, "max-age=86400")], &include_bytes!("../ui/maps.jpg")[..]).into_response()
+}
+
+async fn health(State(s): State<Arc<AppState>>) -> Json<Value> {
+    Json(json!({ "ok": true, "name": "cs2-manager", "version": env!("CARGO_PKG_VERSION"), "auth": s.cfg.token.is_some() }))
+}
+
+/// The newest release on GitHub, if there is a newer one than this.
+async fn update_status(State(s): State<Arc<AppState>>) -> Json<Value> {
+    let (u, on) = (s.updates.clone(), s.cfg.update_check);
+    let mut v = tokio::task::spawn_blocking(move || u.status(on)).await.unwrap_or(Value::Null);
+    if v["canInstall"] == true {
+        // Windows: the game server is the manager's own child and stops with it.
+        v["stopsServer"] = json!(cfg!(windows) && s.server.is_running());
+        v["players"] = json!(s.server.humans());
+    }
+    Json(v)
+}
+
+/// Body {}: installs the newer version (where canInstall says so) and restarts the manager with it.
+async fn update_install(State(s): State<Arc<AppState>>, Json(_): Json<Value>) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
+    let err = |e: String| (StatusCode::CONFLICT, Json(json!({ "error": e })));
+    if !s.cfg.update_check {
+        return Err(err("looking for new versions is switched off".into()));
+    }
+    if s.server.is_installing() {
+        return Err(err("the game server is being installed or updated; wait for that first".into()));
+    }
+    let exe = std::env::current_exe().map_err(|e| err(e.to_string()))?;
+    let (u, to) = (s.updates.clone(), exe.clone());
+    let version = tokio::task::spawn_blocking(move || u.install(&to)).await.map_err(|e| err(e.to_string()))?.map_err(err)?;
+    *s.relaunch.lock().unwrap() = Some(exe);
+    s.quit.notify_one();
+    Ok(Json(json!({ "version": version })))
+}
+
+/// Closes the manager (`cs2-manager --stop`). The JSON body keeps other websites out: a browser asks first, and gets no.
+async fn quit(State(s): State<Arc<AppState>>, Json(_): Json<Value>) -> StatusCode {
+    s.quit.notify_one();
+    StatusCode::NO_CONTENT
+}
+
+async fn get_db(State(s): State<Arc<AppState>>) -> Response {
+    match s.store.read("db.json").await {
+        Ok(Some(b)) => ([(header::CONTENT_TYPE, "application/json")], b).into_response(),
+        Ok(None) => StatusCode::NOT_FOUND.into_response(),
+        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
+    }
+}
+
+async fn put_db(State(s): State<Arc<AppState>>, Json(v): Json<Value>) -> Result<StatusCode, (StatusCode, String)> {
+    if !v.get("maps").is_some_and(Value::is_object) {
+        return Err(bad("body must be a playbook database with a \"maps\" object"));
+    }
+    let bytes = serde_json::to_vec(&v).map_err(|e| bad(&e.to_string()))?;
+    let _g = s.write_lock.lock().await;
+    s.store.backup("db.json", Duration::from_secs(600)).await;
+    s.store.write("db.json", &bytes).await.map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+// ------------------------------------------------------------------ lineup media
+
+/// Lineup screenshots and videos live in <data>/media/<id>.<ext>; the playbook keeps only {id, kind, name}.
+const MEDIA_TYPES: [(&str, &str); 8] = [
+    ("png", "image/png"), ("jpg", "image/jpeg"), ("gif", "image/gif"), ("webp", "image/webp"),
+    ("mp4", "video/mp4"), ("webm", "video/webm"), ("mov", "video/quicktime"), ("bin", "application/octet-stream"),
+];
+const MEDIA_MAX: usize = 1 << 30;
+
+fn media_id_ok(id: &str) -> bool {
+    !id.is_empty() && id.len() <= 64 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+}
+
+fn media_file(dir: &std::path::Path, id: &str) -> Option<(std::path::PathBuf, &'static str)> {
+    MEDIA_TYPES.iter().map(|(ext, ct)| (dir.join(format!("{id}.{ext}")), *ct)).find(|(p, _)| p.is_file())
+}
+
+async fn media_put(State(s): State<Arc<AppState>>, Path(id): Path<String>, headers: HeaderMap, body: Body) -> Result<StatusCode, (StatusCode, String)> {
+    use tokio::io::AsyncWriteExt;
+    if !media_id_ok(&id) {
+        return Err(bad("bad media id"));
+    }
+    let ct = headers.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or("").split(';').next().unwrap_or("").trim().to_ascii_lowercase();
+    let ct = if ct == "image/jpg" { "image/jpeg".to_string() } else { ct };
+    let ext = MEDIA_TYPES.iter().find(|(_, t)| *t == ct).map_or("bin", |(e, _)| *e);
+    let dir = s.cfg.data_dir.join("media");
+    let ise = |e: std::io::Error| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string());
+    tokio::fs::create_dir_all(&dir).await.map_err(ise)?;
+    let tmp = dir.join(format!("{id}.part"));
+    let mut f = tokio::fs::File::create(&tmp).await.map_err(ise)?;
+    let mut stream = body.into_data_stream();
+    let mut total = 0usize;
+    while let Some(chunk) = stream.next().await {
+        let c = match chunk {
+            Ok(c) => c,
+            Err(e) => { let _ = tokio::fs::remove_file(&tmp).await; return Err(bad(&e.to_string())); }
+        };
+        total += c.len();
+        if total > MEDIA_MAX {
+            drop(f);
+            let _ = tokio::fs::remove_file(&tmp).await;
+            return Err((StatusCode::PAYLOAD_TOO_LARGE, "files are limited to 1 GB".into()));
+        }
+        f.write_all(&c).await.map_err(ise)?;
+    }
+    f.flush().await.map_err(ise)?;
+    drop(f);
+    if let Some((old, _)) = media_file(&dir, &id) {
+        let _ = tokio::fs::remove_file(old).await;
+    }
+    tokio::fs::rename(&tmp, dir.join(format!("{id}.{ext}"))).await.map_err(ise)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn media_get(State(s): State<Arc<AppState>>, Path(id): Path<String>) -> Response {
+    if !media_id_ok(&id) {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
+    let Some((p, ct)) = media_file(&s.cfg.data_dir.join("media"), &id) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    match tokio::fs::read(&p).await {
+        Ok(b) => ([(header::CONTENT_TYPE, ct), (header::CACHE_CONTROL, "private, max-age=31536000, immutable")], b).into_response(),
+        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
+    }
+}
+
+async fn media_delete(State(s): State<Arc<AppState>>, Path(id): Path<String>) -> StatusCode {
+    if !media_id_ok(&id) {
+        return StatusCode::BAD_REQUEST;
+    }
+    if let Some((p, _)) = media_file(&s.cfg.data_dir.join("media"), &id) {
+        let _ = tokio::fs::remove_file(p).await;
+    }
+    StatusCode::NO_CONTENT
+}
+
+/// Every stored file with its size and age in seconds (the UI sweeps files no lineup uses).
+async fn media_list(State(s): State<Arc<AppState>>) -> Json<Value> {
+    let mut out = Vec::new();
+    if let Ok(mut rd) = tokio::fs::read_dir(s.cfg.data_dir.join("media")).await {
+        while let Ok(Some(e)) = rd.next_entry().await {
+            let name = e.file_name().to_string_lossy().to_string();
+            let Some((id, ext)) = name.rsplit_once('.') else { continue };
+            if !media_id_ok(id) || !MEDIA_TYPES.iter().any(|(x, _)| *x == ext) {
+                continue;
+            }
+            let Ok(m) = e.metadata().await else { continue };
+            let age = m.modified().ok().and_then(|t| t.elapsed().ok()).map_or(0, |d| d.as_secs());
+            out.push(json!({ "id": id, "bytes": m.len(), "age": age }));
+        }
+    }
+    Json(Value::Array(out))
+}
+
+/// The playbook's in-game lineups by map, for the plugin's trainer and /lineups.
+async fn trainer_lineups(State(s): State<Arc<AppState>>) -> Response {
+    match s.store.read("db.json").await {
+        Ok(b) => {
+            let db: Value = b.and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(Value::Null);
+            let mut out = crate::trainer::lineups(&db);
+            out["jumps"] = crate::trainer::jumps(&db);
+            Json(out).into_response()
+        }
+        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
+    }
+}
+
+/// The plugin's /s in the jump trainer: a better try replaces a skill jump's or boost's recording. The one before stays in `prev`.
+async fn replace_jump(State(s): State<Arc<AppState>>, Json(b): Json<Value>) -> Result<Json<Value>, (StatusCode, String)> {
+    let err = |e: std::io::Error| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string());
+    let id = b.get("id").and_then(Value::as_str).unwrap_or("");
+    let game = b.get("game").cloned().unwrap_or(Value::Null);
+    if id.is_empty() || !crate::trainer::jump_ok(&game) {
+        return Err(bad("\"id\" and a \"game\" with pos, ang, land and hops are required"));
+    }
+    let changed = {
+        let _g = s.write_lock.lock().await;
+        let mut db: Value = s.store.read("db.json").await.map_err(err)?.and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(Value::Null);
+        let Some(j) = db.get_mut("maps").and_then(Value::as_object_mut).into_iter().flatten()
+            .filter_map(|(_, m)| m.get_mut("jumps")?.as_array_mut()).flatten().find(|j| j["id"] == id)
+        else {
+            return Err((StatusCode::NOT_FOUND, "that jump is not in the playbook".into()));
+        };
+        j["prev"] = j["game"].take();
+        j["game"] = game;
+        if let Some(o) = j.as_object_mut() {
+            o.remove("earlier"); // the UI's mark that the older of the two is in use
+        }
+        let out = json!({ "id": id, "game": j["game"], "prev": j["prev"] });
+        let bytes = serde_json::to_vec(&db).map_err(|e| bad(&e.to_string()))?;
+        s.store.backup("db.json", Duration::from_secs(600)).await;
+        s.store.write("db.json", &bytes).await.map_err(err)?;
+        out
+    };
+    let _ = s.tx.send(("jump".into(), changed.to_string()));
+    Ok(Json(changed))
+}
+
+async fn list_inbox(State(s): State<Arc<AppState>>) -> Json<Vec<Value>> {
+    Json(s.inbox.lock().unwrap().clone())
+}
+
+/// Called by the game server plugin (or curl) for every captured throw.
+async fn post_throw(State(s): State<Arc<AppState>>, Json(mut v): Json<Value>) -> Result<(StatusCode, Json<Value>), (StatusCode, String)> {
+    let obj = v.as_object_mut().ok_or_else(|| bad("body must be a JSON object"))?;
+    if !obj.get("type").and_then(Value::as_str).is_some_and(|t| TYPES.contains(&t)) {
+        return Err(bad("\"type\" must be smoke, flash, molly, he, route or jump"));
+    }
+    obj.insert("id".into(), json!(s.new_id()));
+    obj.insert("at".into(), json!(now_ms()));
+    s.inbox.lock().unwrap().push(v.clone());
+    s.persist_inbox().await;
+    let _ = s.tx.send(("throw".into(), v.to_string()));
+    Ok((StatusCode::CREATED, Json(v)))
+}
+
+/// The plugin's /name: renames the newest capture of that player still waiting in Captures.
+async fn name_capture(State(s): State<Arc<AppState>>, Json(b): Json<Value>) -> Result<Json<Value>, (StatusCode, String)> {
+    let steamid = b.get("steamid").and_then(Value::as_str).unwrap_or("");
+    let name: String = b.get("name").and_then(Value::as_str).unwrap_or("").chars().filter(|c| !c.is_control()).take(80).collect();
+    let name = name.trim().to_string();
+    if steamid.is_empty() || name.is_empty() {
+        return Err(bad("\"steamid\" and \"name\" are required"));
+    }
+    let renamed = {
+        let mut inbox = s.inbox.lock().unwrap();
+        inbox.iter_mut().rev().find(|c| c.pointer("/game/steamid").and_then(Value::as_str) == Some(steamid)).map(|c| {
+            c["name"] = json!(name);
+            if let Some(alt) = c.get_mut("alt").and_then(Value::as_object_mut) {
+                alt.insert("name".into(), json!(name));
+            }
+            c.clone()
+        })
+    };
+    let Some(c) = renamed else {
+        return Err((StatusCode::NOT_FOUND, "no capture of yours is waiting in Captures (already imported or discarded?)".into()));
+    };
+    s.persist_inbox().await;
+    let _ = s.tx.send(("rename".into(), json!({ "id": c["id"], "name": name }).to_string()));
+    Ok(Json(c))
+}
+
+/// A capture that could be a skill jump or a route holds the other version in `alt`: this swaps them. By `id` (Captures),
+/// or the newest one of `steamid` (the plugin's /s jump and /s route). Asking for what it already is changes nothing.
+async fn swap_capture(State(s): State<Arc<AppState>>, Json(b): Json<Value>) -> Result<Json<Value>, (StatusCode, String)> {
+    let text = |k: &str| b.get(k).and_then(Value::as_str).unwrap_or("").to_string();
+    let (id, steamid, kind) = (text("id"), text("steamid"), text("type"));
+    if (id.is_empty() && steamid.is_empty()) || !TYPES.contains(&kind.as_str()) {
+        return Err(bad("\"type\" and \"id\" or \"steamid\" are required"));
+    }
+    let swapped = {
+        let mut inbox = s.inbox.lock().unwrap();
+        inbox.iter_mut().rev().filter(|c| c.get("alt").is_some_and(Value::is_object))
+            .find(|c| if id.is_empty() { c.pointer("/game/steamid").and_then(Value::as_str) == Some(&steamid) } else { c.get("id").and_then(Value::as_str) == Some(&id) })
+            .and_then(|c| {
+                if c["type"] == kind.as_str() {
+                    return Some(c.clone());
+                }
+                if c["alt"]["type"] != kind.as_str() {
+                    return None;
+                }
+                let mut old = c.take();
+                let mut new = old["alt"].take();
+                new["id"] = old["id"].clone();
+                new["at"] = old["at"].clone();
+                old.as_object_mut()?.retain(|k, _| !matches!(k.as_str(), "alt" | "id" | "at"));
+                new["alt"] = old;
+                *c = new;
+                Some(c.clone())
+            })
+    };
+    let Some(c) = swapped else {
+        return Err((StatusCode::NOT_FOUND, "no capture that could be that is waiting in Captures (already imported or discarded?)".into()));
+    };
+    s.persist_inbox().await;
+    let _ = s.tx.send(("change".into(), c.to_string()));
+    Ok(Json(c))
+}
+
+async fn discard(State(s): State<Arc<AppState>>, Path(id): Path<String>) -> StatusCode {
+    let removed = {
+        let mut inbox = s.inbox.lock().unwrap();
+        let before = inbox.len();
+        inbox.retain(|c| c.get("id").and_then(Value::as_str) != Some(id.as_str()));
+        inbox.len() != before
+    };
+    if !removed {
+        return StatusCode::NOT_FOUND;
+    }
+    s.persist_inbox().await;
+    let _ = s.tx.send(("discard".into(), id));
+    StatusCode::NO_CONTENT
+}
+
+async fn events(State(s): State<Arc<AppState>>) -> Sse<impl Stream<Item = Result<Event, Infallible>>> {
+    let stream = BroadcastStream::new(s.tx.subscribe()).filter_map(|m| m.ok().map(|(kind, data)| Ok::<Event, Infallible>(Event::default().event(kind).data(data))));
+    Sse::new(stream).keep_alive(KeepAlive::default())
+}
+
+// ------------------------------------------------------------------ game server
+
+type ApiResult = Result<Json<Value>, (StatusCode, Json<Value>)>;
+
+fn fail(code: StatusCode, msg: String) -> (StatusCode, Json<Value>) {
+    (code, Json(json!({ "error": msg })))
+}
+
+/// Console commands and settings of this CS2 build, for the console's suggestions.
+async fn server_commands(State(s): State<Arc<AppState>>) -> Json<Value> {
+    Json(s.server.command_list().await)
+}
+
+async fn server_status(State(s): State<Arc<AppState>>) -> Json<Value> {
+    Json(s.server.status())
+}
+
+async fn server_config(State(s): State<Arc<AppState>>, Json(patch): Json<Value>) -> ApiResult {
+    s.server.patch_config(&patch).map_err(|e| fail(StatusCode::BAD_REQUEST, e))?;
+    if patch.get("private").is_some() {
+        s.server.sync_access().await.map_err(|e| fail(StatusCode::INTERNAL_SERVER_ERROR, e))?;
+    }
+    Ok(Json(s.server.status()))
+}
+
+async fn server_install(State(s): State<Arc<AppState>>, body: axum::body::Bytes) -> ApiResult {
+    // The body is optional ({"validate": true} forces a full file check), so parse it leniently.
+    let validate = serde_json::from_slice::<Value>(&body).ok().and_then(|b| b.get("validate").and_then(Value::as_bool));
+    s.server.install(validate).map_err(|e| fail(StatusCode::CONFLICT, e))?;
+    Ok(Json(s.server.status()))
+}
+
+async fn server_capture_install(State(s): State<Arc<AppState>>) -> ApiResult {
+    s.server.install_capture().map_err(|e| fail(StatusCode::CONFLICT, e))?;
+    Ok(Json(s.server.status()))
+}
+
+/// Called by the game server plugin with everyone who is connected.
+async fn server_players(State(s): State<Arc<AppState>>, Json(body): Json<Value>) -> ApiResult {
+    s.server.set_players(&body).map_err(|e| fail(StatusCode::BAD_REQUEST, e))?;
+    Ok(Json(json!({ "ok": true })))
+}
+
+async fn admin_put(State(s): State<Arc<AppState>>, Path(id): Path<String>, Json(body): Json<Value>) -> ApiResult {
+    let name = body.get("name").and_then(Value::as_str);
+    let level = body.get("level").and_then(Value::as_str);
+    s.server.set_admin(&id, name, level).await.map_err(|e| fail(StatusCode::BAD_REQUEST, e))?;
+    Ok(Json(s.server.status()))
+}
+
+async fn admin_delete(State(s): State<Arc<AppState>>, Path(id): Path<String>) -> ApiResult {
+    s.server.remove_admin(&id).await.map_err(|e| fail(StatusCode::BAD_REQUEST, e))?;
+    Ok(Json(s.server.status()))
+}
+
+async fn server_start(State(s): State<Arc<AppState>>) -> ApiResult {
+    let plan = active_plan(&s).await?;
+    s.server.start(plan).await.map_err(|e| fail(StatusCode::CONFLICT, e))?;
+    Ok(Json(s.server.status()))
+}
+
+/// The active preset, if one is chosen; else None: the profile's own map and mode (how the manager worked before presets).
+async fn active_plan(s: &AppState) -> Result<Option<presets::Plan>, (StatusCode, Json<Value>)> {
+    let active = s.server.active_preset();
+    if active.is_empty() {
+        return Ok(None);
+    }
+    let list = s.presets.lock().await;
+    let p = list.iter().find(|p| p.id == active).ok_or_else(|| fail(StatusCode::CONFLICT, format!("the gamemode {active} no longer exists; start another one")))?;
+    Ok(Some(plan_for(s, p)?))
+}
+
+/// Body: {lineup: id}. Puts the player on an in-game lineup: starts the server on its map (active preset), or changes
+/// to that map, or (already there) asks the plugin now. The plugin picks the lineup up from GET /api/server/goto when
+/// an admin spawns, so this also works while the player is still connecting.
+async fn goto_item(State(s): State<Arc<AppState>>, Json(b): Json<Value>) -> ApiResult {
+    let id = |k: &str| b.get(k).and_then(Value::as_str);
+    let db: Value = s.store.read("db.json").await.ok().flatten().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(Value::Null);
+    let (map, item, name) = if let Some(id) = id("jump") {
+        let (map, j) = crate::trainer::find_jump(&db, id).ok_or_else(|| fail(StatusCode::NOT_FOUND, "this jump is not saved yet, or has nothing to jump".into()))?;
+        let name = j["name"].clone();
+        (map, json!({ "jump": j }), name)
+    } else {
+        let (map, l) = crate::trainer::find(&db, id("lineup").unwrap_or(""))
+            .ok_or_else(|| fail(StatusCode::NOT_FOUND, "this lineup was not recorded in game (it has no stand position), or it is not saved yet".into()))?;
+        let name = l["name"].clone();
+        (map, json!({ "lineup": l }), name)
+    };
+    let action = match s.server.current_map() {
+        None => {
+            let plan = active_plan(&s).await?;
+            s.server.set_goto(&map, item);
+            s.server.start_on(plan, Some(map.clone())).await.map_err(|e| { s.server.clear_goto(); fail(StatusCode::CONFLICT, e) })?;
+            "start"
+        }
+        Some(m) if m == map => {
+            s.server.set_goto(&map, item);
+            s.server.command("css_cs2m_goto").await.map_err(|e| fail(StatusCode::CONFLICT, e))?;
+            "now"
+        }
+        Some(_) => {
+            s.server.set_goto(&map, item);
+            s.server.change_map(None, Some(&map)).await.map_err(|e| fail(StatusCode::CONFLICT, e))?;
+            "changelevel"
+        }
+    };
+    let st = s.server.status();
+    let mut out = json!({ "action": action, "map": map, "name": name, "players": s.server.humans(), "connect": st["connect"]["url"] });
+    if st["capture"]["enabled"] != json!(true) || st["capture"]["plugin"] != json!(true) {
+        out["warning"] = json!("Lineup capture (the CaptureThrows plugin) is off or not installed, so you will join the map but not be put on the spot.");
+    }
+    Ok(Json(out))
+}
+
+async fn goto_pending(State(s): State<Arc<AppState>>) -> Json<Value> {
+    Json(s.server.goto())
+}
+
+/// The plugin put the player on the lineup.
+async fn goto_done(State(s): State<Arc<AppState>>) -> StatusCode {
+    s.server.clear_goto();
+    StatusCode::NO_CONTENT
+}
+
+// ------------------------------------------------------------------ gamemodes and presets
+
+fn mode_by_id(s: &AppState, id: &str) -> Result<presets::Mode, (StatusCode, Json<Value>)> {
+    presets::load_modes(&s.cfg.data_dir).0.into_iter().find(|m| m.id == id).ok_or_else(|| fail(StatusCode::BAD_REQUEST, format!("no rules called {id}")))
+}
+
+fn plan_for(s: &AppState, p: &Preset) -> Result<presets::Plan, (StatusCode, Json<Value>)> {
+    let mode = mode_by_id(s, &p.mode).map_err(|_| fail(StatusCode::CONFLICT, format!("gamemode {} uses the rules {}, which are missing", p.name, p.mode)))?;
+    presets::plan(&mode, p).map_err(|e| fail(StatusCode::BAD_REQUEST, e))
+}
+
+async fn save_presets(s: &AppState, list: &[Preset]) -> Result<(), (StatusCode, Json<Value>)> {
+    let bytes = serde_json::to_vec_pretty(list).map_err(|e| fail(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    s.store.write("presets.json", &bytes).await.map_err(|e| fail(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))
+}
+
+fn presets_json(s: &AppState, list: &[Preset]) -> Value {
+    json!({ "presets": list, "active": s.server.active_preset(), "running": s.server.running_plan().map(|p| p.preset_id) })
+}
+
+async fn list_modes(State(s): State<Arc<AppState>>) -> Json<Value> {
+    Json(modes_json(&s))
+}
+
+fn modes_json(s: &AppState) -> Value {
+    let (modes, errors) = presets::load_modes(&s.cfg.data_dir);
+    json!({ "modes": modes, "errors": errors, "userDir": presets::user_modes_dir(&s.cfg.data_dir), "catalog": presets::catalog(), "stockMaps": crate::workshop::stock_maps(&s.server.cfg().install_dir) })
+}
+
+fn draft_of(b: Value) -> Result<presets::ModeDraft, (StatusCode, Json<Value>)> {
+    serde_json::from_value(b).map_err(|e| fail(StatusCode::BAD_REQUEST, format!("gamemode: {e}")))
+}
+
+fn write_mode(dir: &std::path::Path, text: &str) -> Result<(), (StatusCode, Json<Value>)> {
+    std::fs::create_dir_all(dir).map_err(|e| fail(StatusCode::INTERNAL_SERVER_ERROR, format!("{}: {e}", dir.display())))?;
+    presets::write_atomic(&dir.join("mode.toml"), text).map_err(|e| fail(StatusCode::INTERNAL_SERVER_ERROR, e))
+}
+
+/// The gamemode maker's Save for a new gamemode: writes `<data>/modes/<id>/mode.toml`.
+async fn create_mode(State(s): State<Arc<AppState>>, Json(b): Json<Value>) -> ApiResult {
+    let d = draft_of(b)?;
+    let (modes, _) = presets::load_modes(&s.cfg.data_dir);
+    let root = presets::user_modes_dir(&s.cfg.data_dir);
+    // Ids of loaded modes and folder names already there (a broken mode.toml still owns its folder).
+    let mut taken: Vec<String> = modes.iter().map(|m| m.id.clone()).collect();
+    if let Ok(rd) = std::fs::read_dir(&root) {
+        taken.extend(rd.flatten().filter_map(|e| e.file_name().to_str().map(str::to_string)));
+    }
+    if modes.iter().filter(|m| m.source == "user").count() >= 200 {
+        return Err(fail(StatusCode::BAD_REQUEST, "at most 200 gamemodes of your own".into()));
+    }
+    let id = presets::new_id(&d.name, &taken);
+    let text = presets::draft_toml(&id, &d).map_err(|e| fail(StatusCode::BAD_REQUEST, e))?;
+    write_mode(&root.join(&id), &text)?;
+    Ok(Json(json!({ "id": id, "list": modes_json(&s) })))
+}
+
+/// A gamemode the maker can edit: one it wrote, in the user folder.
+fn made_mode(s: &AppState, id: &str) -> Result<presets::Mode, (StatusCode, Json<Value>)> {
+    let m = presets::load_modes(&s.cfg.data_dir).0.into_iter().find(|m| m.id == id).ok_or_else(|| fail(StatusCode::NOT_FOUND, "no such rules".into()))?;
+    if m.source != "user" || !m.made || m.path.is_none() {
+        return Err(fail(StatusCode::BAD_REQUEST, "only gamemodes made in the gamemode maker can be changed here; make a copy instead".into()));
+    }
+    Ok(m)
+}
+
+/// Save over made rules; the gamemodes on them and a server running one follow (rules_saved).
+async fn update_mode(State(s): State<Arc<AppState>>, Path(id): Path<String>, Json(b): Json<Value>) -> ApiResult {
+    let m = made_mode(&s, &id)?;
+    let d = draft_of(b)?;
+    let text = presets::draft_toml(&id, &d).map_err(|e| fail(StatusCode::BAD_REQUEST, e))?;
+    write_mode(m.path.as_ref().unwrap(), &text)?;
+    rules_saved(&s, &m, json!({ "id": id, "list": modes_json(&s) })).await
+}
+
+/// Deletes a made gamemode's mode.toml (and its folder when nothing else is in it). Refused while presets use it.
+async fn delete_mode(State(s): State<Arc<AppState>>, Path(id): Path<String>) -> ApiResult {
+    let m = made_mode(&s, &id)?;
+    let users: Vec<String> = s.presets.lock().await.iter().filter(|p| p.mode == id).map(|p| p.name.clone()).collect();
+    if !users.is_empty() {
+        return Err(fail(StatusCode::CONFLICT, format!("change or delete the gamemodes that use these rules first: {}", users.join(", "))));
+    }
+    let dir = m.path.unwrap();
+    std::fs::remove_file(dir.join("mode.toml")).map_err(|e| fail(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    let _ = std::fs::remove_dir(&dir);
+    Ok(Json(modes_json(&s)))
+}
+
+/// Rules of your own (in the user folder) as their mode.toml text, for the text editor.
+fn user_mode(s: &AppState, id: &str) -> Result<(presets::Mode, std::path::PathBuf), (StatusCode, Json<Value>)> {
+    let m = presets::load_modes(&s.cfg.data_dir).0.into_iter().find(|m| m.id == id).ok_or_else(|| fail(StatusCode::NOT_FOUND, "no such rules".into()))?;
+    let dir = m.path.clone().filter(|_| m.source == "user").ok_or_else(|| fail(StatusCode::BAD_REQUEST, "built-in rules cannot be edited; make your own copy".into()))?;
+    Ok((m, dir))
+}
+
+async fn mode_toml(State(s): State<Arc<AppState>>, Path(id): Path<String>) -> ApiResult {
+    let (_, dir) = user_mode(&s, &id)?;
+    let text = std::fs::read_to_string(dir.join("mode.toml")).map_err(|e| fail(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    Ok(Json(json!({ "id": id, "text": text })))
+}
+
+/// Body {text}: the whole mode.toml, checked like any rules file; its id must stay the same.
+async fn put_mode_toml(State(s): State<Arc<AppState>>, Path(id): Path<String>, Json(b): Json<Value>) -> ApiResult {
+    let (old, dir) = user_mode(&s, &id)?;
+    let text = b.get("text").and_then(Value::as_str).ok_or_else(|| fail(StatusCode::BAD_REQUEST, "text: the mode.toml".into()))?;
+    let m = presets::parse_mode(text, "user", Some(dir.clone())).map_err(|e| fail(StatusCode::BAD_REQUEST, e))?;
+    if m.id != id {
+        return Err(fail(StatusCode::BAD_REQUEST, format!("id must stay \"{id}\" (gamemodes refer to the rules by it)")));
+    }
+    write_mode(&dir, text)?;
+    rules_saved(&s, &old, json!({ "id": id, "made": m.made, "list": modes_json(&s) })).await
+}
+
+/// One file with a gamemode and, for rules of your own, the rules' mode.toml (built-in rules go by their id).
+async fn export_preset(State(s): State<Arc<AppState>>, Path(id): Path<String>) -> ApiResult {
+    let p = s.presets.lock().await.iter().find(|p| p.id == id).cloned().ok_or_else(|| fail(StatusCode::NOT_FOUND, "no such gamemode".into()))?;
+    let m = mode_by_id(&s, &p.mode)?;
+    let rules = match (&m.path, m.source.as_str()) {
+        (Some(dir), "user") => {
+            let text = std::fs::read_to_string(dir.join("mode.toml")).map_err(|e| fail(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+            json!({ "id": m.id, "name": m.name, "toml": presets::without_passwords(&text) })
+        }
+        _ => json!({ "id": m.id, "name": m.name, "builtin": true }),
+    };
+    // The file is made to be given away: no passwords in it.
+    let (mut p, secret) = (p, presets::is_password);
+    p.values.retain(|k, _| !secret(k));
+    p.overrides.retain(|k, _| !secret(k));
+    p.commands.retain(|l| !secret(l.split_whitespace().next().unwrap_or("")));
+    Ok(Json(json!({
+        "kind": "cs2m-gamemode", "version": 1, "app": env!("CARGO_PKG_VERSION"),
+        "name": p.name, "values": p.values, "overrides": p.overrides, "commands": p.commands, "playlist": p.playlist, "rules": rules,
+    })))
+}
+
+/// An exported gamemode: its own rules are saved first (the same file again is reused; a different one under the same
+/// id gets a new id), then the gamemode is made like a new one.
+async fn import_preset(State(s): State<Arc<AppState>>, Json(b): Json<Value>) -> ApiResult {
+    let bad = |m: String| fail(StatusCode::BAD_REQUEST, m);
+    if b.get("kind").and_then(Value::as_str) != Some("cs2m-gamemode") {
+        return Err(bad("not a CS2 Manager gamemode file".into()));
+    }
+    let rules = b.get("rules").ok_or_else(|| bad("the file has no rules".into()))?;
+    let (modes, _) = presets::load_modes(&s.cfg.data_dir);
+    let mut notes = Vec::new();
+    let mode_id = if let Some(text) = rules.get("toml").and_then(Value::as_str) {
+        let parsed = presets::parse_mode(text, "user", None).map_err(|e| bad(format!("the rules in this file: {e}")))?;
+        let same = modes.iter().find(|m| m.id == parsed.id && m.source == "user")
+            .and_then(|m| m.path.as_ref()).and_then(|d| std::fs::read_to_string(d.join("mode.toml")).ok()).is_some_and(|t| t == text);
+        if same {
+            parsed.id
+        } else {
+            if modes.iter().filter(|m| m.source == "user").count() >= 200 {
+                return Err(bad("at most 200 gamemodes of your own".into()));
+            }
+            let root = presets::user_modes_dir(&s.cfg.data_dir);
+            let mut taken: Vec<String> = modes.iter().map(|m| m.id.clone()).collect();
+            if let Ok(rd) = std::fs::read_dir(&root) {
+                taken.extend(rd.flatten().filter_map(|e| e.file_name().to_str().map(str::to_string)));
+            }
+            let (id, text) = if taken.contains(&parsed.id) {
+                let id = presets::new_id(&parsed.name, &taken);
+                let mut t: toml::Table = text.parse().map_err(|e: toml::de::Error| bad(e.to_string()))?;
+                t.insert("id".into(), toml::Value::String(id.clone()));
+                t.insert("name".into(), toml::Value::String(format!("{} (imported)", parsed.name).chars().take(60).collect()));
+                notes.push(format!("Rules with the id {} were already here, so these were saved as {id}.", parsed.id));
+                (id, toml::to_string(&t).map_err(|e| bad(e.to_string()))?)
+            } else {
+                (parsed.id.clone(), text.to_string())
+            };
+            presets::parse_mode(&text, "user", None).map_err(|e| bad(format!("the rules in this file: {e}")))?;
+            write_mode(&root.join(&id), &text)?;
+            id
+        }
+    } else {
+        let id = rules.get("id").and_then(Value::as_str).unwrap_or("");
+        mode_by_id(&s, id).map_err(|_| bad(format!("the file uses built-in rules called {id}, which this version does not have")))?.id
+    };
+    let mut name = b.get("name").and_then(Value::as_str).filter(|n| presets::valid_name(n)).unwrap_or("Imported gamemode").trim().to_string();
+    if s.presets.lock().await.iter().any(|p| p.name == name) {
+        name = format!("{name} (imported)").chars().take(60).collect();
+    }
+    let mut body = json!({ "name": name, "mode": mode_id });
+    for k in ["values", "overrides", "commands", "playlist"] {
+        if let Some(v) = b.get(k) {
+            body[k] = v.clone();
+        }
+    }
+    let Json(mut out) = create_preset(State(s.clone()), Json(body)).await?;
+    out["notes"] = json!(notes);
+    out["modes"] = modes_json(&s);
+    Ok(Json(out))
+}
+
+async fn list_presets(State(s): State<Arc<AppState>>) -> Json<Value> {
+    let list = s.presets.lock().await;
+    Json(presets_json(&s, &list))
+}
+
+/// Takes `overrides` (server settings, replaced as a whole), `commands` (list of lines) and `playlist` from a body.
+fn set_extras(p: &mut Preset, b: &Value) -> Result<(), (StatusCode, Json<Value>)> {
+    let bad = |e: String| fail(StatusCode::BAD_REQUEST, e);
+    if let Some(pl) = b.get("playlist") {
+        let pl: presets::Playlist = serde_json::from_value(pl.clone()).map_err(|e| bad(format!("playlist: {e}")))?;
+        p.playlist = presets::normalize_playlist(&pl).map_err(bad)?;
+    }
+    let mut moved = p.playlist.clone();
+    if let Some(o) = b.get("overrides") {
+        let mut o = o.as_object().ok_or_else(|| bad("overrides must be an object".into()))?.clone();
+        presets::moved_settings(&mut o, &mut moved);
+        p.overrides = presets::normalize_overrides(&o).map_err(bad)?;
+        p.playlist = moved;
+    }
+    if let Some(c) = b.get("commands") {
+        p.commands = presets::normalize_commands(c.as_array().ok_or_else(|| bad("commands must be a list of lines".into()))?).map_err(bad)?;
+    }
+    Ok(())
+}
+
+/// Body: {name, mode, values?, overrides?, commands?, playlist?}. Values are checked against the gamemode; missing
+/// ones take its defaults.
+async fn create_preset(State(s): State<Arc<AppState>>, Json(b): Json<Value>) -> ApiResult {
+    let name = b.get("name").and_then(Value::as_str).filter(|n| presets::valid_name(n)).ok_or_else(|| fail(StatusCode::BAD_REQUEST, "name: 1 to 60 characters".into()))?.trim().to_string();
+    let mode = mode_by_id(&s, b.get("mode").and_then(Value::as_str).unwrap_or(""))?;
+    let values = presets::normalize(&mode, b.get("values").and_then(Value::as_object).unwrap_or(&Map::new())).map_err(|e| fail(StatusCode::BAD_REQUEST, e))?;
+    let mut list = s.presets.lock().await;
+    if list.len() >= 200 {
+        return Err(fail(StatusCode::BAD_REQUEST, "at most 200 gamemodes".into()));
+    }
+    let taken: Vec<String> = list.iter().map(|p| p.id.clone()).collect();
+    let mut p = Preset { id: presets::new_id(&name, &taken), name, mode: mode.id.clone(), values, created: now_ms() / 1000, ..Default::default() };
+    set_extras(&mut p, &b)?;
+    presets::fill_playlist(&mut p, &mode);
+    list.push(p.clone());
+    save_presets(&s, &list).await?;
+    Ok(Json(json!({ "preset": p, "list": presets_json(&s, &list) })))
+}
+
+/// Body: {name?, mode?, values?, overrides?, commands?, playlist?}. If the server runs this preset, live settings are sent at once and the answer says which
+/// changes wait for a map change or a restart.
+async fn update_preset(State(s): State<Arc<AppState>>, Path(id): Path<String>, Json(b): Json<Value>) -> ApiResult {
+    let mut list = s.presets.lock().await;
+    let i = list.iter().position(|p| p.id == id).ok_or_else(|| fail(StatusCode::NOT_FOUND, "no such gamemode".into()))?;
+    let mut mode = mode_by_id(&s, &list[i].mode)?;
+    let mut p = list[i].clone();
+    // A new gamemode underneath (other rules): values it does not know are dropped, the rest kept.
+    if let Some(m) = b.get("mode").and_then(Value::as_str).filter(|m| *m != p.mode) {
+        mode = mode_by_id(&s, m)?;
+        p.mode = mode.id.clone();
+        p.values = presets::normalize_saved(&mode, &p.values).0;
+    }
+    if let Some(n) = b.get("name") {
+        p.name = n.as_str().filter(|n| presets::valid_name(n)).ok_or_else(|| fail(StatusCode::BAD_REQUEST, "name: 1 to 60 characters".into()))?.trim().to_string();
+    }
+    // Saved values are made to fit the gamemode first, so a value the mode no longer allows cannot block a save.
+    let before = Preset { values: presets::normalize_saved(&mode, &p.values).0, ..p.clone() };
+    if let Some(v) = b.get("values") {
+        let mut merged = before.values.clone();
+        for (k, x) in v.as_object().ok_or_else(|| fail(StatusCode::BAD_REQUEST, "values must be an object".into()))? {
+            merged.insert(k.clone(), x.clone());
+        }
+        p.values = presets::normalize(&mode, &merged).map_err(|e| fail(StatusCode::BAD_REQUEST, e))?;
+    }
+    set_extras(&mut p, &b)?;
+    presets::fill_playlist(&mut p, &mode);
+    let running = s.server.running_plan().filter(|r| r.preset_id == p.id);
+    let mut changes = match &running {
+        // Other rules under the running gamemode.
+        Some(r) if r.mode_id != mode.id => presets::plan_changes(&mode, r, &presets::plan(&mode, &p).map_err(|e| fail(StatusCode::BAD_REQUEST, e))?),
+        _ => presets::preset_changes(&mode, &before, &p),
+    };
+    if running.is_some() {
+        // Plan checks the new values as a whole (e.g. a required map); if it fails, nothing is saved.
+        let plan = presets::plan(&mode, &p).map_err(|e| fail(StatusCode::BAD_REQUEST, e))?;
+        apply_changes(&s, plan, &mut changes).await?;
+    } else {
+        changes.settle(&Default::default(), None);
+    }
+    let running = running.is_some();
+    list[i] = p.clone();
+    save_presets(&s, &list).await?;
+    Ok(Json(json!({ "preset": p, "changes": changes, "running": running, "applied": running && !changes.console.is_empty(), "waiting": s.server.waiting(), "list": presets_json(&s, &list) })))
+}
+
+/// Brings the running server to `plan`: live lines now, the rest noted as waiting for a map change or a restart.
+async fn apply_changes(s: &AppState, plan: presets::Plan, changes: &mut presets::Changes) -> Result<(), (StatusCode, Json<Value>)> {
+    let defaults = if changes.unset.is_empty() { Default::default() } else { s.server.cvar_defaults().await };
+    let resets = changes.settle(&defaults, Some(&plan));
+    s.server.apply_live(plan, changes, resets).await.map_err(|e| fail(StatusCode::INTERNAL_SERVER_ERROR, e))
+}
+
+/// After rules were saved (`old` = before): the gamemodes on them follow their new defaults, and a server running one
+/// gets the change like an edit of the gamemode. Adds {running, changes, waiting, error?, presets} to the answer.
+async fn rules_saved(s: &AppState, old: &presets::Mode, mut out: Value) -> ApiResult {
+    let mut list = s.presets.lock().await;
+    let new = mode_by_id(s, &old.id)?;
+    let mut moved = false;
+    for p in list.iter_mut().filter(|p| p.mode == new.id) {
+        moved |= presets::follow_rules(old, &new, p);
+    }
+    if moved {
+        save_presets(s, &list).await?;
+    }
+    let run = s.server.running_plan().filter(|r| r.mode_id == new.id);
+    out["running"] = json!(run.is_some());
+    if let Some((r, p)) = run.and_then(|r| list.iter().find(|p| p.id == r.preset_id).map(|p| (r, p))) {
+        match presets::plan(&new, p) {
+            Ok(plan) => {
+                let mut changes = presets::plan_changes(&new, &r, &plan);
+                apply_changes(s, plan, &mut changes).await?;
+                out["changes"] = json!(changes);
+                out["waiting"] = s.server.waiting();
+            }
+            Err(e) => out["error"] = json!(e),
+        }
+    }
+    out["presets"] = presets_json(s, &list);
+    Ok(Json(out))
+}
+
+async fn delete_preset(State(s): State<Arc<AppState>>, Path(id): Path<String>) -> ApiResult {
+    if s.server.running_plan().is_some_and(|r| r.preset_id == id) {
+        return Err(fail(StatusCode::CONFLICT, "the server is running this gamemode; stop it first".into()));
+    }
+    let mut list = s.presets.lock().await;
+    let before = list.len();
+    list.retain(|p| p.id != id);
+    if list.len() == before {
+        return Err(fail(StatusCode::NOT_FOUND, "no such gamemode".into()));
+    }
+    save_presets(&s, &list).await?;
+    if s.server.active_preset() == id {
+        s.server.set_active_preset("").map_err(|e| fail(StatusCode::INTERNAL_SERVER_ERROR, e))?;
+    }
+    Ok(Json(presets_json(&s, &list)))
+}
+
+/// Makes the preset active and starts the server with it. A server running another preset switches to it without a
+/// restart when it can (players stay connected); the same preset, or one needing more player slots, restarts it.
+async fn launch_preset(State(s): State<Arc<AppState>>, Path(id): Path<String>) -> ApiResult {
+    let mut list = s.presets.lock().await;
+    let i = list.iter().position(|p| p.id == id).ok_or_else(|| fail(StatusCode::NOT_FOUND, "no such gamemode".into()))?;
+    let plan = plan_for(&s, &list[i])?;
+    let mut how = "start";
+    let mut rejoin = 0;
+    if s.server.is_running() {
+        let same = s.server.running_plan().is_some_and(|r| r.preset_id == id);
+        match s.server.live_switch_blocker(&plan) {
+            None if !same => how = "switch",
+            Some(why) if !same => {
+                s.server.log_note(format!("Restarting for gamemode {}: {why}", plan.preset_name));
+                how = "restart";
+            }
+            _ => how = "restart",
+        }
+        if how == "restart" {
+            // A restart drops everyone and CS2 does not reconnect by itself: say so in game first; the page that
+            // launched reconnects its own player once the new server listens ("rejoin" below).
+            rejoin = s.server.humans();
+            if rejoin > 0 {
+                let _ = s.server.command(&format!("say Switching to {}: the server restarts. Rejoin in about 30 seconds.", plan.preset_name.replace(['"', ';'], ""))).await;
+                tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+            }
+            s.server.stop().await.map_err(|e| fail(StatusCode::INTERNAL_SERVER_ERROR, e))?;
+        }
+    }
+    s.server.set_active_preset(&id).map_err(|e| fail(StatusCode::INTERNAL_SERVER_ERROR, e))?;
+    if how == "switch" {
+        s.server.switch_live(plan).await.map_err(|e| fail(StatusCode::CONFLICT, e))?;
+    } else {
+        s.server.start(Some(plan)).await.map_err(|e| fail(StatusCode::CONFLICT, e))?;
+    }
+    list[i].last_used = now_ms() / 1000;
+    save_presets(&s, &list).await?;
+    let mut st = s.server.status();
+    st["launch"] = json!(how);
+    st["rejoin"] = json!(rejoin > 0);
+    Ok(Json(st))
+}
+
+async fn server_stop(State(s): State<Arc<AppState>>) -> ApiResult {
+    s.server.stop().await.map_err(|e| fail(StatusCode::INTERNAL_SERVER_ERROR, e))?;
+    Ok(Json(s.server.status()))
+}
+
+async fn server_command(State(s): State<Arc<AppState>>, Json(body): Json<Value>) -> ApiResult {
+    let cmd = body.get("cmd").and_then(Value::as_str).unwrap_or("");
+    s.server.command(cmd).await.map_err(|e| fail(StatusCode::BAD_REQUEST, e))?;
+    Ok(Json(json!({ "ok": true })))
+}
+
+async fn server_log(State(s): State<Arc<AppState>>, axum::extract::Query(q): axum::extract::Query<std::collections::HashMap<String, String>>) -> Json<Value> {
+    let since = q.get("since").and_then(|v| v.parse().ok()).unwrap_or(0);
+    Json(s.server.log_since(since))
+}
+
+// ------------------------------------------------------------------ playlist and Workshop
+
+async fn server_playlist(State(s): State<Arc<AppState>>) -> Json<Value> {
+    Json(s.server.playlist())
+}
+
+/// Body: {order: [indices]}: the running playlist in a new order (Map queue drag and drop).
+async fn server_playlist_order(State(s): State<Arc<AppState>>, Json(b): Json<Value>) -> ApiResult {
+    let order: Vec<usize> = b.get("order").and_then(Value::as_array).ok_or_else(|| fail(StatusCode::BAD_REQUEST, "order: a list of playlist indices".into()))?
+        .iter().map(|v| v.as_u64().map(|i| i as usize)).collect::<Option<_>>().ok_or_else(|| fail(StatusCode::BAD_REQUEST, "order: a list of playlist indices".into()))?;
+    s.server.reorder_queue(&order).map_err(|e| fail(StatusCode::CONFLICT, e))?;
+    Ok(Json(s.server.playlist()))
+}
+
+/// Body: {} for the next playlist map, {index} for a playlist entry, or {map} for any map name or Workshop ID.
+async fn server_map(State(s): State<Arc<AppState>>, body: axum::body::Bytes) -> ApiResult {
+    let b: Value = if body.is_empty() { json!({}) } else { serde_json::from_slice(&body).map_err(|e| fail(StatusCode::BAD_REQUEST, e.to_string()))? };
+    let index = b.get("index").and_then(Value::as_u64).map(|i| i as usize);
+    let map = b.get("map").and_then(Value::as_str);
+    let label = s.server.change_map(index, map).await.map_err(|e| fail(StatusCode::CONFLICT, e))?;
+    Ok(Json(json!({ "map": label, "playlist": s.server.playlist() })))
+}
+
+/// The plugin saw the end of a match (cs_win_panel_match).
+async fn server_match_end(State(s): State<Arc<AppState>>) -> StatusCode {
+    s.server.match_ended();
+    StatusCode::NO_CONTENT
+}
+
+/// ?q=text&page=n&sort=relevance|trend|popular|new|updated&days=n&tag=Classic. CS2 Workshop maps, 30 a page.
+/// The CS2 client's saved crosshair and viewmodel settings for each Steam account on this machine (cs2cfg.rs).
+async fn cs2_settings() -> ApiResult {
+    tokio::task::spawn_blocking(|| crate::cs2cfg::read_all(&crate::cs2cfg::steam_roots())).await.map(Json).map_err(|e| fail(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))
+}
+
+async fn workshop_search(axum::extract::Query(q): axum::extract::Query<std::collections::HashMap<String, String>>) -> ApiResult {
+    let text = q.get("q").cloned().unwrap_or_default();
+    let page = q.get("page").and_then(|p| p.parse().ok()).unwrap_or(1);
+    let sort = q.get("sort").cloned().unwrap_or_else(|| "relevance".into());
+    let days = q.get("days").and_then(|d| d.parse().ok()).unwrap_or(90);
+    let tag = q.get("tag").cloned().unwrap_or_default();
+    let out = tokio::task::spawn_blocking(move || crate::workshop::search(&text, page, &sort, days, &tag)).await.map_err(|e| fail(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    out.map(Json).map_err(|e| fail(StatusCode::BAD_GATEWAY, e))
+}
+
+/// Body: {text}. Map names, Workshop IDs, links and collections -> playlist entries with titles.
+/// ?ids=1,2,3 (Workshop IDs, at most 300): `{ "<id>": {title, preview} }` for the map lists' thumbnails.
+async fn workshop_details(axum::extract::Query(q): axum::extract::Query<std::collections::HashMap<String, String>>) -> ApiResult {
+    let ids: Vec<String> = q.get("ids").map(|s| s.split(',').map(str::trim).filter(|i| !i.is_empty()).map(str::to_string).collect()).unwrap_or_default();
+    if ids.len() > 300 || ids.iter().any(|i| i.len() > 20 || !i.chars().all(|c| c.is_ascii_digit())) {
+        return Err(fail(StatusCode::BAD_REQUEST, "ids: up to 300 Workshop IDs, comma separated".into()));
+    }
+    let out = tokio::task::spawn_blocking(move || crate::workshop::details(&ids)).await.map_err(|e| fail(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    Ok(Json(out))
+}
+
+async fn workshop_resolve(State(s): State<Arc<AppState>>, Json(b): Json<Value>) -> ApiResult {
+    let text = b.get("text").and_then(Value::as_str).unwrap_or("").to_string();
+    if text.len() > 100_000 {
+        return Err(fail(StatusCode::BAD_REQUEST, "too much text".into()));
+    }
+    let stock = crate::workshop::stock_maps(&s.server.cfg().install_dir);
+    let out = tokio::task::spawn_blocking(move || crate::workshop::resolve(&text, &stock)).await.map_err(|e| fail(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    Ok(Json(out))
+}
