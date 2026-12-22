@@ -135,6 +135,9 @@ struct Run {
     /// An edit changed the game type: set right before the next map change (plan.game_alias is the one running).
     #[serde(default)]
     next_alias: Option<String>,
+    /// CS2 could not load the map ("Switch to loop 'game' failed"): what the manager tells the user, until a map loads.
+    #[serde(default, skip)]
+    load_failed: Option<String>,
 }
 
 impl Run {
@@ -730,6 +733,35 @@ fn waiting_json(r: &Run) -> Value {
     json!(r.waiting.iter().map(|w| json!({ "label": w.label, "restart": w.restart })).collect::<Vec<_>>())
 }
 
+/// Why CS2 could not load a map, from the server lines before "Switch to loop 'game' failed" (newest first).
+fn load_failure<'a>(newest_first: impl Iterator<Item = &'a str>, game_files: &str) -> String {
+    let mut map = None;
+    let mut missing = None;
+    for l in newest_first {
+        if missing.is_none() {
+            if let Some(r) = l.split_once("RESOURCE_TYPE_WORLD resource '").and_then(|x| x.1.split_once('\'')) {
+                missing = Some(r.0.to_string());
+            }
+        }
+        if let Some(m) = l.trim().strip_prefix("Loading map \"").and_then(|x| x.split_once('"')) {
+            map = Some(m.0.to_string());
+            break;
+        }
+    }
+    let Some(map) = map else {
+        return "CS2 could not load the map, so the server sits with no map and nobody can join. The lines above say why.".into();
+    };
+    let what = match &missing {
+        Some(f) => format!("CS2 could not load {map}: it could not read {f}, so the server sits with no map and nobody can join."),
+        None => format!("CS2 could not load {map}, so the server sits with no map and nobody can join. The lines above say why."),
+    };
+    if missing.is_some() && game_files == "cs2" && crate::presets::valid_map(&map) && !map.bytes().all(|b| b.is_ascii_digit()) {
+        format!("{what} Its data is in game/csgo/maps/{map}.vpk, which the server reads from your CS2. Choose Update from CS2 on the Server page; if it still fails, Copy log and send it.")
+    } else {
+        what
+    }
+}
+
 /// The map in the server's "Host activate: Changelevel (de_dust2)".
 fn map_changed_to(line: &str) -> Option<&str> {
     let m = line.split_once("Host activate: Changelevel (")?.1.split(')').next()?.trim();
@@ -824,6 +856,29 @@ impl ServerHub {
         if kind == "server" {
             if let Some(m) = map_changed_to(&text) {
                 g.follow_map(m);
+            }
+            if text.contains("Host activate: Changelevel (") {
+                if let Some(r) = g.run.as_mut() {
+                    r.load_failed = None;
+                }
+            }
+            if text.trim() == "Switch to loop 'game' failed" {
+                let why = load_failure(g.log.iter().rev().take(300).filter(|l| l.kind == "server").map(|l| l.text.as_str()), &g.cfg.game_files);
+                if let Some(r) = g.run.as_mut() {
+                    r.load_failed = Some(why.clone());
+                }
+                if let Some(f) = g.log_file.as_mut() {
+                    let _ = writeln!(f, "{text}");
+                    let _ = writeln!(f, "{why}");
+                }
+                g.log.push_back(LogLine { id, kind, text });
+                let mid = g.next_id;
+                g.next_id += 1;
+                g.log.push_back(LogLine { id: mid, kind: "manager", text: why });
+                while g.log.len() > LOG_LINES {
+                    g.log.pop_front();
+                }
+                return;
             }
             // It sleeps the moment the last player leaves, before the plugin can report that they left.
             if text.trim() == "Server is hibernating" && g.players["list"].is_array() {
@@ -931,7 +986,9 @@ impl ServerHub {
         };
         let listening = g.run.is_some() && udp_port_taken(cfg.port);
         let age = g.run.as_ref().map(|r| now().saturating_sub(r.started_at)).unwrap_or(0);
-        let diagnosis = if g.run.is_some() && !listening && age >= listen_timeout() {
+        let diagnosis = if let Some(f) = g.run.as_ref().and_then(|r| r.load_failed.clone()).filter(|_| !listening) {
+            Some(f)
+        } else if g.run.is_some() && !listening && age >= listen_timeout() {
             Some(format!("The server process has run for {age} seconds but nothing is listening on UDP port {}. The server log says why; Copy log collects it.", cfg.port))
         } else { None };
         json!({
@@ -1633,7 +1690,7 @@ impl ServerHub {
         }
         {
             let mut g = self.inner.lock().unwrap();
-            g.run = Some(Run { pid, started_at: now(), plan, map: start_map, rotation, max_players, waiting: Vec::new(), next_alias: None });
+            g.run = Some(Run { pid, started_at: now(), plan, map: start_map, rotation, max_players, waiting: Vec::new(), next_alias: None, load_failed: None });
             g.last_exit = None;
         }
         tokio::spawn(self.clone().rotate_loop(pid));
@@ -3026,6 +3083,16 @@ mod tests {
         assert_eq!(map_changed_to("Host activate: Changelevel (de_dust2)"), Some("de_dust2"));
         assert_eq!(map_changed_to("Host activate: Loading (de_dust2)"), None);
         assert_eq!(map_changed_to("Host activate: Changelevel (a b)"), None);
+    }
+
+    #[test]
+    fn says_which_map_failed_to_load() {
+        let log = ["Loading map \"de_dust2\"", "CHostStateMgr::QueueNewRequest( Loading (de_dust2), 2 )", "Failed loading resource \"maps/de_dust2/world.vrman_c\" (ERROR_FILEOPEN: File not found)", "WARNING: RESOURCE_TYPE_WORLD resource 'maps/de_dust2/world.vwrld' (75B7C1EAF17528BB) requested but is not in the system. (Missing from from a manifest?)", "SV:  Server shutting down: NETWORK_DISCONNECT_CREATE_SERVER_FAILED (58)"];
+        let cs2 = load_failure(log.iter().rev().copied(), "cs2");
+        assert!(cs2.starts_with("CS2 could not load de_dust2: it could not read maps/de_dust2/world.vwrld"), "{cs2}");
+        assert!(cs2.contains("game/csgo/maps/de_dust2.vpk"), "{cs2}");
+        assert!(!load_failure(log.iter().rev().copied(), "download").contains(".vpk"));
+        assert!(load_failure(["Loading map \"de_dust2\""].into_iter(), "cs2").contains("The lines above say why"));
     }
 
     #[test]
