@@ -9,6 +9,8 @@ mod workshop;
 mod trainer;
 mod update;
 mod open;
+#[cfg(windows)]
+mod conpty;
 #[cfg(unix)]
 mod host;
 

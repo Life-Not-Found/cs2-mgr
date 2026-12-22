@@ -360,18 +360,35 @@ fn listen_timeout() -> u64 {
     std::env::var("CS2M_LISTEN_TIMEOUT_SECS").ok().and_then(|v| v.parse().ok()).unwrap_or(90)
 }
 
-/// SteamCMD and the server colour their output ("[0m" in the log). Remove the escape codes.
+/// SteamCMD and the server colour their output ("[0m" in the log), and a Windows pseudo console adds cursor moves and
+/// the window title (ESC ] 0;title BEL). Remove the escape codes.
 fn strip_ansi(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     let mut it = s.chars().peekable();
     while let Some(c) = it.next() {
         if c == '\u{1b}' {
-            if it.peek() == Some(&'[') {
-                it.next();
-                for n in it.by_ref() {
-                    if ('@'..='~').contains(&n) { break; }
+            match it.next() {
+                Some('[') => {
+                    let mut arg = String::new();
+                    for n in it.by_ref() {
+                        if ('@'..='~').contains(&n) {
+                            // A console moves the cursor right over a run of blanks instead of printing them.
+                            if n == 'C' || n == 'X' {
+                                out.push_str(&" ".repeat(arg.parse::<usize>().unwrap_or(1).clamp(1, 1000)));
+                            }
+                            break;
+                        }
+                        arg.push(n);
+                    }
                 }
+                Some(']') => {
+                    while let Some(n) = it.next() {
+                        if n == '\u{7}' || (n == '\u{1b}' && it.next_if_eq(&'\\').is_some()) { break; }
+                    }
+                }
+                _ => {}
             }
+        } else if c == '\u{7}' {
         } else {
             out.push(c);
         }
@@ -1423,9 +1440,28 @@ impl ServerHub {
         let _ = std::fs::remove_file(self.run_dir().join("state.json"));
     }
 
-    /// Windows: the server is the manager's own child and stops with it.
+    /// Windows: the server is the manager's own child and stops with it. It runs in a pseudo console where Windows has
+    /// them: CS2 reads commands only from a console (conpty.rs).
     #[cfg(not(unix))]
     async fn spawn_direct(self: &Arc<Self>, mut cmd: Command) -> Result<u32, std::io::Error> {
+        #[cfg(windows)]
+        if crate::conpty::available() && std::env::var_os("CS2M_NO_PTY").is_none() {
+            match crate::conpty::spawn(cmd.as_std()) {
+                Ok(c) => {
+                    let crate::conpty::Console { pid, input, output, exit } = c;
+                    *self.stdin.lock().await = Some(Box::new(crate::conpty::Keys(tokio::fs::File::from_std(input))) as ConsoleIn);
+                    tokio::spawn(pump(self.clone(), tokio::fs::File::from_std(output), "server", false));
+                    let (hub, started) = (self.clone(), now());
+                    tokio::spawn(async move {
+                        let code = tokio::task::spawn_blocking(move || exit.wait()).await.ok().flatten();
+                        hub.finish_run(pid, code, started).await;
+                    });
+                    return Ok(pid);
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err(e),
+                Err(e) => self.push("manager", format!("No console for the server ({e}); console commands will not reach it.")),
+            }
+        }
         let mut child = cmd.spawn()?;
         let pid = child.id().ok_or_else(|| std::io::Error::other("the server exited immediately"))?;
         *self.stdin.lock().await = child.stdin.take().map(|s| Box::new(s) as ConsoleIn);
@@ -2496,7 +2532,8 @@ fn emit(hub: &ServerHub, kind: &'static str, track_progress: bool, cur: &mut Vec
     }
     let text = strip_ansi(&String::from_utf8_lossy(cur)).trim().to_string();
     cur.clear();
-    if text.is_empty() {
+    // CS2 on Windows without a console says this every frame (spawn_direct).
+    if text.is_empty() || text == "CTextConsoleWin::GetLine: !GetNumberOfConsoleInputEvents" {
         return;
     }
     if track_progress {
@@ -2572,6 +2609,15 @@ fn download_steamcmd(dir: &Path, url: &str) -> Result<PathBuf, String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn strips_console_escapes() {
+        assert_eq!(strip_ansi("\u{1b}[0mHost activate\u{1b}[K"), "Host activate");
+        assert_eq!(strip_ansi("\u{1b}]0;C:\\cs2.exe\u{7}\u{1b}[?25lSV:  Spawn Server\u{1b}[?25h"), "SV:  Spawn Server");
+        assert_eq!(strip_ansi("\u{1b}]0;title\u{1b}\\ok"), "ok");
+        // Wine's pseudo console, word by word
+        assert_eq!(strip_ansi("\u{1b}[?25lg\u{1b}[?25h\u{1b}[?25lo\u{1b}[?25h\u{1b}[?25lt\u{1b}[?25h:\u{1b}[K\u{1b}[1Cstatus\u{1b}[3Cx"), "got: status   x");
+    }
+
     use super::*;
 
     #[test]
