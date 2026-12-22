@@ -2,8 +2,9 @@
 """Game files from the CS2 on this PC (gamefiles.rs) end to end, with a fake CS2 client, fake SteamCMD and fake server.
 Run from the repo root:  python3 tests/server/gamefiles_flow.py target/debug/cs2-manager
 Checks: setup links .vpk files and copies the rest; the client never changes (path, inode, links, size, times, content);
-a start follows a CS2 update; Steam still updating refuses a start; a switch to a separate copy and back."""
-import hashlib, json, os, shutil, subprocess, sys, tempfile, time, urllib.error, urllib.request
+a start follows a CS2 update; Steam still updating refuses a start; a switch to a separate copy and back; moving the
+server to another drive (a copy, links kept) and on the same drive (a rename)."""
+import hashlib, json, os, shutil, subprocess, sys, tempfile, time, urllib.error, urllib.parse, urllib.request
 BIN = os.path.abspath(sys.argv[1]); HERE = os.path.dirname(os.path.abspath(__file__)); FAKE = os.path.join(HERE, "fake-steamcmd.sh")
 fails = 0
 def ok(c, m):
@@ -113,8 +114,33 @@ try:
     ok(snapshot(client) == before, "the client is unchanged after switching both ways")
     st = status()
     ok(not any("70 GB" in w for w in st["warnings"]), "no disk space warning for linked files")
+
+    # moving the server: on the same drive (a rename), then to another (/dev/shm is its own filesystem: a copy)
+    shm = tempfile.mkdtemp(prefix="cs2m-move-", dir="/dev/shm") if os.path.isdir("/dev/shm") else None
+    ok(call("POST", "/api/server/install", {"installDir": os.path.join(inst, "sub")})[0] == 409, "a move into the server's own folder is refused")
+    busy = os.path.join(work, "busy"); os.makedirs(busy); open(os.path.join(busy, "x"), "w").write("x")
+    code, s = call("POST", "/api/server/install", {"installDir": busy})
+    ok(code == 409 and "not empty" in s.get("error", ""), f"a move into a folder with files is refused: {s}")
+    ok(call("GET", "/api/server/space?dir=" + urllib.parse.quote(work))[1]["freeGb"] is not None, "free space for a typed folder")
+    for to, how in [(os.path.join(work, "moved", "srv"), "moved")] + ([(os.path.join(shm, "srv"), "copied")] if shm else []):
+        mine = open(os.path.join(inst, "game/csgo/cfg/server.cfg")).read()
+        s = job({"gameFiles": "cs2", "installDir": to})
+        ok(not s["install"]["error"] and s["install"]["steps"] == ["Check your CS2", "Link the game files", "Move the server files"], f"{how}: move job {s['install']['error']} {s['install']['steps']}")
+        ok(s["config"]["installDir"] == to and s["installed"] and not os.path.exists(inst), f"{how}: the server is in {to}, the old folder is gone")
+        ok(f"Server files {how} to {to}" in log_text(), f"{how}: the log says so")
+        ok(len(links(to)) == 3 and os.readlink(os.path.join(to, "game/csgo/pak01_000.vpk")) == os.path.join(client, "game/csgo/pak01_000.vpk"), f"{how}: the links still point at the client")
+        ok(open(os.path.join(to, "game/csgo/cfg/server.cfg")).read() == mine, f"{how}: the server's own files came along")
+        inst = to
+    code, _ = call("POST", "/api/server/start")
+    wait(lambda: status()["running"], 10, "start after the move"); ok(code == 200 and status()["running"], "the moved server starts")
+    call("POST", "/api/server/stop"); wait(lambda: not status()["running"], 15, "stop")
+    s = job({"gameFiles": "download", "installDir": os.path.join(work, "dl", "srv")})
+    ok(not s["install"]["error"] and s["install"]["steps"] == ["Move the server files", "Get SteamCMD", "Download the server"] and links(s["config"]["installDir"]) == [],
+       f"to a separate copy in another folder: moved first, then downloaded there: {s['install']['error']} {s['install']['steps']}")
+    ok(snapshot(client) == before, "the client is unchanged after the moves")
 finally:
     proc.terminate(); proc.wait(5)
     shutil.rmtree(work, ignore_errors=True)
+    if 'shm' in dir() and shm: shutil.rmtree(shm, ignore_errors=True)
 print("all passed" if fails == 0 else f"{fails} failed")
 sys.exit(1 if fails else 0)

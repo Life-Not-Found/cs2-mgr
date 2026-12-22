@@ -48,6 +48,13 @@ class ES { constructor() {} addEventListener() {} close() {} }
   ok($("sinstall").textContent === "Update server" && !$("svalidate").hidden && $("sgf").textContent.startsWith("Game files: a separate copy"), "Server files: Update server, Check files, and where the files come from");
   $("schange").click();
   ok(!$("ssetup").hidden && $("sethd").textContent === "Server game files" && !$("setcancel").hidden && $("setgo").textContent === "Check and update" && $("setplugw").hidden === false, "Change... opens the card with the current choice and a Cancel");
+  ok(!$("setdir").disabled && $("sdir").disabled, "the folder can be changed here, not in the Server files form");
+  type("setdir", INST + "-moved");
+  ok($("setgo").textContent === "Move the server" && $("setnote").textContent.includes("moves there"), "a new folder moves the server: " + $("setgo").textContent + " / " + $("setnote").textContent);
+  await until(() => $("setdirh").textContent.includes("GB free"), 3000, "free space for the typed folder");
+  ok($("setdirh").textContent.includes("GB free there"), "free space where it would go: " + $("setdirh").textContent);
+  type("setdir", INST);
+  ok($("setgo").textContent === "Check and update", "the same folder again: no move");
   $("setcancel").click(); ok($("ssetup").hidden, "Cancel closes it");
   ok(!$("sstart").disabled, "Start is enabled after install");
   ok($("pldlg").hidden, "the map pictures are not on the page itself"); $("plopen").click(); ok(!$("pldlg").hidden, "Add maps opens them in a window");

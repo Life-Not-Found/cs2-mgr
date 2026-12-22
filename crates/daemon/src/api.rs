@@ -121,6 +121,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/server", get(server_status))
         .route("/server/config", put(server_config))
         .route("/server/install", post(server_install))
+        .route("/server/space", get(server_space))
         .route("/server/capture/install", post(server_capture_install))
         .route("/trainer", get(trainer_lineups))
         .route("/trainer/jump", post(replace_jump).layer(DefaultBodyLimit::max(256 * 1024)))
@@ -515,12 +516,19 @@ async fn server_config(State(s): State<Arc<AppState>>, Json(patch): Json<Value>)
 
 async fn server_install(State(s): State<Arc<AppState>>, body: axum::body::Bytes) -> ApiResult {
     // The body is optional, so parse it leniently: {"validate": true} forces a full file check, "gameFiles" picks
-    // "download" or "cs2" (gamefiles.rs), "plugin": true adds the in-game plugin when it is not installed.
+    // "download" or "cs2" (gamefiles.rs), "plugin": true adds the in-game plugin when it is not installed, "installDir"
+    // is the server folder (an installed server moves there).
     let b = serde_json::from_slice::<Value>(&body).unwrap_or(Value::Null);
     let validate = b.get("validate").and_then(Value::as_bool);
     let plugin = b.get("plugin").and_then(Value::as_bool).unwrap_or(false);
-    s.server.install(validate, b.get("gameFiles").and_then(Value::as_str), plugin).map_err(|e| fail(StatusCode::CONFLICT, e))?;
+    s.server.install(validate, b.get("gameFiles").and_then(Value::as_str), plugin, b.get("installDir").and_then(Value::as_str)).map_err(|e| fail(StatusCode::CONFLICT, e))?;
     Ok(Json(s.server.status()))
+}
+
+/// Free space for a folder the setup is about to use (the folder itself or the nearest one above it that exists).
+async fn server_space(axum::extract::Query(q): axum::extract::Query<std::collections::HashMap<String, String>>) -> Json<Value> {
+    let dir = std::path::PathBuf::from(q.get("dir").map(String::as_str).unwrap_or(""));
+    Json(json!({ "freeGb": if dir.is_absolute() { crate::servers::free_gb(&dir) } else { None } }))
 }
 
 async fn server_capture_install(State(s): State<Arc<AppState>>) -> ApiResult {

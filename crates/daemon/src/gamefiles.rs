@@ -292,6 +292,10 @@ pub fn check(server: &Path) -> Result<(), String> {
             let name = e.file_name().to_string_lossy().to_string();
             if m.file_type().is_symlink() {
                 // a Workshop folder may be linked on purpose (shared downloads); everything else must not be
+                if name.ends_with(".vpk") && std::fs::metadata(e.path()).is_err() {
+                    let to = std::fs::read_link(e.path()).map(|t| t.display().to_string()).unwrap_or_default();
+                    return Err(format!("{} points to {to}, which is not there. Is the drive with CS2 connected? If CS2 moved, choose Update from CS2 on the Server page.", e.path().display()));
+                }
                 if !name.ends_with(".vpk") || !std::fs::metadata(e.path()).is_ok_and(|t| t.is_file()) {
                     return Err(format!("{} is a link, and only .vpk files may be links to CS2's files. Choose Check files on the Server page.", e.path().display()));
                 }
@@ -301,6 +305,146 @@ pub fn check(server: &Path) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+/// Can `dir` hold links? FAT and exFAT drives cannot, and Windows needs Developer Mode. Makes `dir` if it is missing
+/// and tries one link inside it, removed again.
+pub fn links_work(dir: &Path) -> Result<(), String> {
+    std::fs::create_dir_all(dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
+    let probe = dir.join(".cs2m-linktest");
+    let at = dir.join(".cs2m-linktest.link");
+    let _ = std::fs::remove_file(&at);
+    std::fs::write(&probe, b"").map_err(|e| format!("cannot write in {}: {e}", dir.display()))?;
+    let r = make_link(&probe, &at);
+    let _ = std::fs::remove_file(&at);
+    let _ = std::fs::remove_file(&probe);
+    r.map_err(|e| if cfg!(windows) {
+        format!("Windows did not let the manager make links ({e}). Turn on Developer Mode (Settings, System, For developers), or choose Download a separate copy.")
+    } else {
+        format!("{} is on a drive that cannot hold links ({e}; FAT and exFAT drives cannot). Choose a folder on another drive, or Download a separate copy.", dir.display())
+    })
+}
+
+/// `p` with links in the part that exists resolved, for comparing folders that may not exist yet.
+fn resolved(p: &Path) -> PathBuf {
+    let mut rest = Vec::new();
+    let mut q = p;
+    loop {
+        if let Ok(c) = q.canonicalize() {
+            return rest.iter().rev().fold(c, |a, n| a.join(n));
+        }
+        match (q.file_name(), q.parent()) {
+            (Some(n), Some(up)) => { rest.push(n.to_owned()); q = up; }
+            _ => return p.to_path_buf(),
+        }
+    }
+}
+
+/// Why the server folder cannot move from `from` to `to`, if it cannot.
+pub fn can_move(from: &Path, to: &Path) -> Result<(), String> {
+    let (f, t) = (resolved(from), resolved(to));
+    if f == t {
+        return Err("that is the folder the server is in already".into());
+    }
+    if t.starts_with(&f) || f.starts_with(&t) {
+        return Err("the new folder cannot be inside the old one (or the other way round)".into());
+    }
+    if let Ok(mut rd) = std::fs::read_dir(to) {
+        if rd.next().is_some() {
+            return Err(format!("{} is not empty: choose a new or empty folder", to.display()));
+        }
+    } else if to.exists() {
+        return Err(format!("{} is a file", to.display()));
+    }
+    Ok(())
+}
+
+/// Every entry under `dir` (folders first), without following links.
+fn tree(dir: &Path) -> Vec<(PathBuf, std::fs::Metadata)> {
+    let mut out = Vec::new();
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        let Ok(rd) = std::fs::read_dir(&d) else { continue };
+        for e in rd.flatten() {
+            let Ok(m) = std::fs::symlink_metadata(e.path()) else { continue };
+            if m.is_dir() {
+                stack.push(e.path());
+            }
+            out.push((e.path(), m));
+        }
+    }
+    out
+}
+
+/// Moves the server folder. On the same drive that is a rename. Across drives everything is copied (links stay links
+/// to the same files, times kept so later syncs see the copies are current), then the old folder is removed; a copy
+/// that fails is removed again and the old folder stays. Returns true when it copied. `progress(done, total)` in bytes.
+pub fn move_server(from: &Path, to: &Path, progress: &dyn Fn(u64, u64)) -> Result<bool, String> {
+    move_tree(from, to, progress, true)
+}
+
+fn move_tree(from: &Path, to: &Path, progress: &dyn Fn(u64, u64), rename: bool) -> Result<bool, String> {
+    can_move(from, to)?;
+    if let Some(up) = to.parent() {
+        std::fs::create_dir_all(up).map_err(|e| format!("cannot create {}: {e}", up.display()))?;
+    }
+    let _ = std::fs::remove_dir(to);
+    if rename && std::fs::rename(from, to).is_ok() {
+        return Ok(false);
+    }
+    let all = tree(from);
+    let total: u64 = all.iter().filter(|(_, m)| m.is_file()).map(|(_, m)| m.len()).sum();
+    if let Some(free) = to.ancestors().find(|a| a.exists()).and_then(|a| fs2::available_space(a).ok()) {
+        if free < total + (1 << 30) {
+            return Err(format!("not enough space on the new folder's drive: {} GB free, {} GB needed", free >> 30, (total >> 30) + 1));
+        }
+    }
+    let res = (|| -> Result<(), String> {
+        std::fs::create_dir_all(to).map_err(|e| format!("cannot create {}: {e}", to.display()))?;
+        let mut done = 0u64;
+        let mut last = 0u64;
+        for (p, m) in &all {
+            let rel = p.strip_prefix(from).map_err(|e| e.to_string())?;
+            let dst = to.join(rel);
+            if let Some(up) = dst.parent() {
+                std::fs::create_dir_all(up).map_err(|e| format!("cannot create {}: {e}", up.display()))?;
+            }
+            if m.file_type().is_symlink() {
+                let target = std::fs::read_link(p).map_err(|e| format!("cannot read the link {}: {e}", p.display()))?;
+                #[cfg(windows)]
+                let made = if std::fs::metadata(p).is_ok_and(|t| t.is_dir()) { std::os::windows::fs::symlink_dir(&target, &dst) } else { make_link(&target, &dst) };
+                #[cfg(not(windows))]
+                let made = make_link(&target, &dst);
+                made.map_err(|e| format!("could not make a link at {}: {e}", dst.display()))?;
+            } else if m.is_dir() {
+                std::fs::create_dir_all(&dst).map_err(|e| format!("cannot create {}: {e}", dst.display()))?;
+            } else if m.is_file() {
+                std::fs::copy(p, &dst).map_err(|e| format!("could not copy {}: {e}", p.display()))?;
+                if let (Ok(t), Ok(f)) = (m.modified(), std::fs::File::options().write(true).open(&dst)) {
+                    let _ = f.set_modified(t);
+                }
+                done += m.len();
+                if done - last > 64 << 20 {
+                    progress(done, total);
+                    last = done;
+                }
+            }
+        }
+        progress(total, total);
+        Ok(())
+    })();
+    if let Err(e) = res {
+        // only what this copy made: `to` was new or empty
+        let _ = std::fs::remove_dir_all(to);
+        return Err(e);
+    }
+    if tree(to).len() != all.len() {
+        let _ = std::fs::remove_dir_all(to);
+        return Err("the copy came out different from the old folder; nothing was moved".into());
+    }
+    // remove_dir_all never follows links, so CS2's files behind the .vpk links stay
+    let _ = std::fs::remove_dir_all(from);
+    Ok(true)
 }
 
 /// Before turning the folder into a separate copy: removes the links (SteamCMD downloads those files) and the mark.
@@ -416,6 +560,36 @@ mod tests {
         assert_eq!(unlink_all(&server).unwrap(), 3);
         assert!(server.join("game/bin/linuxsteamrt64/cs2").is_file() && !server.join(MARK).exists());
         let _ = std::fs::remove_dir_all(&t);
+    }
+
+    #[test]
+    fn moves_a_linked_server_and_leaves_the_client_alone() {
+        let root = std::env::temp_dir().join(format!("cs2m-move-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let cdir = fake_client(&root);
+        let c = inspect(&cdir);
+        let before = snapshot(&root.join("lib"));
+        for (rename, name) in [(false, "copied"), (true, "renamed")] {
+            let from = root.join("srv-a");
+            let to = root.join("other").join(name);
+            sync(&c, &from, &|_, _| {}).unwrap();
+            std::fs::write(from.join("game/csgo/cfg/server.cfg"), "hostname mine").unwrap();
+            assert!(can_move(&from, &from.join("x")).is_err(), "not into itself");
+            assert_eq!(move_tree(&from, &to, &|_, _| {}, rename).unwrap(), !rename);
+            assert!(!from.exists(), "{name}: old folder gone");
+            let vpk = to.join("game/csgo/pak01_dir.vpk");
+            assert!(std::fs::symlink_metadata(&vpk).unwrap().file_type().is_symlink(), "{name}: still a link");
+            assert_eq!(std::fs::read_link(&vpk).unwrap(), cdir.canonicalize().unwrap().join("game/csgo/pak01_dir.vpk"));
+            assert_eq!(std::fs::read_to_string(to.join("game/csgo/cfg/server.cfg")).unwrap(), "hostname mine");
+            check(&to).unwrap();
+            assert_eq!(sync(&c, &to, &|_, _| {}).unwrap().copied, 0, "{name}: copies kept their times");
+            let busy = root.join("busy");
+            std::fs::create_dir_all(&busy).unwrap();
+            std::fs::write(busy.join("f"), "").unwrap();
+            assert!(can_move(&to, &busy).is_err(), "not into a folder with files");
+        }
+        assert_eq!(before, snapshot(&root.join("lib")), "client unchanged");
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

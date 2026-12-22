@@ -349,7 +349,15 @@ fn find_in_path(name: &str) -> Option<PathBuf> {
     })
 }
 
-fn free_gb(path: &Path) -> Option<u64> {
+// The setup's steps, as the Server page lists them.
+const CHECK_STEP: &str = "Check your CS2";
+const LINK_STEP: &str = "Link the game files";
+const STEAMCMD_STEP: &str = "Get SteamCMD";
+const DOWNLOAD_STEP: &str = "Download the server";
+const MOVE_STEP: &str = "Move the server files";
+const PLUGIN_STEP: &str = "Add the in-game plugin";
+
+pub fn free_gb(path: &Path) -> Option<u64> {
     let mut p = path;
     loop {
         if p.exists() {
@@ -1039,33 +1047,107 @@ impl ServerHub {
     // ---------------------------------------------------------------- install
 
     /// Installs or updates the server's game files, from `files` ("download" or "cs2"; None keeps the setting), and the
-    /// in-game plugin too when `plugin` is set and it is not installed yet.
-    pub fn install(self: &Arc<Self>, validate: Option<bool>, files: Option<&str>, plugin: bool) -> Result<(), String> {
+    /// in-game plugin too when `plugin` is set and it is not installed yet. `dir` is the server folder: before an
+    /// install it is only saved, an installed server moves there (gamefiles::move_server).
+    pub fn install(self: &Arc<Self>, validate: Option<bool>, files: Option<&str>, plugin: bool, dir: Option<&str>) -> Result<(), String> {
+        let mut move_to = None;
+        if let Some(d) = dir.filter(|d| Path::new(d) != self.cfg().install_dir) {
+            if !self.installed() {
+                self.patch_config(&json!({ "installDir": d }))?;
+            } else {
+                let to = PathBuf::from(d);
+                if !to.is_absolute() || d.contains('"') || d.chars().any(|c| c.is_control()) {
+                    return Err("the server folder must be an absolute path without quotes".into());
+                }
+                {
+                    let g = self.inner.lock().unwrap();
+                    if g.install.running || g.run.is_some() {
+                        return Err("stop the server and wait for installs to finish before moving it".into());
+                    }
+                }
+                let from = self.cfg().install_dir;
+                crate::gamefiles::can_move(&from, &to)?;
+                if !stray_servers(&from).is_empty() {
+                    return Err("a server from this folder is still running; stop it first".into());
+                }
+                move_to = Some(to);
+            }
+        }
         if let Some(f) = files {
             self.patch_config(&json!({ "gameFiles": f }))?;
         }
         let cfg = self.cfg();
         let shared = cfg.game_files == "cs2";
+        if let (true, Some(to)) = (shared, &move_to) {
+            // the links have to work where the server goes, before anything changes here
+            let made = !to.exists();
+            let r = crate::gamefiles::links_work(to);
+            if made {
+                let _ = std::fs::remove_dir(to);
+            }
+            r?;
+        }
         let plugin = plugin && !crate::addons::status(&cfg.install_dir, &self.data_dir, cfg.capture).get("installed").and_then(Value::as_bool).unwrap_or(false);
         let validate = validate.unwrap_or_else(|| !self.installed());
-        let mut steps: Vec<String> = if shared { vec!["Check your CS2".into(), "Link the game files".into()] } else { vec!["Get SteamCMD".into(), "Download the server".into()] };
-        if plugin {
-            steps.push("Add the in-game plugin".into());
+        // Linking first makes a separate copy small before it moves; a download goes to the new folder.
+        let mut steps: Vec<String> = Vec::new();
+        if move_to.is_some() && !shared {
+            steps.push(MOVE_STEP.into());
         }
-        self.run_job(if shared { "Setup from your CS2" } else { "Install" }, move |hub| async move {
+        steps.extend(if shared { [CHECK_STEP, LINK_STEP] } else { [STEAMCMD_STEP, DOWNLOAD_STEP] }.map(String::from));
+        if move_to.is_some() && shared {
+            steps.push(MOVE_STEP.into());
+        }
+        if plugin {
+            steps.push(PLUGIN_STEP.into());
+        }
+        let what = if move_to.is_some() { "Move" } else if shared { "Setup from your CS2" } else { "Install" };
+        self.run_job(what, move |hub| async move {
             hub.inner.lock().unwrap().install.steps = steps;
+            if let (Some(to), false) = (&move_to, shared) {
+                hub.do_move(to.clone()).await?;
+            }
             if shared { hub.do_link().await?; } else { hub.do_install(validate).await?; }
+            if let (Some(to), true) = (&move_to, shared) {
+                hub.do_move(to.clone()).await?;
+            }
             if plugin {
-                hub.set_step(2, "plugin");
+                hub.set_step(PLUGIN_STEP, "plugin");
                 hub.add_plugin().await?;
             }
             Ok(())
         })
     }
 
-    fn set_step(&self, i: usize, phase: &str) {
+    /// Moves the installed server to `to` and saves the new folder.
+    async fn do_move(self: &Arc<Self>, to: PathBuf) -> Result<(), String> {
+        self.set_step(MOVE_STEP, "moving");
+        let from = self.cfg().install_dir;
+        let hub = self.clone();
+        let (f, t) = (from.clone(), to.clone());
+        let copied = tokio::task::spawn_blocking(move || crate::gamefiles::move_server(&f, &t, &|done, total| {
+            let mut g = hub.inner.lock().unwrap();
+            g.install.bytes = Some((done, total));
+            if total > 0 {
+                g.install.percent = Some(done as f32 * 100.0 / total as f32);
+            }
+        })).await.map_err(|e| e.to_string())??;
+        let mut cfg = self.cfg();
+        cfg.install_dir = to.clone();
+        self.save_cfg(cfg)?;
+        self.push("manager", if copied { format!("Server files copied to {} (another drive).", to.display()) } else { format!("Server files moved to {}.", to.display()) });
+        if from.exists() {
+            self.push("manager", format!("Some files in {} could not be removed; delete that folder yourself.", from.display()));
+        }
+        Ok(())
+    }
+
+    /// Marks the step named `step` (one of the job's steps) as the one running.
+    fn set_step(&self, step: &str, phase: &str) {
         let mut g = self.inner.lock().unwrap();
-        g.install.step = i;
+        if let Some(i) = g.install.steps.iter().position(|s| s == step) {
+            g.install.step = i;
+        }
         g.install.phase = phase.into();
         g.install.percent = None;
         g.install.bytes = None;
@@ -1074,7 +1156,7 @@ impl ServerHub {
     /// The server's game files from the CS2 on this PC (gamefiles.rs): links for .vpk files, copies of the rest.
     async fn do_link(self: &Arc<Self>) -> Result<(), String> {
         let cfg = self.cfg();
-        self.set_step(0, "checking CS2");
+        self.set_step(CHECK_STEP, "checking CS2");
         let client = tokio::task::spawn_blocking(crate::gamefiles::find_fresh).await.map_err(|e| e.to_string())?
             .ok_or("CS2 was not found on this PC. Install it in Steam, or choose Download a separate copy.")?;
         if let Some(p) = &client.problem {
@@ -1085,8 +1167,10 @@ impl ServerHub {
                 return Err(format!("not enough disk space: {free} GB free, about 2 GB needed"));
             }
         }
+        let d = cfg.install_dir.clone();
+        tokio::task::spawn_blocking(move || crate::gamefiles::links_work(&d)).await.map_err(|e| e.to_string())??;
         self.push("manager", format!("Using CS2 {} at {}", client.version.as_deref().unwrap_or("?"), client.dir.display()));
-        self.set_step(1, "linking");
+        self.set_step(LINK_STEP, "linking");
         let n = self.sync_files(&cfg, client).await?;
         self.push("manager", n);
         Ok(())
@@ -1129,8 +1213,8 @@ impl ServerHub {
             return Err("install the CS2 server first".into());
         }
         self.run_job("In-game plugin install", |hub| async move {
-            hub.inner.lock().unwrap().install.steps = vec!["Add the in-game plugin".into()];
-            hub.set_step(0, "plugin");
+            hub.inner.lock().unwrap().install.steps = vec![PLUGIN_STEP.into()];
+            hub.set_step(PLUGIN_STEP, "plugin");
             hub.add_plugin().await?;
             if !hub.cfg().capture {
                 hub.push("manager", "The in-game plugin is installed but switched off (Use it, on the plugin card).");
@@ -1180,7 +1264,8 @@ impl ServerHub {
 
     async fn do_install(self: &Arc<Self>, validate: bool) -> Result<(), String> {
         let cfg = self.cfg();
-        if !server_exe(&cfg.install_dir).is_file() {
+        // nothing downloaded yet, or links to CS2 that become downloads
+        if !server_exe(&cfg.install_dir).is_file() || crate::gamefiles::mark(&cfg.install_dir).is_some() {
             if let Some(free) = free_gb(&cfg.install_dir) {
                 if free < need_gb() {
                     return Err(format!("not enough disk space: {free} GB free, about {} GB needed", need_gb()));
@@ -1188,7 +1273,7 @@ impl ServerHub {
             }
         }
         std::fs::create_dir_all(&cfg.install_dir).map_err(|e| format!("cannot create {}: {e}", cfg.install_dir.display()))?;
-        self.set_step(0, "steamcmd");
+        self.set_step(STEAMCMD_STEP, "steamcmd");
         // Files linked to CS2 before: SteamCMD would keep the links, so they go first and it downloads those files.
         let mut validate = validate;
         if crate::gamefiles::mark(&cfg.install_dir).is_some() {
@@ -1215,7 +1300,7 @@ impl ServerHub {
         args.push("+quit".into());
 
         for attempt in 1..=2 {
-            self.set_step(1, "downloading");
+            self.set_step(DOWNLOAD_STEP, "downloading");
             let w = effective_wrapper(&cfg.wrapper, &steamcmd);
             if attempt == 1 && w != cfg.wrapper {
                 self.push("manager", format!("NixOS: running SteamCMD through {w} (set Launch wrapper to override)."));
@@ -1282,10 +1367,10 @@ impl ServerHub {
             return Some("The game port is in use: another CS2 server (perhaps one left running by an earlier run of the manager) holds it. Stop that one, or change the port.".into());
         }
         if t.contains("no space left") || t.contains("0x202") || t.contains("disk write failure") {
-            return Some("The disk looks full. The server needs about 75 GB free.".into());
+            return Some(if self.cfg().game_files == "cs2" { "The disk looks full. A server on your CS2's files needs about 2 GB free.".into() } else { "The disk looks full. The server needs about 75 GB free.".into() });
         }
         if t.contains("failed to load module") && t.contains("steamclient") {
-            return Some(if cfg!(windows) { "Install the Steam client on this PC; the server loads steamclient64.dll from it.".into() } else { "steamclient.so is missing from ~/.steam/sdk64. The manager links it from SteamCMD when it can find it; run an install first, or link it yourself.".into() });
+            return Some(if cfg!(windows) { "Install the Steam client on this PC; the server loads steamclient64.dll from it.".into() } else { "The server could not load steamclient.so. The manager links it from Steam (~/.local/share/Steam/linux64) or SteamCMD: open Steam once, or set the SteamCMD path under Server files.".into() });
         }
         None
     }
@@ -1365,7 +1450,7 @@ impl ServerHub {
                 match tokio::task::spawn_blocking(move || update_required(v)).await.map_err(|e| e.to_string()).and_then(|r| r) {
                     Ok(Some(need)) => {
                         self.push("manager", format!("CS2 has an update (this server is {label}, Steam wants {need}): updating the server before it starts"));
-                        self.install(Some(false), None, false)?;
+                        self.install(Some(false), None, false, None)?;
                         tokio::spawn(self.clone().start_after_update(plan, map_override));
                         return Ok(());
                     }

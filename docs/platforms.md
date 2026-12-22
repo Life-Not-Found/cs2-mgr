@@ -14,6 +14,10 @@ those parts as a first-run checklist.
     Proton on Linux (no Linux server program in it). On Windows, making links needs Developer Mode (Settings, System,
     For developers) unless the manager runs as administrator. Research and tests: docs/server-install-research.md.
   - **Download a separate copy**: about 70 GB through SteamCMD; keep 75 GB free. The page shows the free space.
+- The server folder can be on any drive, also a different one from your CS2 (links work across drives). With your
+  CS2's files the drive must allow links: not FAT or exFAT. Server files, Change, with another folder moves an
+  installed server there: a rename on the same drive, otherwise a copy (links stay links) and the old folder removed.
+  The new folder must be new or empty.
 - The manager runs SteamCMD from your PATH if it finds one, otherwise it downloads Valve's SteamCMD into its own data folder.
 - By default the server is LAN only (`sv_lan 1`) with cheats on, for practice. Internet servers need a game server login token (GSLT).
 
@@ -32,7 +36,7 @@ your CS2 is connected through the public address. A Steam relay option (no port 
 clients could not connect by the relay address.
 - **Connect in CS2** opens `steam://connect/<address>:<port>`, so CS2 must be installed through Steam on the PC you play on.
   The server is set up from it or as a separate copy (see Game files above).
-- Settings (map, port, mode, token, install folder, extra arguments) are in the Server panel and saved in `server.json`.
+- Settings (map, port, mode, token, server folder, extra arguments) are in the Server panel and saved in `server.json`.
 - The **launch wrapper** setting puts a command in front of both SteamCMD and the server (for example `steam-run`).
   It and the SteamCMD path can only be changed from the machine itself unless `allow_exec_settings = true` is set in `config.toml`.
 
