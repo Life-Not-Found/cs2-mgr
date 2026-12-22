@@ -313,7 +313,7 @@ fn sync_as(client: &Client, server: &Path, progress: &dyn Fn(u64, u64), links: b
         return Err(format!("CS2 at {}: {p}", client.dir.display()));
     }
     let cdir = client_dir(client);
-    let sdir = server.canonicalize().unwrap_or_else(|_| server.to_path_buf());
+    let sdir = plain(&resolved(server));
     if sdir.starts_with(&cdir) || cdir.starts_with(&sdir) {
         return Err("the server folder cannot be inside the CS2 install (or the other way round)".into());
     }
