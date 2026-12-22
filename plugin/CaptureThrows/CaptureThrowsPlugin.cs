@@ -41,7 +41,7 @@ public class CaptureThrowsConfig : BasePluginConfig
 public partial class CaptureThrowsPlugin : BasePlugin, IPluginConfig<CaptureThrowsConfig>
 {
     public override string ModuleName => "CaptureThrows";
-    public override string ModuleVersion => "0.66.0";
+    public override string ModuleVersion => "0.67.0";
     public override string ModuleAuthor => "cs2-manager";
     public override string ModuleDescription => "Records lineups for CS2 Manager";
 
@@ -83,6 +83,7 @@ public partial class CaptureThrowsPlugin : BasePlugin, IPluginConfig<CaptureThro
         public Training? Train;                 // the lineup trainer, when on (/train)
         public JumpTraining? Jump;              // the skill jump trainer, when on (/train jumps, /train boosts)
         public (SkillJump Jump, MadeTry Try)? Made;   // the last jump or boost made in the trainer, for /s
+        public (string Id, string Title)? Replaced;   // the last jump or boost this player's /s replaced, for /undo
         public (float[] Pos, float[] Ang)? Way;  // /waypoint, for /w
         public bool CanSwap;                    // the last /rec could be a jump or a route: /s jump, /s route swap it
         public BackToSpot? Back;                // the trainer is about to put them back after a moving throw
@@ -650,7 +651,10 @@ public partial class CaptureThrowsPlugin : BasePlugin, IPluginConfig<CaptureThro
         }));
     }
 
-    private void Post(string path, string json, Action<int>? done = null)
+    private void Post(string path, string json, Action<int>? done = null) => Post(path, json, done == null ? null : (status, _) => done(status), done != null);
+
+    /// <summary>The same, with the manager's answer (status and body; 0 and "" when it could not be reached).</summary>
+    private void Post(string path, string json, Action<int, string>? done, bool quiet = true)
     {
         var url = Config.ManagerUrl.TrimEnd('/') + path;
         var token = Config.Token;
@@ -661,10 +665,11 @@ public partial class CaptureThrowsPlugin : BasePlugin, IPluginConfig<CaptureThro
                 using var req = new HttpRequestMessage(HttpMethod.Post, url) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
                 if (!string.IsNullOrEmpty(token)) req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
                 using var res = await Http.SendAsync(req);
-                if (!res.IsSuccessStatusCode && done == null) Console.WriteLine($"[CaptureThrows] {path}: manager answered {(int)res.StatusCode}");
-                done?.Invoke((int)res.StatusCode);
+                if (!res.IsSuccessStatusCode && !quiet) Console.WriteLine($"[CaptureThrows] {path}: manager answered {(int)res.StatusCode}");
+                var body = done == null ? "" : await res.Content.ReadAsStringAsync();
+                done?.Invoke((int)res.StatusCode, body);
             }
-            catch (Exception e) { Console.WriteLine($"[CaptureThrows] could not reach {url}: {e.Message}"); done?.Invoke(0); }
+            catch (Exception e) { Console.WriteLine($"[CaptureThrows] could not reach {url}: {e.Message}"); done?.Invoke(0, ""); }
         });
     }
 

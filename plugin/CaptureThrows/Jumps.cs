@@ -80,6 +80,7 @@ public partial class CaptureThrowsPlugin
     LoadTrail();
     AddCommand("css_jumps", "This map's skill jumps", (p, i) => Cmd(p, i, () => Fetch(() => { if (p!.IsValid) ListJumps(p, false); })));
     AddCommand("css_boosts", "This map's boosts", (p, i) => Cmd(p, i, () => Fetch(() => { if (p!.IsValid) ListJumps(p, true); })));
+    AddCommand("css_undo", "Back to the recording your /s replaced (the jump or boost you train, else the last one you replaced); again: the newer one", (p, i) => Cmd(p, i, () => UndoTry(p!)));
     RegisterListener<Listeners.OnMapStart>(_ => { foreach (var s in _players.Values) { s.Jump = null; s.Made = null; } });
     RegisterEventHandler<EventPlayerSpawn>((e, _) =>
     {
@@ -226,8 +227,38 @@ public partial class CaptureThrowsPlugin
     {
       if (Utilities.GetPlayerFromSteamId(steamId) is not { IsValid: true } who) return;
       if (status is < 200 or >= 300) { if (status != 404) State(who).Made ??= last; who.PrintToChat(Tag + (status == 404 ? $"{title} is not in the playbook any more." : "Could not reach CS2 Manager: the recording was not replaced.")); return; }
-      who.PrintToChat(Tag + $"\u0004{title}\u0001 now uses your last try. CS2 Manager keeps the old recording: \u0004Earlier recording\u0001 brings it back.");
+      State(who).Replaced = (j.Id, title);
+      who.PrintToChat(Tag + $"\u0004{title}\u0001 now uses your last try. \u0004/undo\u0001 brings the old recording back.");
       Fetch(() => { if (who.IsValid && State(who).Jump is { } t && JumpsHere(t.Boosts).ElementAtOrDefault(t.Index)?.Id == j.Id) BackToStart(t, 0.1f); });
+    }));
+  }
+
+  /// <summary>/undo: the recording and the one it replaced change places in the playbook (the manager's "Earlier recording").</summary>
+  private void UndoTry(CCSPlayerController p)
+  {
+    if (!MaySave(p)) { p.PrintToChat(Tag + "Only admins who may record can change a recording."); return; }
+    var s = State(p);
+    var training = s.Jump is { } t ? JumpsHere(t.Boosts).ElementAtOrDefault(t.Index) : null;
+    var (id, title) = training != null ? (training.Id, JumpTitle(training)) : s.Replaced ?? default;
+    if (id == null) { p.PrintToChat(Tag + "Nothing to undo: train a jump or boost (\u0004/train jumps\u0001), or replace one with \u0004/s\u0001 first."); return; }
+    var steamId = p.SteamID;
+    Post("/api/trainer/jump/swap", JsonSerializer.Serialize(new Dictionary<string, object?> { ["id"] = id }), (status, body) => Server.NextFrame(() =>
+    {
+      if (Utilities.GetPlayerFromSteamId(steamId) is not { IsValid: true } who) return;
+      if (status is < 200 or >= 300)
+      {
+        who.PrintToChat(Tag + status switch
+        {
+          409 => $"\u0004{title}\u0001 has no earlier recording to go back to.",
+          404 => $"{title} is not in the playbook any more.",
+          _ => "Could not reach CS2 Manager: nothing changed.",
+        });
+        return;
+      }
+      var earlier = body.Contains("\"earlier\":true");
+      who.PrintToChat(Tag + $"\u0004{title}\u0001 uses the {(earlier ? "earlier" : "newer")} recording again. \u0004/undo\u0001 swaps back.");
+      State(who).Replaced = (id, title);
+      Fetch(() => { if (who.IsValid && State(who).Jump is { } t2 && JumpsHere(t2.Boosts).ElementAtOrDefault(t2.Index)?.Id == id) BackToStart(t2, 0.1f); });
     }));
   }
 

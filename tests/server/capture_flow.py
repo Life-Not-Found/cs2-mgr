@@ -180,6 +180,15 @@ try:
     j = call(base, "GET", "/api/db", token="sekret")[1]["maps"]["de_mirage"]["jumps"][0]
     codes = [call(base, "POST", "/api/trainer/jump", b, token="sekret")[0] for b in ({"id": "no", "game": new}, {"id": "jj", "game": {}}, {"id": "jj", "game": {**new, "hops": []}})]
     ok(code == 200 and j == {"id": "jj", "name": "Window", "game": new, "prev": old} and codes == [404, 400, 400], "/s in the trainer replaces a recording and keeps the one before: " + str((j, codes)))
+    code, r = call(base, "POST", "/api/trainer/jump/swap", {"id": "jj"}, token="sekret")
+    j = call(base, "GET", "/api/db", token="sekret")[1]["maps"]["de_mirage"]["jumps"][0]
+    ok(code == 200 and r["earlier"] is True and r["swapped"] is True and j == {"id": "jj", "name": "Window", "game": old, "prev": new, "earlier": True}, "/undo goes back to the recording it replaced: " + str((code, j)))
+    code, r = call(base, "POST", "/api/trainer/jump/swap", {"id": "jj"}, token="sekret")
+    j = call(base, "GET", "/api/db", token="sekret")[1]["maps"]["de_mirage"]["jumps"][0]
+    ok(code == 200 and r["earlier"] is False and j == {"id": "jj", "name": "Window", "game": new, "prev": old}, "and again to the newer one: " + str((code, j)))
+    call(base, "PUT", "/api/db", {"maps": {"de_mirage": {"jumps": [{"id": "jj", "name": "Window", "game": old}]}}}, token="sekret")
+    codes = [call(base, "POST", "/api/trainer/jump/swap", b, token="sekret")[0] for b in ({"id": "jj"}, {"id": "no"}, {})]
+    ok(codes == [409, 404, 400], "nothing earlier, no such jump, no id: refused: " + str(codes))
     if before[0] == 200: call(base, "PUT", "/api/db", before[1], token="sekret")
     code, r = call(base, "POST", "/api/server/capture/install", token="sekret")
     ok(code == 409 and "stop the server" in r["error"], "no capture install while the server runs")

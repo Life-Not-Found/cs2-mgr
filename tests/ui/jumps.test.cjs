@@ -77,6 +77,10 @@ const api = async (method, path, body) => { const r = await fetch(BASE + path, {
   mouse("pointermove", 300, 300); await pause(500); ok($("toast").hidden, "and goes when it moves away");
   w.eval('say("Saved a while after the click, with the mouse elsewhere.")'); mouse("pointermove", 400, 300); await pause(900); ok(!$("toast").hidden, "a message that comes when the mouse is already elsewhere can be read");
   $("jprev").click(); ok(w.eval("jump().game.land[0]") === 7 && $("jprev").textContent === "Earlier recording", "and back again");
+  w.eval(`replacedJump(${JSON.stringify({ id: jid, game: JSON.parse(old), prev: { ...better, hops: [hop] }, earlier: true, swapped: true })})`);
+  ok(w.eval("JSON.stringify(jump().game)") === old && w.eval("jump().earlier") === true && $("jprev").textContent === "Back to newer recording" && $("hint").textContent.includes("earlier recording again"), "/undo in the game shows here too: " + $("hint").textContent);
+  w.eval(`replacedJump(${JSON.stringify({ id: jid, game: { ...better, hops: [hop] }, prev: JSON.parse(old), earlier: false, swapped: true })})`);
+  ok(w.eval("jump().game.land[0]") === 7 && !w.eval("jump().earlier") && $("jprev").textContent === "Earlier recording", "and back to the newer one");
   $("jprev").click(); w.eval(`replacedJump(${JSON.stringify({ id: jid, game: { ...better, hops: [hop] }, prev: JSON.parse(old) })})`);
   ok($("jprev").textContent === "Earlier recording", "a new try from the game is the newer one again");
   $("jprev").click();

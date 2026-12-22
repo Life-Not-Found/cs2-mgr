@@ -127,6 +127,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/server/capture/install", post(server_capture_install))
         .route("/trainer", get(trainer_lineups))
         .route("/trainer/jump", post(replace_jump).layer(DefaultBodyLimit::max(256 * 1024)))
+        .route("/trainer/jump/swap", post(swap_jump))
         .route("/modes", get(list_modes).post(create_mode))
         .route("/modes/{id}", put(update_mode).delete(delete_mode))
         .route("/modes/{id}/toml", get(mode_toml).put(put_mode_toml).layer(DefaultBodyLimit::max(512 * 1024)))
@@ -381,6 +382,42 @@ async fn replace_jump(State(s): State<Arc<AppState>>, Json(b): Json<Value>) -> R
             o.remove("earlier"); // the UI's mark that the older of the two is in use
         }
         let out = json!({ "id": id, "game": j["game"], "prev": j["prev"] });
+        let bytes = serde_json::to_vec(&db).map_err(|e| bad(&e.to_string()))?;
+        s.store.backup("db.json", Duration::from_secs(600)).await;
+        s.store.write("db.json", &bytes).await.map_err(err)?;
+        out
+    };
+    let _ = s.tx.send(("jump".into(), changed.to_string()));
+    Ok(Json(changed))
+}
+
+/// The plugin's /undo: a skill jump's or boost's recording and the one it replaced (`prev`) change places, as the
+/// manager's "Earlier recording" button does; `earlier` marks that the older one is in use. Again swaps them back.
+async fn swap_jump(State(s): State<Arc<AppState>>, Json(b): Json<Value>) -> Result<Json<Value>, (StatusCode, String)> {
+    let err = |e: std::io::Error| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string());
+    let id = b.get("id").and_then(Value::as_str).unwrap_or("");
+    if id.is_empty() {
+        return Err(bad("\"id\" is required"));
+    }
+    let changed = {
+        let _g = s.write_lock.lock().await;
+        let mut db: Value = s.store.read("db.json").await.map_err(err)?.and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(Value::Null);
+        let Some(j) = db.get_mut("maps").and_then(Value::as_object_mut).into_iter().flatten()
+            .filter_map(|(_, m)| m.get_mut("jumps")?.as_array_mut()).flatten().find(|j| j["id"] == id)
+        else {
+            return Err((StatusCode::NOT_FOUND, "that jump is not in the playbook".into()));
+        };
+        if j["prev"].is_null() {
+            return Err((StatusCode::CONFLICT, "that jump has no earlier recording".into()));
+        }
+        let game = j["game"].take();
+        j["game"] = j["prev"].take();
+        j["prev"] = game;
+        let earlier = j["earlier"] != json!(true);
+        if let Some(o) = j.as_object_mut() {
+            if earlier { o.insert("earlier".into(), json!(true)); } else { o.remove("earlier"); }
+        }
+        let out = json!({ "id": id, "game": j["game"], "prev": j["prev"], "earlier": earlier, "swapped": true });
         let bytes = serde_json::to_vec(&db).map_err(|e| bad(&e.to_string()))?;
         s.store.backup("db.json", Duration::from_secs(600)).await;
         s.store.write("db.json", &bytes).await.map_err(err)?;

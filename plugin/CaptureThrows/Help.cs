@@ -16,7 +16,8 @@ public partial class CaptureThrowsPlugin
 
   private static readonly HelpCmd[] HelpCmds =
   {
-    new("General", "s", "[name]", "stop and keep what you're doing", "Keeps your /rec recording or your last throw. Training jumps or boosts: the last try you made replaces the recording (admins). Stops the lineup trainer.", Alias: "save"),
+    new("General", "s", "[name]", "stop and keep what you're doing", "Keeps your /rec recording or your last throw. Training jumps or boosts: the last try you made replaces the recording (admins; /undo brings the old one back). Stops the lineup trainer.", Alias: "save"),
+    new("General", "undo", "", "back to the recording your /s replaced", "The jump or boost you train, else the last one you replaced (admins). Again: the newer one."),
     new("General", "c", "", "cancel what's running", "A round restart countdown, your map vote, your recording, the trainer.", Alias: "cancel"),
     new("Practice", "noclip", "", "fly through walls, on/off", "Keeps your speed when it turns off.", Alias: "nc"),
     new("Practice", "waypoint", "", "remember this spot", "One spot, until the map changes. /w takes you back to it."),
