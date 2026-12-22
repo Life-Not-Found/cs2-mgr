@@ -41,7 +41,7 @@ public class CaptureThrowsConfig : BasePluginConfig
 public partial class CaptureThrowsPlugin : BasePlugin, IPluginConfig<CaptureThrowsConfig>
 {
     public override string ModuleName => "CaptureThrows";
-    public override string ModuleVersion => "0.67.1";
+    public override string ModuleVersion => "0.67.2";
     public override string ModuleAuthor => "cs2-manager";
     public override string ModuleDescription => "Records lineups for CS2 Manager";
 
@@ -199,7 +199,7 @@ public partial class CaptureThrowsPlugin : BasePlugin, IPluginConfig<CaptureThro
             if (ConVar.Find("sv_cheats")?.GetPrimitiveValue<bool>() != true) { p!.PrintToChat(Tag + "Rethrow works in the Practice gamemode."); return; }
             // After the command, like /clear: work inside it counts against the client's time budget.
             Server.NextFrame(() => Server.ExecuteCommand("sv_rethrow_last_grenade"));
-            p!.PrintToChat(Tag + "Rethrowing your last grenade." + (Allowed(p!) ? " It is not recorded: /s keeps the one you threw." : ""));
+            p!.PrintToChat(Tag + "Rethrowing your last grenade.");
         }));
         AddCommand("css_rcon", "Run a server command (full admins)", OnRcon);
         AddCommand("css_cs2m_reload_admins", "Reload CS2 Manager's admins (server console only)", OnReloadAdmins);
