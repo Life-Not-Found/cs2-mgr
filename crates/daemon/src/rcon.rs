@@ -1,6 +1,6 @@
 //! Source RCON (Valve's remote console over TCP, on the game port with -usercon) to a server on this PC. On Windows
 //! the manager sends console commands this way: CS2's Windows server is a windowed program and reads typed commands
-//! only from a console of its own, which neither pipes nor a pseudo console give it reliably (a Windows PC, 2026-12-22).
+//! only from a console of its own, which neither pipes nor a pseudo console give it reliably (real Windows PC, 2026-12-22).
 //! Each start gets a new random password; replies arrive as server output.
 //!
 //! Packet: size (i32, the bytes after it), id (i32), type (i32), body, NUL, NUL; little-endian. Types: 3 log in,

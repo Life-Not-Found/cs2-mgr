@@ -191,7 +191,7 @@ fn make_link(target: &Path, at: &Path) -> std::io::Result<()> {
 
 /// Makes `dst` a symlink to `target`. A link is made in one step, so it is made in place: whatever is there (an older
 /// link, or a separate copy's file) is removed first, never written through. Not a rename over the old one: Windows
-/// refused renaming a new link over an existing one with "file already exists" (os error 183, a Windows PC 2026-12-22).
+/// refused renaming a new link over an existing one with "file already exists" (os error 183, real Windows PC 2026-12-22).
 /// Brief failures (a virus scanner holding the file) are tried again.
 fn link_io(target: &Path, dst: &Path) -> std::io::Result<()> {
     retry(|| match std::fs::symlink_metadata(dst) {

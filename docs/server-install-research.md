@@ -267,8 +267,8 @@ untouched.
   [assumed] Real NTFS behaves the same, and CS2 opens VPKs without `FILE_SHARE_DELETE`. If so, on Windows **Steam cannot
   update CS2's linked VPKs while the server runs**, and the manager's SteamCMD cannot update the server while CS2 runs.
   The update fails; it does not corrupt anything.
-- **On the test PC** [tested] the client is on `/mnt/games` (ext4, nvme0n1p1) and the manager's data on `/` (ext4, nvme1n1p2).
-  Linking needs the server folder on `/mnt/games`. Reflinks are not available on either drive.
+- **On the test PC** [tested] the client is on a second drive (ext4, NVMe) and the manager's data on `/` (ext4, NVMe).
+  Linking needs the server folder on the client's drive. Reflinks are not available on either drive.
 
 ## Comparison
 
@@ -290,7 +290,7 @@ untested, so the recommendation adds a check after each update rather than trust
 
 **Default stays E. Use D automatically where the filesystem supports it. Offer A+C as an opt-in setting, off by default,
 with the warning that the VAC side of shared files is unproven.** This follows the rule "recommend the cautious option
-when it can't be proven". On the test PC it means E unless the user opts in and moves the server to `/mnt/games`.
+when it can't be proven". On the test PC it means E unless the user opts in and moves the server to the client's drive.
 
 1. **Finding the client.**
    - Read `libraryfolders.vdf` and take the library whose `apps` lists `730`:
@@ -307,7 +307,7 @@ when it can't be proven". On the test PC it means E unless the user opts in and 
    - Same `st_dev` (Linux; this also catches btrfs subvolumes) or the same volume serial (Windows).
    - Then try one real link and fall back to E on any error (EXDEV, EPERM, unsupported).
    - For D, try `FICLONE` / `cp --reflink=always` (Linux) or `FSCTL_DUPLICATE_EXTENTS_TO_FILE` (Windows) on one file.
-   - The UI offers to put the server folder on the client's drive when they differ (on the test PC: `/mnt/games`).
+   - The UI offers to put the server folder on the client's drive when they differ.
 3. **First install.**
    - Link every `*.vpk` (not under `addons/` or `workshop/`) into the server folder.
    - Run `app_update 730` with no appmanifest. Per 2.1 it checks everything and fetches only the rest (0.65 GB on
@@ -375,7 +375,7 @@ the client stand-in. SteamCMD never opened a file in "c" for writing. Steps:
   loaded.
 - SteamCMD `app_update 730` with no appmanifest finished and kept all 728 links.
 - The source install was untouched: no path, inode, size, mtime or ctime changed.
-- steam-run can read `/mnt/games`, where the test PC's client lives.
+- steam-run can read the client's drive, where the test PC's client lives.
 
 **[tested] The built feature on the test PC, against the real client.**
 
@@ -420,7 +420,7 @@ All use dummy data or throwaway folders under `~/.cache/cs2m-research`, never th
 ## Open questions
 
 1. Accept a shared inode (opt-in A+C) without proof that VAC ignores link counts, or stay with E/D only?
-2. On the test PC linking needs the server on `/mnt/games`. Move it there if the opt-in is taken?
+2. On the test PC linking needs the server on the client's drive. Move it there if the opt-in is taken?
 3. On Windows, is "Steam cannot update CS2 while the linked server runs" acceptable, or should Windows get D/E only?
 4. Worth confirming on a real Windows PC with Procmon (SteamCMD on app 1007, plus `share.exe` on NTFS)? Both use dummy
    data only.

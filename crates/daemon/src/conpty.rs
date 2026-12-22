@@ -277,7 +277,7 @@ fn quote(a: &str) -> String {
 // ---------------------------------------------------------------- shared console (the default)
 //
 // CS2's Windows server is a windowed program (that is what -console is for). In a pseudo console it never got the
-// console's handles: on a Windows PC (2026-12-22) it printed nothing to the manager and never saw `quit`. With pipes its
+// console's handles: on a real Windows PC (2026-12-22) it printed nothing to the manager and never saw `quit`. With pipes its
 // output arrives, but a pipe for stdin gives the GetNumberOfConsoleInputEvents loop. So the server gets pipes for its
 // output and, for its stdin, the input of the manager's own console (a hidden one is made when the manager has none):
 // what the manager writes there arrives as typed keys.
