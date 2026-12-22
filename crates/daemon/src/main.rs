@@ -3,6 +3,8 @@ mod cs2cfg;
 mod gamefiles;
 mod http;
 mod rcon;
+#[cfg(windows)]
+mod winnet;
 mod api;
 mod presets;
 mod config;

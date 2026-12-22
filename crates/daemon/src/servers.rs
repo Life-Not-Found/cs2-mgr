@@ -12,7 +12,6 @@ use std::{
     collections::VecDeque,
     fs::File,
     io::Write as _,
-    net::UdpSocket,
     path::{Path, PathBuf},
     process::Stdio,
     sync::{Arc, Mutex},
@@ -382,8 +381,16 @@ pub fn free_gb(path: &Path) -> Option<u64> {
 
 /// True when something already holds this UDP port. Binding it ourselves fails with AddrInUse exactly when a server
 /// is listening there (no SO_REUSEADDR), on both Windows and Linux.
+#[cfg(not(windows))]
 fn udp_port_taken(port: u16) -> bool {
-    matches!(UdpSocket::bind(("0.0.0.0", port)), Err(e) if e.kind() == std::io::ErrorKind::AddrInUse)
+    matches!(std::net::UdpSocket::bind(("0.0.0.0", port)), Err(e) if e.kind() == std::io::ErrorKind::AddrInUse)
+}
+
+/// Windows: from its socket table. A bind test cannot tell there (CS2 allows address reuse, so a second bind of its port
+/// succeeds, even an exclusive one) and the probe's socket could take the server's packets.
+#[cfg(windows)]
+fn udp_port_taken(port: u16) -> bool {
+    crate::winnet::udp_bound(port)
 }
 
 fn listen_timeout() -> u64 {
@@ -1824,7 +1831,12 @@ impl ServerHub {
         }
         let mut c = self.rcon.lock().await;
         if c.is_none() {
-            match crate::rcon::connect(port, &pw, out).await {
+            // CS2 on Windows listens for RCON on the PC's network address, not on 127.0.0.1
+            #[cfg(windows)]
+            let host = crate::winnet::tcp_listener(port).unwrap_or(std::net::Ipv4Addr::LOCALHOST);
+            #[cfg(not(windows))]
+            let host = std::net::Ipv4Addr::LOCALHOST;
+            match crate::rcon::connect((host, port).into(), &pw, out).await {
                 Ok(r) => *c = Some(r),
                 Err(crate::rcon::Error::Refused) => {
                     // the server bans an address after repeated failures: no more tries this run

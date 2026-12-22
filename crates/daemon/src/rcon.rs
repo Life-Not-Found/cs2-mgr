@@ -29,8 +29,8 @@ pub struct Rcon {
 }
 
 /// Logs in to 127.0.0.1:`port`; command output then goes to `out` as it arrives.
-pub async fn connect(port: u16, password: &str, out: UnboundedSender<String>) -> Result<Rcon, Error> {
-    let s = tokio::time::timeout(Duration::from_secs(1), TcpStream::connect(("127.0.0.1", port))).await.map_err(|_| Error::Unreachable)?.map_err(|_| Error::Unreachable)?;
+pub async fn connect(addr: std::net::SocketAddr, password: &str, out: UnboundedSender<String>) -> Result<Rcon, Error> {
+    let s = tokio::time::timeout(Duration::from_secs(1), TcpStream::connect(addr)).await.map_err(|_| Error::Unreachable)?.map_err(|_| Error::Unreachable)?;
     let _ = s.set_nodelay(true);
     let (mut r, mut w) = s.into_split();
     write_packet(&mut w, 1, LOGIN, password).await.map_err(|_| Error::Unreachable)?;
@@ -121,10 +121,10 @@ mod tests {
             }
         });
         let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
-        let mut c = connect(port, "secret", tx).await.ok().expect("logs in");
+        let mut c = connect(([127, 0, 0, 1], port).into(), "secret", tx).await.ok().expect("logs in");
         c.exec("status").await.unwrap();
         assert_eq!(rx.recv().await.unwrap(), "got: status\n");
-        assert!(matches!(connect(1, "x", tokio::sync::mpsc::unbounded_channel().0).await, Err(Error::Unreachable)));
+        assert!(matches!(connect(([127, 0, 0, 1], 1).into(), "x", tokio::sync::mpsc::unbounded_channel().0).await, Err(Error::Unreachable)));
         let p = new_password();
         assert!(p.len() == 32 && p != new_password());
     }
