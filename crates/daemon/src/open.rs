@@ -11,7 +11,7 @@ fn base(cfg: &Config) -> String {
 
 /// A manager (not some other program) answers on this address.
 pub fn running(cfg: &Config) -> bool {
-    ureq::get(&format!("{}/api/health", base(cfg)))
+    crate::http::get(&format!("{}/api/health", base(cfg)))
         .timeout(Duration::from_secs(2))
         .call()
         .ok()
@@ -49,7 +49,7 @@ pub fn stop(cfg: &Config) -> Result<(), String> {
         println!("CS2 Manager is not running on {}", base(cfg));
         return Ok(());
     }
-    let mut r = ureq::post(&format!("{}/api/quit", base(cfg))).timeout(Duration::from_secs(5));
+    let mut r = crate::http::post(&format!("{}/api/quit", base(cfg))).timeout(Duration::from_secs(5));
     if let Some(t) = &cfg.token {
         r = r.set("Authorization", &format!("Bearer {t}"));
     }

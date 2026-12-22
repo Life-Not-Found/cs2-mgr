@@ -155,7 +155,7 @@ pub fn status(install_dir: &Path, data_dir: &Path, enabled: bool) -> Value {
 }
 
 pub fn get(url: &str, limit: u64) -> Result<Vec<u8>, String> {
-    let resp = ureq::get(url).timeout(Duration::from_secs(300)).call().map_err(|e| format!("could not download {url}: {e}"))?;
+    let resp = crate::http::get(url).timeout(Duration::from_secs(300)).call().map_err(|e| format!("could not download {url}: {e}"))?;
     let mut buf = Vec::new();
     resp.into_reader().take(limit).read_to_end(&mut buf).map_err(|e| format!("download from {url} broke off: {e}"))?;
     Ok(buf)

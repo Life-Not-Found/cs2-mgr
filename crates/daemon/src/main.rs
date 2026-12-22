@@ -1,6 +1,7 @@
 mod addons;
 mod cs2cfg;
 mod gamefiles;
+mod http;
 mod rcon;
 mod api;
 mod presets;

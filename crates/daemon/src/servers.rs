@@ -701,7 +701,7 @@ fn patch_version(install_dir: &Path) -> Option<(String, u64)> {
 fn update_required(version: u64) -> Result<Option<String>, String> {
     let base = std::env::var("CS2M_UPTODATE_URL").unwrap_or_else(|_| "https://api.steampowered.com/ISteamApps/UpToDateCheck/v1/".into());
     let url = format!("{base}?appid=730&version={version}");
-    let resp = ureq::get(&url).timeout(Duration::from_secs(10)).call().map_err(|e| e.to_string())?;
+    let resp = crate::http::get(&url).timeout(Duration::from_secs(10)).call().map_err(|e| e.to_string())?;
     let v: Value = serde_json::from_reader(std::io::Read::take(resp.into_reader(), 64 * 1024)).map_err(|e| e.to_string())?;
     let r = v.get("response").ok_or("unexpected answer from Steam")?;
     if r.get("up_to_date").and_then(Value::as_bool) != Some(false) {
@@ -2943,7 +2943,7 @@ fn parse_progress(line: &str) -> Option<(f32, bool)> {
 
 fn download_steamcmd(dir: &Path, url: &str) -> Result<PathBuf, String> {
     use std::io::Read;
-    let resp = ureq::get(url).timeout(Duration::from_secs(180)).call().map_err(|e| format!("could not download SteamCMD from {url}: {e}"))?;
+    let resp = crate::http::get(url).timeout(Duration::from_secs(180)).call().map_err(|e| format!("could not download SteamCMD from {url}: {e}"))?;
     let mut buf = Vec::new();
     resp.into_reader().take(200 * 1024 * 1024).read_to_end(&mut buf).map_err(|e| e.to_string())?;
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;

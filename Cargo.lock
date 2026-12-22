@@ -183,6 +183,8 @@ dependencies = [
  "flate2",
  "fs2",
  "libc",
+ "rustls",
+ "rustls-native-certs",
  "serde",
  "serde_json",
  "sha2",
@@ -191,6 +193,7 @@ dependencies = [
  "tokio-stream",
  "toml",
  "ureq",
+ "webpki-roots 0.26.11",
  "zip",
 ]
 
@@ -1214,7 +1217,6 @@ dependencies = [
  "log",
  "once_cell",
  "rustls",
- "rustls-native-certs",
  "rustls-pki-types",
  "url",
  "webpki-roots 0.26.11",

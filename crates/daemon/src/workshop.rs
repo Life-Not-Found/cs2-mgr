@@ -64,7 +64,7 @@ fn post(method: &str, count_key: &str, ids: &[String]) -> Result<Value, String> 
     for (k, v) in keys.iter().zip(ids) {
         form.push((k.as_str(), v.as_str()));
     }
-    let resp = ureq::post(&url).timeout(Duration::from_secs(20)).send_form(&form).map_err(|e| format!("Steam did not answer: {e}"))?;
+    let resp = crate::http::post(&url).timeout(Duration::from_secs(20)).send_form(&form).map_err(|e| format!("Steam did not answer: {e}"))?;
     let mut buf = Vec::new();
     resp.into_reader().take(8 * 1024 * 1024).read_to_end(&mut buf).map_err(|e| e.to_string())?;
     serde_json::from_slice(&buf).map_err(|e| format!("unexpected answer from Steam: {e}"))
@@ -188,7 +188,7 @@ pub fn search(text: &str, page: u32, sort: &str, days: i32, tag: &str) -> Result
     let base = std::env::var("CS2M_STEAM_COMMUNITY").unwrap_or_else(|_| COMMUNITY.to_string());
     let page = page.clamp(1, 100).to_string();
     let text: String = text.trim().chars().take(100).collect();
-    let mut req = ureq::get(&format!("{base}/workshop/browse/"))
+    let mut req = crate::http::get(&format!("{base}/workshop/browse/"))
         .timeout(Duration::from_secs(20))
         .set("User-Agent", "Mozilla/5.0 (cs2-manager)")
         .query("appid", "730")

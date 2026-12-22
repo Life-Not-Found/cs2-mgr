@@ -72,7 +72,7 @@ fn ask() -> Result<Option<Release>, String> {
     let repo = std::env::var("CS2M_UPDATE_REPO").unwrap_or_else(|_| REPO.into());
     let Some(s) = slug(&repo) else { return Ok(None) };
     let base = std::env::var("CS2M_RELEASES_URL").unwrap_or_else(|_| "https://api.github.com/repos".into());
-    match ureq::get(&format!("{base}/{s}/releases/latest")).set("User-Agent", "cs2-manager").timeout(Duration::from_secs(10)).call() {
+    match crate::http::get(&format!("{base}/{s}/releases/latest")).set("User-Agent", "cs2-manager").timeout(Duration::from_secs(10)).call() {
         Ok(r) => serde_json::from_reader::<_, Value>(std::io::Read::take(r.into_reader(), 1024 * 1024)).map(|v| parse(&v, &repo, asset().as_deref())).map_err(|e| e.to_string()),
         Err(ureq::Error::Status(404, _)) => Ok(None), // no release yet
         Err(e) => Err(e.to_string()),
