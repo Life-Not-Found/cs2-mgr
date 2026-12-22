@@ -16,7 +16,7 @@ those parts as a first-run checklist.
     Developer Mode on there is no prompt. A start never prompts: a .vpk Steam added since is copied until the next
     Update from CS2 links it. Research and tests: docs/server-install-research.md.
   - **Download a separate copy**: about 70 GB through SteamCMD; keep 75 GB free. The page shows the free space.
-- The server folder can be on any drive, also a different one from your CS2 (links work across drives). With your
+- The server folder can be on any drive, also a different one from your CS2 (links work across drives); Browse picks one. With your
   CS2's files the drive must allow links: not FAT or exFAT. Server files, Change, with another folder moves an
   installed server there: a rename on the same drive, otherwise a copy (links stay links) and the old folder removed.
   The new folder must be new or empty.
@@ -48,7 +48,10 @@ clients could not connect by the relay address.
 - Nothing else to install: the manager downloads `steamcmd.exe` itself.
 - Server binary: `game\bin\win64\cs2.exe`.
 - Allow `cs2.exe` through Windows Firewall (private networks) on the first prompt if other PCs will join.
-- Stopping sends `quit` to the console, then ends the process tree with `taskkill`.
+- Console commands go to the server over RCON on 127.0.0.1 (the server gets `-usercon` and a new random
+  `rcon_password` at every start, never written to the log); its output comes back through pipes. If Windows Firewall
+  asks about `cs2.exe`, allow private networks for others to join; RCON from this PC needs nothing.
+- Stopping sends `quit`, then ends the process tree with `taskkill`.
 
 ## Arch Linux
 

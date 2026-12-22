@@ -145,6 +145,9 @@ button:disabled{opacity:.45;cursor:default}
 div.mthumb.stock{background:url(maps.jpg) 0 0/700% 300%}
 .wsbtn{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}.wsbtn svg{color:var(--acc)}.wsbtn svg,#wsgo svg{margin:0}
 .wsres{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px}
+.fpbox{width:min(760px,100%)}.fplist{flex:1;overflow:auto;min-height:220px;max-height:52vh;border:1px solid var(--line);display:flex;flex-direction:column}
+.fplist button{text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:7px 10px;background:none;display:flex;gap:8px;align-items:center;font:13px var(--mono)}.fplist button:hover,.fplist button:focus-visible{background:var(--line)}.fplist .mute{padding:10px}
+#fppath{font:13px var(--mono)}
 .modal{position:fixed;inset:0;background:#000b;z-index:40;display:flex;align-items:flex-start;justify-content:center;padding:36px 16px;box-sizing:border-box}
 .mbox{background:var(--solid);border:1px solid var(--acc);width:min(1150px,100%);max-height:calc(100vh - 72px);display:flex;flex-direction:column;gap:8px;padding:12px 14px;box-sizing:border-box}.mbox .wsres{flex:1;overflow:auto;min-height:120px;align-content:start}
 .chips{gap:4px}.chips button{padding:2px 10px;font:12px var(--mono)}#wsgo{display:inline-flex;align-items:center;gap:6px}
@@ -327,7 +330,7 @@ body:not([data-tab=playbook]) .grip{display:none!important}
         <label class="setopt" id="setcs2"><input type="radio" name="setsrc" value="cs2"><span class="oh"><b>Use the CS2 you play on</b><span class="tag">Recommended</span></span><span class="od" id="setcs2d"></span></label>
         <label class="setopt" id="setdl"><input type="radio" name="setsrc" value="download"><span class="oh"><b>Download a separate copy</b></span><span class="od" id="setdld"></span></label>
       </div>
-      <div class="setrow"><label>Server folder<input id="setdir" spellcheck="false" autocomplete="off"></label></div>
+      <div class="setrow"><label>Server folder<input id="setdir" spellcheck="false" autocomplete="off"></label><button id="setbrowse" type="button" style="align-self:flex-end">Browse&hellip;</button></div>
       <div id="setdirh" class="mute small"></div>
       <div id="setplugw" class="col" style="gap:6px"><div class="sethead">2 &middot; In-game plugin</div>
         <label class="chk"><input type="checkbox" id="setplug" checked> Add the in-game plugin</label>
@@ -499,6 +502,17 @@ body:not([data-tab=playbook]) .grip{display:none!important}
   </section>
  </div>
 </main>
+
+<div id="fpdlg" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="fptitle">
+  <div class="mbox fpbox">
+    <div class="row"><h3 id="fptitle" style="flex:1">Choose the server folder</h3><button id="fpclose">Cancel</button></div>
+    <div class="row chips" id="fproots" aria-label="Drives and places"></div>
+    <div class="row"><button id="fpup" title="The folder above">&uarr; Up</button><input id="fppath" spellcheck="false" autocomplete="off" style="flex:1" aria-label="Folder"><button id="fpopen">Go</button></div>
+    <div id="fplist" class="fplist" aria-label="Folders in it"></div>
+    <div class="row"><input id="fpnew" placeholder="New folder name, e.g. CS2 Server" style="flex:1" aria-label="New folder name"><button id="fpmk">New folder here</button></div>
+    <div class="row"><span id="fpnote" class="mute small" style="flex:1"></span><button id="fpuse" class="primary">Use this folder</button></div>
+  </div>
+</div>
 
 <div id="wsdlg" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="wstitle">
   <div class="mbox">
@@ -2041,7 +2055,7 @@ function renderServer() {
   $("snext").hidden = !(ss.running && s && s.playlist);
   renderQueue(ss.running && s && s.playlist ? s : null);
   $("saddr").textContent = ss.connect.console.replace(/^connect /, "");
-  $("sinfo").textContent = `${ss.platform.os}${ss.platform.distro ? " / " + ss.platform.distro : ""}.` + ((ss.gameFiles || {}).source === "cs2" ? "" : ` SteamCMD: ${ss.steamcmd.found || "not found, the manager will download it"}.`);
+  $("sinfo").textContent = `${{ windows: "Windows", linux: "Linux", macos: "macOS" }[ss.platform.os] || ss.platform.os}${ss.platform.distro ? " / " + ss.platform.distro : ""}.` + ((ss.gameFiles || {}).source === "cs2" ? "" : ` SteamCMD: ${ss.steamcmd.found || "not found, the manager will download it"}.`);
   const gfs = (ss.gameFiles || {}).source === "cs2";
   $("supdl").textContent = gfs ? "Before each start, warn when Steam has not updated CS2 yet" : "Update the server when CS2 has an update";
   $("supdq").dataset.tip = gfs ? "Your CS2's files are brought over at every start. Steam is asked first: if CS2 has an update Steam has not installed yet, the log says so (players on the new version cannot join until Steam updates CS2)." : "Steam is asked before each start; a CS2 update is downloaded first, then the server starts. Players on a newer game than the server get “Your client is out of date”.";
@@ -2168,7 +2182,7 @@ function renderSetup() {
   for (const r of document.querySelectorAll("input[name=setsrc]")) r.checked = r.value === setSrc;
   if (!setDirty) { for (const [id, v] of [["setdir", c.installDir], ["setsteam", c.steamcmd], ["setwrap", c.wrapper]]) if (document.activeElement !== $(id)) $(id).value = v || ""; }
   $("setsteam").disabled = $("setwrap").disabled = !ss.execEditable;
-  $("setdir").disabled = busy || ss.running;
+  $("setdir").disabled = $("setbrowse").disabled = busy || ss.running;
   $("setdirh").textContent = (free == null ? "" : `${free} GB free there. `) + (setSrc === "cs2" ? "Any drive that allows links (not FAT or exFAT)." : "Any drive with room for it.");
   $("setplugw").hidden = !!(ss.capture && ss.capture.installed);
   $("setadv").hidden = setSrc === "cs2" && !ss.config.wrapper && !ss.config.steamcmd;
@@ -2192,6 +2206,50 @@ $("setdir").addEventListener("input", () => {
     try { const r = await srvCall("GET", "/api/server/space?dir=" + encodeURIComponent(dir)); setSpace = { dir, freeGb: r.freeGb }; renderSetup(); } catch (e) {}
   }, 400);
 });
+// Folder picker for the server folder: the manager lists folders on its own PC (GET /api/server/folders).
+let fpAt = null;
+const fpSep = p => p.includes("\\") ? "\\" : "/";
+const fpJoin = (dir, name) => dir.endsWith(fpSep(dir)) ? dir + name : dir + fpSep(dir) + name;
+async function fpLoad(dir) {
+  let r;
+  try { r = await srvCall("GET", "/api/server/folders" + (dir ? "?dir=" + encodeURIComponent(dir) : "")); }
+  catch (e) { $("fpnote").textContent = e.message; return; }
+  fpAt = r.dir;
+  $("fproots").replaceChildren(...(r.roots || []).map(x => { const b = document.createElement("button"); b.textContent = x.name; b.title = x.path; b.onclick = () => fpLoad(x.path); return b; }));
+  $("fppath").value = r.wanted || r.dir || "";
+  $("fpup").disabled = !r.parent;
+  $("fpup").onclick = () => r.parent && fpLoad(r.parent);
+  const list = (r.folders || []).map(n => { const b = document.createElement("button"); b.type = "button"; b.innerHTML = '<span aria-hidden="true">&#128193;</span>'; b.append(n); b.onclick = () => fpLoad(fpJoin(r.dir, n)); return b; });
+  if (!r.dir) list.push(Object.assign(document.createElement("div"), { className: "mute", textContent: "Pick a drive or place above." }));
+  else if (!list.length) list.push(Object.assign(document.createElement("div"), { className: "mute", textContent: "No folders in here." }));
+  $("fplist").replaceChildren(...list);
+  fpNote(r);
+}
+function fpNote(r) {
+  const p = $("fppath").value.trim(), fresh = r && r.dir && p && p !== r.dir;
+  $("fpnote").textContent = !r || !r.dir ? "" : (fresh ? "A new folder, made when the server is set up. " : "") + (r.freeGb == null ? "" : `${r.freeGb} GB free on this drive.`);
+  $("fpuse").disabled = !p;
+}
+$("setbrowse").onclick = () => { $("fpdlg").hidden = false; $("fpnew").value = ""; fpLoad($("setdir").value.trim() || ss.config.installDir); };
+const fpClose = () => { $("fpdlg").hidden = true; };
+$("fpclose").onclick = fpClose;
+$("fpdlg").addEventListener("click", e => { if (e.target === $("fpdlg")) fpClose(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("fpdlg").hidden) fpClose(); });
+$("fpopen").onclick = () => fpLoad($("fppath").value.trim());
+$("fppath").addEventListener("keydown", e => { if (e.key === "Enter") fpLoad($("fppath").value.trim()); });
+$("fppath").addEventListener("input", () => fpNote({ dir: fpAt }));
+$("fpmk").onclick = () => {
+  const n = $("fpnew").value.trim().replace(/[\\/]/g, "");
+  if (!n || !fpAt) return;
+  $("fppath").value = fpJoin(fpAt, n); $("fpnew").value = ""; fpNote({ dir: fpAt });
+};
+$("fpnew").addEventListener("keydown", e => { if (e.key === "Enter") $("fpmk").click(); });
+$("fpuse").onclick = () => {
+  const p = $("fppath").value.trim();
+  if (!p) return;
+  const d = $("setdir"); d.value = p; d.dispatchEvent(new Event("input", { bubbles: true }));
+  fpClose();
+};
 $("schange").onclick = () => { setOpen = true; setSrc = ""; setErr = ""; renderSetup(); $("ssetup").scrollIntoView && $("ssetup").scrollIntoView({ block: "start" }); };
 $("setcancel").onclick = () => { setOpen = false; setSrc = ""; setErr = ""; renderSetup(); };
 $("setgo").onclick = async () => {

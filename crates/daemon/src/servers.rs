@@ -277,6 +277,10 @@ struct Exit {
 
 struct Inner {
     cfg: ServerConfig,
+    /// This run's RCON password (Windows), kept out of the log like the token.
+    rcon_pw: String,
+    /// The server Stop was pressed for: its exit is no crash, so no "stopped right after starting" hint.
+    stopping: Option<u32>,
     log: VecDeque<LogLine>,
     next_id: u64,
     install: Install,
@@ -315,6 +319,9 @@ pub struct ServerHub {
     token: Option<String>,
     inner: Mutex<Inner>,
     stdin: tokio::sync::Mutex<Option<ConsoleIn>>,
+    /// Windows: console commands go over RCON (rcon.rs) once it answers; replies come back through `rcon_out`.
+    rcon: tokio::sync::Mutex<Option<crate::rcon::Rcon>>,
+    rcon_out: Mutex<Option<tokio::sync::mpsc::UnboundedSender<String>>>,
 }
 
 fn now() -> u64 {
@@ -322,11 +329,11 @@ fn now() -> u64 {
 }
 
 pub fn server_exe(dir: &Path) -> PathBuf {
-    if cfg!(windows) { dir.join("game/bin/win64/cs2.exe") } else { dir.join("game/cs2.sh") }
+    if cfg!(windows) { dir.join("game").join("bin").join("win64").join("cs2.exe") } else { dir.join("game").join("cs2.sh") }
 }
 
 fn work_dir(dir: &Path) -> PathBuf {
-    if cfg!(windows) { dir.join("game/bin/win64") } else { dir.join("game") }
+    if cfg!(windows) { dir.join("game").join("bin").join("win64") } else { dir.join("game") }
 }
 
 fn distro() -> String {
@@ -782,8 +789,10 @@ impl ServerHub {
             exec_editable,
             manager_url,
             token,
-            inner: Mutex::new(Inner { cfg, log: VecDeque::new(), next_id: 1, install: Install::default(), run: None, last_exit: None, log_file: None, log_path: None, players: json!(null), admins, goto: None, leftover: Vec::new(), capture: None, picked_up: 0 }),
+            inner: Mutex::new(Inner { cfg, rcon_pw: String::new(), stopping: None, log: VecDeque::new(), next_id: 1, install: Install::default(), run: None, last_exit: None, log_file: None, log_path: None, players: json!(null), admins, goto: None, leftover: Vec::new(), capture: None, picked_up: 0 }),
             stdin: tokio::sync::Mutex::new(None),
+            rcon: tokio::sync::Mutex::new(None),
+            rcon_out: Mutex::new(None),
         })
     }
 
@@ -793,7 +802,7 @@ impl ServerHub {
         g.next_id += 1;
         let mut text: String = text.into();
         // CS2 prints its whole command line, the server token included. It has no place in a log people send around.
-        for secret in [&g.cfg.gslt, &g.cfg.authkey] {
+        for secret in [&g.cfg.gslt, &g.cfg.authkey, &g.rcon_pw] {
             if secret.len() >= 8 && text.contains(secret.as_str()) {
                 text = text.replace(secret.as_str(), "<token>");
             }
@@ -1539,6 +1548,9 @@ impl ServerHub {
             "-maxplayers".into(), max_players.to_string(),
             "+game_alias".into(), alias,
         ];
+        if cfg!(windows) {
+            args.extend(["+rcon_password".into(), self.rcon_for_run()]);
+        }
         // A Workshop map on the command line leaves the server idle: Steam is not up until a map loads (seen on a
         // real server). Boot on a stock map and load the Workshop map once the server has logged on to Steam.
         let workshop = crate::presets::is_workshop(&map).then(|| map.clone());
@@ -1645,7 +1657,10 @@ impl ServerHub {
         kill_tree(pid, false);
         tokio::time::sleep(Duration::from_millis(300)).await; // let the output drain
         *self.stdin.lock().await = None;
-        let early = now().saturating_sub(started) < 30;
+        *self.rcon.lock().await = None;
+        *self.rcon_out.lock().unwrap() = None;
+        let asked = self.inner.lock().unwrap().stopping.take() == Some(pid);
+        let early = !asked && now().saturating_sub(started) < 30;
         let hint = if early { self.hint_for(&self.tail("server", 40).join("\n")).or_else(|| self.crash_hint()) } else { None };
         self.push("manager", format!("Server exited{}", code.map(|c| format!(" with code {c}")).unwrap_or_default()));
         let mut g = self.inner.lock().unwrap();
@@ -1659,12 +1674,25 @@ impl ServerHub {
         let _ = std::fs::remove_file(self.run_dir().join("state.json"));
     }
 
-    /// Windows: the server is the manager's own child and stops with it. It runs in a pseudo console where Windows has
-    /// them: CS2 reads commands only from a console (conpty.rs).
+    /// Windows: the server is the manager's own child and stops with it. Its stdin is the manager's console, so what
+    /// the manager writes arrives as typed keys (CS2 reads commands only from a console); its output comes through pipes
+    /// (conpty.rs). CS2M_WIN_CONSOLE=conpty tries a pseudo console instead, CS2M_NO_PTY=1 plain pipes.
     #[cfg(not(unix))]
     async fn spawn_direct(self: &Arc<Self>, mut cmd: Command) -> Result<u32, std::io::Error> {
         #[cfg(windows)]
-        if crate::conpty::available() && std::env::var_os("CS2M_NO_PTY").is_none() {
+        let mut keys = None;
+        #[cfg(windows)]
+        if std::env::var_os("CS2M_NO_PTY").is_none() && std::env::var("CS2M_WIN_CONSOLE").as_deref() != Ok("conpty") {
+            match crate::conpty::console_input() {
+                Ok((stdin, k)) => {
+                    cmd.stdin(Stdio::from(stdin));
+                    keys = Some(k);
+                }
+                Err(e) => self.push("manager", format!("No console for the server ({e}); console commands will not reach it.")),
+            }
+        }
+        #[cfg(windows)]
+        if crate::conpty::available() && std::env::var_os("CS2M_NO_PTY").is_none() && std::env::var("CS2M_WIN_CONSOLE").as_deref() == Ok("conpty") {
             match crate::conpty::spawn(cmd.as_std()) {
                 Ok(c) => {
                     let crate::conpty::Console { pid, input, output, exit } = c;
@@ -1684,6 +1712,10 @@ impl ServerHub {
         let mut child = cmd.spawn()?;
         let pid = child.id().ok_or_else(|| std::io::Error::other("the server exited immediately"))?;
         *self.stdin.lock().await = child.stdin.take().map(|s| Box::new(s) as ConsoleIn);
+        #[cfg(windows)]
+        if let Some(k) = keys {
+            *self.stdin.lock().await = Some(Box::new(k) as ConsoleIn);
+        }
         if let Some(s) = child.stdout.take() { tokio::spawn(pump(self.clone(), s, "server", false)); }
         if let Some(s) = child.stderr.take() { tokio::spawn(pump(self.clone(), s, "server", false)); }
         let hub = self.clone();
@@ -1693,6 +1725,55 @@ impl ServerHub {
             hub.finish_run(pid, code, started).await;
         });
         Ok(pid)
+    }
+
+    /// A new RCON password for the run about to start, and the task that puts RCON replies into the log.
+    fn rcon_for_run(self: &Arc<Self>) -> String {
+        let pw = crate::rcon::new_password();
+        self.inner.lock().unwrap().rcon_pw = pw.clone();
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<String>();
+        *self.rcon_out.lock().unwrap() = Some(tx);
+        let hub = self.clone();
+        tokio::spawn(async move {
+            while let Some(text) = rx.recv().await {
+                for l in text.lines().filter(|l| !l.trim().is_empty()) {
+                    hub.push("server", l.to_string());
+                }
+            }
+        });
+        pw
+    }
+
+    /// Sends a console command over RCON when this run has it; false = use the console instead (not up yet, refused,
+    /// or no RCON on this system).
+    async fn rcon_exec(&self, line: &str) -> bool {
+        let (pw, port) = {
+            let g = self.inner.lock().unwrap();
+            (g.rcon_pw.clone(), g.cfg.port)
+        };
+        let Some(out) = self.rcon_out.lock().unwrap().clone() else { return false };
+        if pw.is_empty() {
+            return false;
+        }
+        let mut c = self.rcon.lock().await;
+        if c.is_none() {
+            match crate::rcon::connect(port, &pw, out).await {
+                Ok(r) => *c = Some(r),
+                Err(crate::rcon::Error::Refused) => {
+                    // the server bans an address after repeated failures: no more tries this run
+                    *self.rcon_out.lock().unwrap() = None;
+                    self.push("manager", "The server refused the manager's RCON password; commands go through its console.");
+                    return false;
+                }
+                Err(crate::rcon::Error::Unreachable) => return false,
+            }
+        }
+        let Some(r) = c.as_mut() else { return false };
+        if r.exec(line).await.is_ok() {
+            return true;
+        }
+        *c = None;
+        false
     }
 
     #[cfg(unix)]
@@ -2087,6 +2168,7 @@ impl ServerHub {
             }
         };
         self.push("manager", "Stopping the server...");
+        self.inner.lock().unwrap().stopping = Some(pid);
         let _ = self.write_stdin("quit").await;
         if self.wait_stopped(6).await {
             return Ok(());
@@ -2166,6 +2248,9 @@ impl ServerHub {
     }
 
     async fn write_stdin(&self, line: &str) -> Result<(), String> {
+        if self.rcon_exec(line).await {
+            return Ok(());
+        }
         let mut g = self.stdin.lock().await;
         let s = g.as_mut().ok_or("the server is not running")?;
         s.write_all(format!("{line}\n").as_bytes()).await.map_err(|e| e.to_string())?;

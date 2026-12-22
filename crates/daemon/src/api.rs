@@ -122,6 +122,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/server/config", put(server_config))
         .route("/server/install", post(server_install))
         .route("/server/space", get(server_space))
+        .route("/server/folders", get(server_folders))
         .route("/server/capture/install", post(server_capture_install))
         .route("/trainer", get(trainer_lineups))
         .route("/trainer/jump", post(replace_jump).layer(DefaultBodyLimit::max(256 * 1024)))
@@ -529,6 +530,86 @@ async fn server_install(State(s): State<Arc<AppState>>, body: axum::body::Bytes)
 async fn server_space(axum::extract::Query(q): axum::extract::Query<std::collections::HashMap<String, String>>) -> Json<Value> {
     let dir = std::path::PathBuf::from(q.get("dir").map(String::as_str).unwrap_or(""));
     Json(json!({ "freeGb": if dir.is_absolute() { crate::servers::free_gb(&dir) } else { None } }))
+}
+
+/// The folder picker for the server folder: the folders in `dir` (or, when `dir` does not exist yet, in the nearest
+/// folder above it that does), its parent, free space, and places to start (drives, home, mounted disks). Names only.
+async fn server_folders(axum::extract::Query(q): axum::extract::Query<std::collections::HashMap<String, String>>) -> ApiResult {
+    let want = q.get("dir").map(|s| s.trim()).filter(|s| !s.is_empty()).map(std::path::PathBuf::from);
+    let roots = tokio::task::spawn_blocking(folder_roots).await.unwrap_or_default();
+    let Some(want) = want else {
+        return Ok(Json(json!({ "dir": null, "roots": roots, "folders": [] })));
+    };
+    if !want.is_absolute() {
+        return Err(fail(StatusCode::BAD_REQUEST, "a full path, for example C:\\CS2 Server or /home/you/cs2-server".into()));
+    }
+    let res = tokio::task::spawn_blocking(move || {
+        let dir = want.ancestors().find(|a| a.is_dir()).map(std::path::Path::to_path_buf).ok_or("no such drive or folder")?;
+        let mut folders: Vec<String> = std::fs::read_dir(&dir).map_err(|e| format!("cannot open {}: {e}", dir.display()))?
+            .flatten()
+            .filter(|e| std::fs::metadata(e.path()).is_ok_and(|m| m.is_dir()) && !hidden(e))
+            .map(|e| e.file_name().to_string_lossy().to_string())
+            .collect();
+        folders.sort_by_key(|n| n.to_lowercase());
+        folders.truncate(5000);
+        Ok::<_, String>(json!({
+            "dir": crate::gamefiles::plain(&dir),
+            "wanted": crate::gamefiles::plain(&want),
+            "parent": dir.parent().map(crate::gamefiles::plain),
+            "folders": folders,
+            "freeGb": crate::servers::free_gb(&dir),
+            "roots": roots,
+        }))
+    }).await.map_err(|e| fail(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    res.map(Json).map_err(|e| fail(StatusCode::NOT_FOUND, e))
+}
+
+/// Folders the picker leaves out: dot folders, and on Windows hidden or system ones ($Recycle.Bin, System Volume Information).
+fn hidden(e: &std::fs::DirEntry) -> bool {
+    let name = e.file_name().to_string_lossy().to_string();
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        if e.metadata().is_ok_and(|m| m.file_attributes() & (0x2 | 0x4) != 0) {
+            return true;
+        }
+    }
+    name.starts_with('.') || name.starts_with('$')
+}
+
+/// Places the folder picker starts from: Windows drives; home, / and mounted disks elsewhere.
+fn folder_roots() -> Vec<Value> {
+    let mut out = Vec::new();
+    let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(std::path::PathBuf::from);
+    if let Some(h) = home.filter(|h| h.is_dir()) {
+        out.push(json!({ "name": "Home", "path": h }));
+    }
+    if cfg!(windows) {
+        for l in b'C'..=b'Z' {
+            let p = format!("{}:\\", l as char);
+            if std::path::Path::new(&p).is_dir() {
+                out.push(json!({ "name": format!("{}:", l as char), "path": p }));
+            }
+        }
+    } else {
+        out.push(json!({ "name": "/", "path": "/" }));
+        let mounts = std::fs::read_to_string("/proc/mounts").unwrap_or_default();
+        let mut seen = std::collections::HashSet::new();
+        for line in mounts.lines() {
+            let Some(at) = line.split_whitespace().nth(1) else { continue };
+            let at = at.replace("\\040", " ");
+            if ["/mnt/", "/media/", "/run/media/", "/Volumes/"].iter().any(|p| at.starts_with(p)) && seen.insert(at.clone()) {
+                let name = std::path::Path::new(&at).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| at.clone());
+                out.push(json!({ "name": name, "path": at }));
+            }
+        }
+        if let Ok(rd) = std::fs::read_dir("/Volumes") {
+            for e in rd.flatten() {
+                out.push(json!({ "name": e.file_name().to_string_lossy(), "path": e.path() }));
+            }
+        }
+    }
+    out
 }
 
 async fn server_capture_install(State(s): State<Arc<AppState>>) -> ApiResult {

@@ -56,6 +56,21 @@ try:
         ok(rp[:4] == bytes.fromhex("0c0000a0") and rel.split("/")[-1].encode("utf-16-le") in rp, f"{rel}: a Windows symlink to the client's file")
     ok(os.path.isfile(os.path.join(inst, "game/csgo/gameinfo.gi")) and not os.path.islink(os.path.join(inst, "game/csgo/gameinfo.gi")), "gameinfo.gi is a copy")
     ok(not os.path.exists(os.path.join(inst, "cs2m-links.json")), "no job file left")
+    ok(not any("/" in l for l in log() if l.startswith("Using CS2")), "paths shown with Windows separators: " + next((l for l in log() if l.startswith("Using CS2")), ""))
+    # a Windows PC: replacing existing links failed with "file already exists" (os error 183). Point the server at a
+    # second copy of CS2, so every link is replaced.
+    call("POST", "/api/quit"); time.sleep(2); proc.kill(); subprocess.run(["wineserver", "-k"], env=env)
+    client2 = client + " copy"; shutil.copytree(client, client2)
+    env["CS2M_CS2_CLIENT"] = win(client2)
+    proc = subprocess.Popen(["wine", EXE, "--data-dir", win(os.path.join(work, "data")), "--bind", f"127.0.0.1:{port}"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    ok(wait(lambda: call("GET", "/api/health")[0] == 200, 60), "the manager runs again")
+    code, s = call("POST", "/api/server/install", {"gameFiles": "cs2"}); ok(code == 200, "Update from CS2 started")
+    ok(wait(lambda: not call("GET", "/api/server")[1]["installing"], 60), "it ended")
+    s = call("GET", "/api/server")[1]
+    ok(not s["install"]["error"] and any("3 links made as admin" in l for l in log()[-6:]), f"every existing link was replaced: {s['install']['error']}")
+    d, name = os.path.split(os.path.join(inst, "game/csgo/pak01_dir.vpk"))
+    got = [f for f in os.listdir(d) if f.startswith(name) and len(f) == len(name) + 1]
+    ok(len(got) == 1 and "copy".encode("utf-16-le") in os.getxattr(os.path.join(d, got[0]), "user.WINEREPARSE"), "and points at the second copy")
 finally:
     lines = log(); call("POST", "/api/quit"); time.sleep(2); proc.kill()
     subprocess.run(["wineserver", "-k"], env=env)

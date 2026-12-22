@@ -1,9 +1,8 @@
-//! Windows: run the server in a pseudo console (ConPTY, Windows 10 1809 and newer). CS2's Windows server reads its
-//! console input only from a real console: with a pipe for stdin it logs
-//! "CTextConsoleWin::GetLine: !GetNumberOfConsoleInputEvents" every frame and never sees a command, `quit` included.
-//! In a pseudo console what we write arrives as typed keys and its output comes back through a pipe, like a pty on
-//! Linux. CreatePseudoConsole is looked up at run time, so the manager still starts on older Windows (and falls back
-//! to pipes there).
+//! Windows consoles for the server. CS2's Windows server reads its console input only from a real console: with a pipe
+//! for stdin it logs "CTextConsoleWin::GetLine: !GetNumberOfConsoleInputEvents" every frame and never sees a command,
+//! `quit` included. The default (console_input, at the end) gives it the manager's console as stdin and pipes for its
+//! output. A pseudo console (ConPTY, Windows 10 1809+; CS2M_WIN_CONSOLE=conpty) is kept for trying: it works for console
+//! programs, but CS2's server printed nothing in one and read nothing.
 #![cfg(windows)]
 
 use std::ffi::{c_void, OsString};
@@ -273,4 +272,135 @@ fn quote(a: &str) -> String {
         out.push(c);
     }
     out + &"\\".repeat(slashes) + "\""
+}
+
+// ---------------------------------------------------------------- shared console (the default)
+//
+// CS2's Windows server is a windowed program (that is what -console is for). In a pseudo console it never got the
+// console's handles: on a Windows PC (2026-12-22) it printed nothing to the manager and never saw `quit`. With pipes its
+// output arrives, but a pipe for stdin gives the GetNumberOfConsoleInputEvents loop. So the server gets pipes for its
+// output and, for its stdin, the input of the manager's own console (a hidden one is made when the manager has none):
+// what the manager writes there arrives as typed keys.
+
+#[link(name = "kernel32")]
+extern "system" {
+    fn CreateFileW(name: *const u16, access: u32, share: u32, sa: *const c_void, disposition: u32, flags: u32, template: Handle) -> Handle;
+    fn AllocConsole() -> i32;
+    fn FreeConsole() -> i32;
+    fn GetConsoleWindow() -> Handle;
+    fn WriteConsoleInputW(input: Handle, records: *const KeyRecord, count: u32, written: *mut u32) -> i32;
+}
+#[link(name = "user32")]
+extern "system" {
+    fn ShowWindow(hwnd: Handle, cmd: i32) -> i32;
+    fn VkKeyScanW(ch: u16) -> i16;
+}
+
+/// INPUT_RECORD holding a KEY_EVENT_RECORD (20 bytes).
+#[repr(C)]
+struct KeyRecord {
+    event_type: u16,
+    _pad: u16,
+    key_down: i32,
+    repeat: u16,
+    vk: u16,
+    scan: u16,
+    ch: u16,
+    control: u32,
+}
+
+const KEY_EVENT: u16 = 1;
+const VK_RETURN: u16 = 0x0D;
+
+fn open_conin() -> Handle {
+    const GENERIC_READ_WRITE: u32 = 0x8000_0000 | 0x4000_0000;
+    const SHARE_READ_WRITE: u32 = 1 | 2;
+    const OPEN_EXISTING: u32 = 3;
+    // SAFETY: a zero-terminated name; no security attributes or template.
+    unsafe { CreateFileW(wide("CONIN$").as_ptr(), GENERIC_READ_WRITE, SHARE_READ_WRITE, std::ptr::null(), OPEN_EXISTING, 0, std::ptr::null_mut()) }
+}
+
+/// Two handles to this process's console input, made when there is no console: one for the server's stdin, one the
+/// manager types into (ConsoleKeys).
+pub fn console_input() -> std::io::Result<(File, ConsoleKeys)> {
+    let mut h = open_conin();
+    if h == INVALID_HANDLE {
+        // SAFETY: plain calls; the new console's window is hidden (the manager shows the server's output itself).
+        unsafe {
+            // attached to a console without input (Wine started without a terminal): leave it for one of our own
+            if AllocConsole() == 0 && (FreeConsole() == 0 || AllocConsole() == 0) {
+                return Err(std::io::Error::last_os_error());
+            }
+            let w = GetConsoleWindow();
+            if !w.is_null() {
+                ShowWindow(w, 0);
+            }
+        }
+        h = open_conin();
+        if h == INVALID_HANDLE {
+            return Err(std::io::Error::last_os_error());
+        }
+    }
+    let keys = open_conin();
+    if keys == INVALID_HANDLE {
+        let e = std::io::Error::last_os_error();
+        // SAFETY: ours, opened above.
+        unsafe { CloseHandle(h) };
+        return Err(e);
+    }
+    // SAFETY: a handle opened here, owned by the File from now on.
+    Ok((unsafe { File::from_raw_handle(h) }, ConsoleKeys(keys as usize)))
+}
+
+/// Types what is written into the console's input: each character as a key press, \n as Enter.
+pub struct ConsoleKeys(usize);
+
+impl ConsoleKeys {
+    fn send(&self, buf: &[u8]) -> std::io::Result<()> {
+        let mut recs = Vec::new();
+        for ch in String::from_utf8_lossy(buf).encode_utf16() {
+            if ch == '\r' as u16 {
+                continue;
+            }
+            let (ch, vk) = if ch == '\n' as u16 {
+                ('\r' as u16, VK_RETURN)
+            } else {
+                // SAFETY: a plain lookup; -1 (no key for it) leaves the key code 0, the character still goes.
+                let v = unsafe { VkKeyScanW(ch) };
+                (ch, if v == -1 { 0 } else { (v & 0xff) as u16 })
+            };
+            for down in [1, 0] {
+                recs.push(KeyRecord { event_type: KEY_EVENT, _pad: 0, key_down: down, repeat: 1, vk, scan: 0, ch, control: 0 });
+            }
+        }
+        let mut at = 0;
+        while at < recs.len() {
+            let mut n = 0u32;
+            // SAFETY: the handle is ours (open until drop); the records live through the call.
+            if unsafe { WriteConsoleInputW(self.0 as Handle, recs[at..].as_ptr(), (recs.len() - at) as u32, &mut n) } == 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            at += n.max(1) as usize;
+        }
+        Ok(())
+    }
+}
+
+impl Drop for ConsoleKeys {
+    fn drop(&mut self) {
+        // SAFETY: ours, closed once.
+        unsafe { CloseHandle(self.0 as Handle) };
+    }
+}
+
+impl tokio::io::AsyncWrite for ConsoleKeys {
+    fn poll_write(self: std::pin::Pin<&mut Self>, _: &mut std::task::Context<'_>, buf: &[u8]) -> std::task::Poll<std::io::Result<usize>> {
+        std::task::Poll::Ready(self.send(buf).map(|_| buf.len()))
+    }
+    fn poll_flush(self: std::pin::Pin<&mut Self>, _: &mut std::task::Context<'_>) -> std::task::Poll<std::io::Result<()>> {
+        std::task::Poll::Ready(Ok(()))
+    }
+    fn poll_shutdown(self: std::pin::Pin<&mut Self>, _: &mut std::task::Context<'_>) -> std::task::Poll<std::io::Result<()>> {
+        std::task::Poll::Ready(Ok(()))
+    }
 }

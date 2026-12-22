@@ -72,7 +72,7 @@ fn find_now() -> Option<Client> {
             let acf = lib.join("steamapps/appmanifest_730.acf");
             let Ok(t) = std::fs::read_to_string(&acf) else { continue };
             let dir = crate::cs2cfg::pairs(&t).into_iter().find(|(k, _)| k == "installdir").map(|(_, v)| v).unwrap_or_else(|| "Counter-Strike Global Offensive".into());
-            let c = inspect(&lib.join("steamapps/common").join(dir));
+            let c = inspect(&lib.join("steamapps").join("common").join(dir));
             if !found.iter().any(|f| same(&f.dir, &c.dir)) {
                 found.push(c);
             }
@@ -114,7 +114,9 @@ pub fn inspect(dir: &Path) -> Client {
     } else {
         None
     };
-    Client { dir: dir.to_path_buf(), version, build: get("buildid").unwrap_or_default(), problem }
+    // as Windows spells it (the Steam library list may be lower case), without the \\?\ prefix
+    let dir = plain(&dir.canonicalize().unwrap_or_else(|_| dir.to_path_buf()));
+    Client { dir, version, build: get("buildid").unwrap_or_default(), problem }
 }
 
 pub fn patch_version(dir: &Path) -> Option<String> {
@@ -191,12 +193,69 @@ fn make_link(target: &Path, at: &Path) -> std::io::Result<()> {
     std::os::windows::fs::symlink_file(target, at)
 }
 
-/// Makes `dst` a symlink to `target` (replacing whatever is there by a rename, never writing through it).
+/// Makes `dst` a symlink to `target`. A link is made in one step, so it is made in place: whatever is there (an older
+/// link, or a separate copy's file) is removed first, never written through. Not a rename over the old one: Windows
+/// refused renaming a new link over an existing one with "file already exists" (os error 183, a Windows PC 2026-12-22).
+/// Brief failures (a virus scanner holding the file) are tried again.
 fn link_io(target: &Path, dst: &Path) -> std::io::Result<()> {
-    let tmp = tmp_of(dst);
-    let _ = std::fs::remove_file(&tmp);
-    make_link(target, &tmp)?;
-    std::fs::rename(&tmp, dst).inspect_err(|_| { let _ = std::fs::remove_file(&tmp); })
+    retry(|| match std::fs::symlink_metadata(dst) {
+        Ok(m) if m.is_dir() => Err(std::io::Error::new(std::io::ErrorKind::AlreadyExists, "a folder is in the way")),
+        Ok(m) => remove(dst, &m),
+        Err(_) => Ok(()),
+    })?;
+    retry(|| make_link(target, dst))
+}
+
+/// Removes a file or link; a read-only file (Windows) loses that first.
+fn remove(p: &Path, m: &std::fs::Metadata) -> std::io::Result<()> {
+    match std::fs::remove_file(p) {
+        Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied && m.is_file() && m.permissions().readonly() => {
+            let mut perm = m.permissions();
+            #[allow(clippy::permissions_set_readonly_false)]
+            perm.set_readonly(false);
+            std::fs::set_permissions(p, perm)?;
+            std::fs::remove_file(p)
+        }
+        r => r,
+    }
+}
+
+/// Runs `f` until it works, up to 6 more times over about 1.5 s; a refusal for want of rights is final at once.
+fn retry(mut f: impl FnMut() -> std::io::Result<()>) -> std::io::Result<()> {
+    let mut n = 0;
+    loop {
+        match f() {
+            Err(e) if !refused(&e) && n < 6 => {
+                n += 1;
+                std::thread::sleep(Duration::from_millis(25 << n.min(4)));
+            }
+            r => return r,
+        }
+    }
+}
+
+/// `base` joined with a "/"-separated relative path, with this system's separators ("game/csgo/x.vpk").
+fn under(base: &Path, rel: &str) -> PathBuf {
+    rel.split('/').filter(|c| !c.is_empty()).fold(base.to_path_buf(), |p, c| p.join(c))
+}
+
+/// A path without Windows' \\?\ prefix (canonicalize adds it), as people and links should see it.
+pub fn plain(p: &Path) -> PathBuf {
+    let s = p.to_string_lossy();
+    if let Some(rest) = s.strip_prefix(r"\\?\UNC\") {
+        return PathBuf::from(format!(r"\\{rest}"));
+    }
+    match s.strip_prefix(r"\\?\") {
+        Some(rest) if rest.as_bytes().get(1) == Some(&b':') => PathBuf::from(rest),
+        _ => p.to_path_buf(),
+    }
+}
+
+/// Does the link at `dst` point to `src`? (Windows reads links back with the \\?\ prefix, in any letter case.)
+fn links_to(dst: &Path, src: &Path) -> bool {
+    let Ok(t) = std::fs::read_link(dst) else { return false };
+    let (a, b) = (plain(&t), plain(src));
+    if cfg!(windows) { a.to_string_lossy().eq_ignore_ascii_case(&b.to_string_lossy()) } else { a == b }
 }
 
 fn link(target: &Path, dst: &Path) -> Result<(), String> {
@@ -286,9 +345,9 @@ fn run_as_admin(exe: &Path, args: &[String]) -> Result<(), String> {
     }
     #[link(name = "kernel32")]
     extern "system" {
-        fn WaitForSingleObject(h: isize, ms: u32) -> u32;
-        fn GetExitCodeProcess(h: isize, code: *mut u32) -> i32;
-        fn CloseHandle(h: isize) -> i32;
+        fn WaitForSingleObject(h: *mut c_void, ms: u32) -> u32;
+        fn GetExitCodeProcess(h: *mut c_void, code: *mut u32) -> i32;
+        fn CloseHandle(h: *mut c_void) -> i32;
     }
     const SEE_MASK_NOCLOSEPROCESS: u32 = 0x40;
     const SEE_MASK_NOASYNC: u32 = 0x100;
@@ -323,9 +382,10 @@ fn run_as_admin(exe: &Path, args: &[String]) -> Result<(), String> {
     let mut code = 1u32;
     // SAFETY: a process handle ShellExecuteExW opened for this call (NOCLOSEPROCESS); closed once.
     unsafe {
-        WaitForSingleObject(info.process, u32::MAX);
-        GetExitCodeProcess(info.process, &mut code);
-        CloseHandle(info.process);
+        let p = info.process as *mut c_void;
+        WaitForSingleObject(p, u32::MAX);
+        GetExitCodeProcess(p, &mut code);
+        CloseHandle(p);
     }
     if code == 0 { Ok(()) } else { Err(format!("the link helper exited with {code}")) }
 }
@@ -353,7 +413,7 @@ fn admin_links(server: &Path) -> Result<usize, String> {
         admin_link_ok(server, rel, target)?;
     }
     for (rel, target) in &links {
-        link(target, &server.join(rel))?;
+        link(target, &under(server, rel))?;
     }
     Ok(links.len())
 }
@@ -366,7 +426,7 @@ fn admin_link_ok(server: &Path, rel: &str, target: &Path) -> Result<(), String> 
     if parts.next() != Some(Component::Normal("game".as_ref())) || !r.components().all(|c| matches!(c, Component::Normal(_))) || !is_vpk(r) {
         return refuse();
     }
-    let dst = server.join(r);
+    let dst = under(server, rel);
     let Some(parent) = dst.parent().filter(|p| p.is_dir()) else { return refuse() };
     no_link_dirs(server, parent)?;
     if std::fs::symlink_metadata(&dst).is_ok_and(|m| m.is_dir()) {
@@ -405,7 +465,7 @@ pub fn sync_with(client: &Client, server: &Path, progress: &dyn Fn(usize, usize)
     if let Some(p) = &client.problem {
         return Err(format!("CS2 at {}: {p}", client.dir.display()));
     }
-    let cdir = client.dir.canonicalize().unwrap_or_else(|_| client.dir.clone());
+    let cdir = plain(&client.dir.canonicalize().unwrap_or_else(|_| client.dir.clone()));
     let sdir = server.canonicalize().unwrap_or_else(|_| server.to_path_buf());
     if sdir.starts_with(&cdir) || cdir.starts_with(&sdir) {
         return Err("the server folder cannot be inside the CS2 install (or the other way round)".into());
@@ -421,15 +481,15 @@ pub fn sync_with(client: &Client, server: &Path, progress: &dyn Fn(usize, usize)
         if k % 50 == 0 {
             progress(k, total);
         }
-        let src = cdir.join(rel);
-        let dst = server.join(rel);
+        let src = under(&cdir, rel);
+        let dst = under(server, rel);
         if let Some(parent) = dst.parent() {
             no_link_dirs(server, parent)?;
             std::fs::create_dir_all(parent).map_err(|e| format!("cannot create {}: {e}", parent.display()))?;
         }
         let have = std::fs::symlink_metadata(&dst).ok();
         if rel.ends_with(".vpk") {
-            if have.as_ref().is_some_and(|m| m.file_type().is_symlink()) && std::fs::read_link(&dst).ok().as_deref() == Some(src.as_path()) {
+            if have.as_ref().is_some_and(|m| m.file_type().is_symlink()) && links_to(&dst, &src) {
                 continue;
             }
             let was = have.as_ref().filter(|m| m.is_file()).map_or(0, |m| m.len());
@@ -478,7 +538,7 @@ pub fn sync_with(client: &Client, server: &Path, progress: &dyn Fn(usize, usize)
     }
     let now: std::collections::HashSet<&str> = files.iter().map(|(r, _)| r.as_str()).collect();
     for rel in before.iter().filter(|r| !now.contains(r.as_str())) {
-        let p = server.join(rel);
+        let p = under(server, rel);
         if std::fs::symlink_metadata(&p).is_ok_and(|m| m.is_file() || m.file_type().is_symlink()) && std::fs::remove_file(&p).is_ok() {
             s.removed += 1;
         }
@@ -859,6 +919,32 @@ mod tests {
         std::fs::write(server.join(LINKS_JOB), serde_json::to_vec(&json!({ "links": [["game/csgo/pak01_000.vpk", vpk]] })).unwrap()).unwrap();
         assert_eq!(admin_links(&server).unwrap(), 1);
         assert_eq!(std::fs::read_link(server.join("game/csgo/pak01_000.vpk")).unwrap(), vpk);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn paths_as_people_see_them() {
+        assert_eq!(plain(Path::new(r"\\?\C:\Program Files (x86)\Steam")), PathBuf::from(r"C:\Program Files (x86)\Steam"));
+        assert_eq!(plain(Path::new(r"\\?\UNC\nas\games")), PathBuf::from(r"\\nas\games"));
+        assert_eq!(plain(Path::new("/home/x")), PathBuf::from("/home/x"));
+        assert_eq!(under(Path::new("/srv"), "game/csgo/pak01_000.vpk"), Path::new("/srv").join("game").join("csgo").join("pak01_000.vpk"));
+    }
+
+    #[test]
+    fn a_link_replaces_whatever_is_there() {
+        let root = std::env::temp_dir().join(format!("cs2m-relink-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let (a, b, dst) = (root.join("a.vpk"), root.join("b.vpk"), root.join("x.vpk"));
+        std::fs::write(&a, "A").unwrap();
+        std::fs::write(&b, "B").unwrap();
+        std::fs::write(&dst, "own copy").unwrap();
+        link_io(&a, &dst).unwrap();
+        assert!(links_to(&dst, &a) && std::fs::read_to_string(&dst).unwrap() == "A", "a file becomes a link");
+        link_io(&b, &dst).unwrap();
+        assert!(links_to(&dst, &b) && std::fs::read_to_string(&a).unwrap() == "A", "a link becomes another link; the old target is untouched");
+        std::fs::create_dir_all(root.join("d.vpk")).unwrap();
+        assert!(link_io(&a, &root.join("d.vpk")).is_err(), "never over a folder");
         let _ = std::fs::remove_dir_all(&root);
     }
 

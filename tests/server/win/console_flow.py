@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""The Windows build under Wine: the server runs in a pseudo console, so commands reach it and Stop ends it with quit.
-Needs wine and a stand-in server built from fake-cs2.c (see its header). Run from the repo root:
+"""The Windows build under Wine: commands reach the server (over RCON, as with the real one; the console when RCON is
+not up), its output and answers come back, and Stop ends it with quit. Needs wine and a stand-in server built from
+fake-cs2.c (see its header; build it with -mwindows too, as cs2.exe is a windowed program). Run from the repo root:
    python3 tests/server/win/console_flow.py dist/cs2-mgr.exe path/to/fake-cs2.exe"""
 import json, os, shutil, subprocess, sys, tempfile, time, urllib.request, urllib.error
 EXE, FAKE = map(os.path.abspath, sys.argv[1:3])
@@ -41,9 +42,12 @@ try:
     ok(code == 200, "pointed at the stand-in server")
     code, s = call("POST", "/api/server/start"); ok(code == 200, f"started: {s}")
     ok(wait(lambda: any("FAKE-CS2 args" in l for l in log()), 30), "its output arrives")
+    args = next(l for l in log() if "FAKE-CS2 args" in l)
+    ok("+rcon_password <token>" in args, f"a new RCON password each start, never in the log: {args}")
     code, _ = call("POST", "/api/server/command", {"cmd": "status"}); ok(code == 200, "sent status")
     ok(wait(lambda: any(l == "got: status" for l in log()), 10), "a console command reaches it")
     ok(any(l.startswith("players  :") for l in log()), "and its answer comes back")
+    ok(any(l == "rcon login ok" for l in log()) and any('command "status"' in l for l in log()), "over RCON, with the right password")
     ok(not any("GetNumberOfConsoleInputEvents" in l for l in log()), "it has a real console (no GetNumberOfConsoleInputEvents lines)")
     ok(not any("\x1b" in l or "\x07" in l for l in log()), "no console escape codes in the log")
     t0 = time.time(); code, _ = call("POST", "/api/server/stop")

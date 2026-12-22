@@ -55,6 +55,17 @@ class ES { constructor() {} addEventListener() {} close() {} }
   ok($("setdirh").textContent.includes("GB free there"), "free space where it would go: " + $("setdirh").textContent);
   type("setdir", INST);
   ok($("setgo").textContent === "Check and update", "the same folder again: no move");
+  $("setbrowse").click();
+  await until(() => !$("fpdlg").hidden && [...$("fplist").querySelectorAll("button")].some(b => b.textContent.endsWith("game")), 5000, "folder picker lists the server folder");
+  ok($("fppath").value === INST && $("fproots").querySelectorAll("button").length > 0 && $("fpnote").textContent.includes("GB free"), "Browse opens at the server folder, with places to start and the free space");
+  [...$("fplist").querySelectorAll("button")].find(b => b.textContent.endsWith("game")).click();
+  await until(() => $("fppath").value.endsWith("/game"), 5000, "into a folder");
+  $("fpup").click(); await until(() => $("fppath").value === INST, 5000, "up again");
+  $("fpnew").value = "new one"; $("fpmk").click();
+  ok($("fppath").value === INST + "/new one" && $("fpnote").textContent.includes("made when the server is set up"), "a new folder name goes on the path: " + $("fppath").value);
+  $("fpuse").click();
+  ok($("fpdlg").hidden && $("setdir").value === INST + "/new one" && $("setgo").textContent === "Move the server", "Use this folder fills the folder: " + $("setdir").value);
+  type("setdir", INST);
   $("setcancel").click(); ok($("ssetup").hidden, "Cancel closes it");
   ok(!$("sstart").disabled, "Start is enabled after install");
   ok($("pldlg").hidden, "the map pictures are not on the page itself"); $("plopen").click(); ok(!$("pldlg").hidden, "Add maps opens them in a window");
