@@ -64,6 +64,9 @@ pub struct ServerConfig {
     pub private: bool,
     /// The preset Start uses ("" = none: start with map, gameAlias, maxPlayers and cheats above, as before presets).
     pub active_preset: String,
+    /// Where the game files come from: "download" (a separate copy through SteamCMD) or "cs2" (links to the CS2
+    /// installed on this PC, see gamefiles.rs).
+    pub game_files: String,
 }
 
 impl ServerConfig {
@@ -87,6 +90,7 @@ impl ServerConfig {
             auto_update: true,
             private: true,
             active_preset: String::new(),
+            game_files: "download".into(),
         }
     }
 }
@@ -107,6 +111,11 @@ struct Install {
     hint: Option<String>,
     logged: i32,
     last: String,
+    /// The job's steps as the user sees them, and the one running now.
+    steps: Vec<String>,
+    step: usize,
+    /// SteamCMD's "(done / total)" bytes while it downloads.
+    bytes: Option<(u64, u64)>,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -882,7 +891,7 @@ impl ServerHub {
         let free = free_gb(&cfg.install_dir);
         let mut warnings: Vec<String> = Vec::new();
         let d = distro();
-        if !installed && free.is_some_and(|f| f < need_gb()) {
+        if !installed && cfg.game_files == "download" && free.is_some_and(|f| f < need_gb()) {
             warnings.push(format!("Only {} GB free where the server would be installed; the download is about 70 GB.", free.unwrap()));
         }
         if cfg!(target_os = "linux") && cfg.install_dir.to_string_lossy().chars().any(|c| c.is_ascii_uppercase()) {
@@ -914,7 +923,13 @@ impl ServerHub {
             "logFile": g.log_path.as_ref().map(|p| p.display().to_string()),
             "installed": installed,
             "installing": g.install.running,
-            "install": { "percent": g.install.percent, "phase": g.install.phase, "error": g.install.error, "hint": g.install.hint },
+            "install": { "percent": g.install.percent, "phase": g.install.phase, "error": g.install.error, "hint": g.install.hint, "steps": g.install.steps, "step": g.install.step, "bytes": g.install.bytes },
+            "gameFiles": {
+                "source": cfg.game_files,
+                "version": patch_version(&cfg.install_dir).map(|v| v.0),
+                "cs2": crate::gamefiles::find().map(|c| c.json()),
+                "linkedFrom": crate::gamefiles::mark(&cfg.install_dir).and_then(|m| m.get("client").cloned()),
+            },
             "running": g.run.is_some(),
             "pid": g.run.as_ref().map(|r| r.pid),
             "startedAt": g.run.as_ref().map(|r| r.started_at),
@@ -956,6 +971,13 @@ impl ServerHub {
                 "lan" => cfg.lan = b.ok_or("lan must be true or false")?,
                 "private" => cfg.private = b.ok_or("private must be true or false")?,
                 "autoUpdate" => cfg.auto_update = b.ok_or("autoUpdate must be true or false")?,
+                "gameFiles" => {
+                    let v = s.filter(|v| *v == "download" || *v == "cs2").ok_or("gameFiles: download or cs2")?.to_string();
+                    if busy && v != cfg.game_files {
+                        return Err("stop the server and wait for installs to finish first".into());
+                    }
+                    cfg.game_files = v;
+                }
                 "cheats" => cfg.cheats = b.ok_or("cheats must be true or false")?,
                 "capture" => cfg.capture = b.ok_or("capture must be true or false")?,
                 "captureOpen" => cfg.capture_open = b.ok_or("captureOpen must be true or false")?,
@@ -1016,9 +1038,89 @@ impl ServerHub {
 
     // ---------------------------------------------------------------- install
 
-    pub fn install(self: &Arc<Self>, validate: Option<bool>) -> Result<(), String> {
+    /// Installs or updates the server's game files, from `files` ("download" or "cs2"; None keeps the setting), and the
+    /// in-game plugin too when `plugin` is set and it is not installed yet.
+    pub fn install(self: &Arc<Self>, validate: Option<bool>, files: Option<&str>, plugin: bool) -> Result<(), String> {
+        if let Some(f) = files {
+            self.patch_config(&json!({ "gameFiles": f }))?;
+        }
+        let cfg = self.cfg();
+        let shared = cfg.game_files == "cs2";
+        let plugin = plugin && !crate::addons::status(&cfg.install_dir, &self.data_dir, cfg.capture).get("installed").and_then(Value::as_bool).unwrap_or(false);
         let validate = validate.unwrap_or_else(|| !self.installed());
-        self.run_job("Install", move |hub| async move { hub.do_install(validate).await })
+        let mut steps: Vec<String> = if shared { vec!["Check your CS2".into(), "Link the game files".into()] } else { vec!["Get SteamCMD".into(), "Download the server".into()] };
+        if plugin {
+            steps.push("Add the in-game plugin".into());
+        }
+        self.run_job(if shared { "Setup from your CS2" } else { "Install" }, move |hub| async move {
+            hub.inner.lock().unwrap().install.steps = steps;
+            if shared { hub.do_link().await?; } else { hub.do_install(validate).await?; }
+            if plugin {
+                hub.set_step(2, "plugin");
+                hub.add_plugin().await?;
+            }
+            Ok(())
+        })
+    }
+
+    fn set_step(&self, i: usize, phase: &str) {
+        let mut g = self.inner.lock().unwrap();
+        g.install.step = i;
+        g.install.phase = phase.into();
+        g.install.percent = None;
+        g.install.bytes = None;
+    }
+
+    /// The server's game files from the CS2 on this PC (gamefiles.rs): links for .vpk files, copies of the rest.
+    async fn do_link(self: &Arc<Self>) -> Result<(), String> {
+        let cfg = self.cfg();
+        self.set_step(0, "checking CS2");
+        let client = tokio::task::spawn_blocking(crate::gamefiles::find_fresh).await.map_err(|e| e.to_string())?
+            .ok_or("CS2 was not found on this PC. Install it in Steam, or choose Download a separate copy.")?;
+        if let Some(p) = &client.problem {
+            return Err(format!("CS2 at {} cannot be used: {p}", client.dir.display()));
+        }
+        if let Some(free) = free_gb(&cfg.install_dir) {
+            if free < 2 {
+                return Err(format!("not enough disk space: {free} GB free, about 2 GB needed"));
+            }
+        }
+        self.push("manager", format!("Using CS2 {} at {}", client.version.as_deref().unwrap_or("?"), client.dir.display()));
+        self.set_step(1, "linking");
+        let n = self.sync_files(&cfg, client).await?;
+        self.push("manager", n);
+        Ok(())
+    }
+
+    /// Runs gamefiles::sync with progress; returns what it did, in words.
+    async fn sync_files(self: &Arc<Self>, cfg: &ServerConfig, client: crate::gamefiles::Client) -> Result<String, String> {
+        let hub = self.clone();
+        let dir = cfg.install_dir.clone();
+        let s = tokio::task::spawn_blocking(move || crate::gamefiles::sync(&client, &dir, &|done, total| {
+            if total > 0 {
+                hub.inner.lock().unwrap().install.percent = Some(done as f32 * 100.0 / total as f32);
+            }
+        })).await.map_err(|e| e.to_string())??;
+        let mb = |b: u64| (b as f64 / 1e6).round() as u64;
+        let mut out = format!("Game files: {} linked to CS2, {} copied ({} MB)", s.linked, s.copied, mb(s.copied_bytes));
+        if s.removed > 0 {
+            out += &format!(", {} removed", s.removed);
+        }
+        if s.freed_bytes > 0 {
+            out += &format!(". The separate copy's {} GB of .vpk files are links now (that space is free).", s.freed_bytes / 1_000_000_000);
+        }
+        Ok(out)
+    }
+
+    async fn add_plugin(self: &Arc<Self>) -> Result<(), String> {
+        let cfg = self.cfg();
+        let h = self.clone();
+        let c = cfg.clone();
+        tokio::task::spawn_blocking(move || crate::addons::install(&c.install_dir, &h.data_dir, &|m| h.push("install", m)))
+            .await
+            .map_err(|e| e.to_string())??;
+        self.sync_plugin_files(&cfg);
+        Ok(())
     }
 
     /// Installs Metamod, CounterStrikeSharp and the CaptureThrows plugin into the server (addons.rs).
@@ -1026,21 +1128,14 @@ impl ServerHub {
         if !self.installed() {
             return Err("install the CS2 server first".into());
         }
-        self.run_job("Lineup capture install", |hub| async move {
-            hub.set_phase("lineup capture", None);
-            let cfg = hub.cfg();
-            let h = hub.clone();
-            let c = cfg.clone();
-            let r = tokio::task::spawn_blocking(move || crate::addons::install(&c.install_dir, &h.data_dir, &|m| h.push("install", m)))
-                .await
-                .map_err(|e| e.to_string())?;
-            if r.is_ok() {
-                hub.sync_plugin_files(&cfg);
+        self.run_job("In-game plugin install", |hub| async move {
+            hub.inner.lock().unwrap().install.steps = vec!["Add the in-game plugin".into()];
+            hub.set_step(0, "plugin");
+            hub.add_plugin().await?;
+            if !hub.cfg().capture {
+                hub.push("manager", "The in-game plugin is installed but switched off (Use it, on the plugin card).");
             }
-            if r.is_ok() && !hub.cfg().capture {
-                hub.push("manager", "Lineup capture is installed but switched off in the settings.");
-            }
-            r
+            Ok(())
         })
     }
 
@@ -1058,7 +1153,7 @@ impl ServerHub {
             if g.run.is_some() {
                 return Err("stop the server before installing or updating".into());
             }
-            g.install = Install { running: true, percent: None, phase: "starting".into(), error: None, hint: None, logged: -1, last: String::new() };
+            g.install = Install { running: true, phase: "starting".into(), logged: -1, ..Default::default() };
         }
         let hub = self.clone();
         tokio::spawn(async move {
@@ -1077,7 +1172,8 @@ impl ServerHub {
                 hub.push("manager", format!("{what} finished."));
             }
             let mut g = hub.inner.lock().unwrap();
-            g.install = Install { running: false, percent: if err.is_none() { Some(100.0) } else { g.install.percent }, phase: if err.is_none() { "done".into() } else { "failed".into() }, error: err, hint, logged: -1, last: String::new() };
+            let (steps, step) = (std::mem::take(&mut g.install.steps), g.install.step);
+            g.install = Install { running: false, percent: if err.is_none() { Some(100.0) } else { g.install.percent }, phase: if err.is_none() { "done".into() } else { "failed".into() }, error: err, hint, logged: -1, steps, step, ..Default::default() };
         });
         Ok(())
     }
@@ -1092,7 +1188,15 @@ impl ServerHub {
             }
         }
         std::fs::create_dir_all(&cfg.install_dir).map_err(|e| format!("cannot create {}: {e}", cfg.install_dir.display()))?;
-        self.set_phase("steamcmd", None);
+        self.set_step(0, "steamcmd");
+        // Files linked to CS2 before: SteamCMD would keep the links, so they go first and it downloads those files.
+        let mut validate = validate;
+        if crate::gamefiles::mark(&cfg.install_dir).is_some() {
+            let d = cfg.install_dir.clone();
+            let n = tokio::task::spawn_blocking(move || crate::gamefiles::unlink_all(&d)).await.map_err(|e| e.to_string())??;
+            self.push("manager", format!("Making a separate copy: {n} links to CS2's files removed, SteamCMD downloads them."));
+            validate = true;
+        }
         let steamcmd = self.resolve_steamcmd(&cfg).await?;
         self.push("manager", format!("Using SteamCMD at {}", steamcmd.display()));
 
@@ -1111,7 +1215,7 @@ impl ServerHub {
         args.push("+quit".into());
 
         for attempt in 1..=2 {
-            self.set_phase("downloading", Some(0.0));
+            self.set_step(1, "downloading");
             let w = effective_wrapper(&cfg.wrapper, &steamcmd);
             if attempt == 1 && w != cfg.wrapper {
                 self.push("manager", format!("NixOS: running SteamCMD through {w} (set Launch wrapper to override)."));
@@ -1128,14 +1232,6 @@ impl ServerHub {
             }
         }
         Err("SteamCMD finished but the server files are not there".into())
-    }
-
-    fn set_phase(&self, phase: &str, percent: Option<f32>) {
-        let mut g = self.inner.lock().unwrap();
-        g.install.phase = phase.into();
-        if percent.is_some() {
-            g.install.percent = percent;
-        }
     }
 
     async fn resolve_steamcmd(self: &Arc<Self>, cfg: &ServerConfig) -> Result<PathBuf, String> {
@@ -1245,12 +1341,31 @@ impl ServerHub {
         if !exe.is_file() {
             return Err("the server is not installed yet".into());
         }
-        if check_update && cfg.auto_update {
+        if cfg.game_files == "cs2" {
+            // The game files follow the CS2 on this PC: bring over what Steam changed since the last start.
+            let client = tokio::task::spawn_blocking(crate::gamefiles::find_fresh).await.map_err(|e| e.to_string())?
+                .ok_or("CS2 was not found on this PC any more. Reinstall it in Steam, or set the server up with a separate copy (Server files).")?;
+            if let Some(p) = &client.problem {
+                return Err(format!("the server uses the game files of CS2 at {}, which cannot be used right now: {p}", client.dir.display()));
+            }
+            let before = patch_version(&cfg.install_dir).map(|v| v.0);
+            let msg = self.sync_files(&cfg, client.clone()).await?;
+            if before != client.version {
+                self.push("manager", format!("{msg} (CS2 {} now).", client.version.as_deref().unwrap_or("?")));
+            }
+            if check_update && cfg.auto_update {
+                if let Some((label, v)) = patch_version(&cfg.install_dir) {
+                    if let Ok(Ok(Some(need))) = tokio::task::spawn_blocking(move || update_required(v)).await {
+                        self.push("manager", format!("CS2 has an update that Steam has not installed yet (this PC has {label}, Steam wants {need}). Open Steam so it updates CS2; until then players on the new version cannot join."));
+                    }
+                }
+            }
+        } else if check_update && cfg.auto_update {
             if let Some((label, v)) = patch_version(&cfg.install_dir) {
                 match tokio::task::spawn_blocking(move || update_required(v)).await.map_err(|e| e.to_string()).and_then(|r| r) {
                     Ok(Some(need)) => {
                         self.push("manager", format!("CS2 has an update (this server is {label}, Steam wants {need}): updating the server before it starts"));
-                        self.install(Some(false))?;
+                        self.install(Some(false), None, false)?;
                         tokio::spawn(self.clone().start_after_update(plan, map_override));
                         return Ok(());
                     }
@@ -2540,6 +2655,7 @@ fn emit(hub: &ServerHub, kind: &'static str, track_progress: bool, cur: &mut Vec
         let mut g = hub.inner.lock().unwrap();
         if let Some((p, self_update)) = parse_progress(&text) {
             g.install.percent = Some(p);
+            g.install.bytes = if self_update { None } else { parse_bytes(&text) };
             g.install.phase = if self_update { "updating SteamCMD".into() } else if text.contains("verifying") || text.contains("validating") { "verifying".into() } else if text.contains("committing") { "finishing".into() } else { "downloading".into() };
             // progress lines are frequent and repetitive: log a self-update every 10 percent, the install on each whole percent
             let whole = p.floor() as i32;
@@ -2557,6 +2673,13 @@ fn emit(hub: &ServerHub, kind: &'static str, track_progress: bool, cur: &mut Vec
         g.install.last = text.clone();
     }
     hub.push(kind, text);
+}
+
+/// "(1234 / 5678)" at the end of SteamCMD's progress line: bytes done and in all.
+fn parse_bytes(line: &str) -> Option<(u64, u64)> {
+    let inner = line.rsplit_once('(')?.1.split(')').next()?;
+    let (a, b) = inner.split_once(" / ")?;
+    Some((a.trim().parse().ok()?, b.trim().parse().ok()?))
 }
 
 /// SteamCMD prints "Update state (0x61) downloading, progress: 12.34 (1234 / 5678)" while installing and
@@ -2609,6 +2732,14 @@ fn download_steamcmd(dir: &Path, url: &str) -> Result<PathBuf, String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn reads_steamcmd_progress_bytes() {
+        let l = "Update state (0x61) downloading, progress: 12.34 (8411234567 / 68049944727)";
+        assert_eq!(parse_progress(l), Some((12.34, false)));
+        assert_eq!(parse_bytes(l), Some((8411234567, 68049944727)));
+        assert_eq!(parse_bytes("[ 13%] Downloading update (7,816 of 41,429 KB)..."), None);
+    }
+
     #[test]
     fn strips_console_escapes() {
         assert_eq!(strip_ansi("\u{1b}[0mHost activate\u{1b}[K"), "Host activate");

@@ -1,0 +1,120 @@
+#!/usr/bin/env python3
+"""Game files from the CS2 on this PC (gamefiles.rs) end to end, with a fake CS2 client, fake SteamCMD and fake server.
+Run from the repo root:  python3 tests/server/gamefiles_flow.py target/debug/cs2-manager
+Checks: setup links .vpk files and copies the rest; the client never changes (path, inode, links, size, times, content);
+a start follows a CS2 update; Steam still updating refuses a start; a switch to a separate copy and back."""
+import hashlib, json, os, shutil, subprocess, sys, tempfile, time, urllib.error, urllib.request
+BIN = os.path.abspath(sys.argv[1]); HERE = os.path.dirname(os.path.abspath(__file__)); FAKE = os.path.join(HERE, "fake-steamcmd.sh")
+fails = 0
+def ok(c, m):
+    global fails
+    print(("ok   " if c else "FAIL ") + m)
+    if not c: fails += 1
+def call(method, path, body=None):
+    r = urllib.request.Request(base + path, method=method, data=None if body is None else json.dumps(body).encode(), headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(r) as x: return x.status, json.loads(x.read() or b"null")
+    except urllib.error.HTTPError as e:
+        raw = e.read()
+        try: return e.code, json.loads(raw or b"null")
+        except ValueError: return e.code, {"error": raw.decode(errors="replace")}
+    except urllib.error.URLError: return 0, None
+def wait(pred, secs, what):
+    t = time.time() + secs
+    while time.time() < t:
+        v = pred()
+        if v: return v
+        time.sleep(0.15)
+    ok(False, "timed out: " + what); return None
+def status(): return call("GET", "/api/server")[1]
+def log_text(): return "\n".join(l["text"] for l in call("GET", "/api/server/log?since=0")[1]["lines"])
+def job(body):
+    code, s = call("POST", "/api/server/install", body)
+    if code != 200: ok(False, f"install refused: {s}"); return status()
+    return wait(lambda: (lambda s: s if not s["installing"] else None)(status()), 30, "install job")
+def snapshot(d):
+    out = {}
+    for root, dirs, files in os.walk(d):
+        for f in files:
+            p = os.path.join(root, f); st = os.lstat(p)
+            out[os.path.relpath(p, d)] = (st.st_ino, st.st_nlink, st.st_size, st.st_mtime_ns, st.st_ctime_ns, hashlib.sha1(open(p, "rb").read()).hexdigest())
+    return out
+def links(d):
+    return sorted(os.path.relpath(os.path.join(r, f), d) for r, ds, fs in os.walk(d) for f in fs + ds if os.path.islink(os.path.join(r, f)))
+def put(p, data):  # how Steam changes a file: a new file renamed over the old one
+    os.makedirs(os.path.dirname(p), exist_ok=True); open(p + ".new", "wb").write(data); os.replace(p + ".new", p)
+
+work = tempfile.mkdtemp(prefix="cs2m-gamefiles-"); data = os.path.join(work, "data"); inst = os.path.join(work, "server files")
+lib = os.path.join(work, "SteamLibrary", "steamapps"); client = os.path.join(lib, "common", "Counter-Strike Global Offensive")
+ACF = '"AppState"\n{\n\t"appid"\t\t"730"\n\t"StateFlags"\t\t"%s"\n\t"installdir"\t\t"Counter-Strike Global Offensive"\n\t"buildid"\t\t"27459479"\n\t"InstalledDepots"\n\t{\n\t\t"2347770"\n\t\t{\n\t\t}\n\t\t"2347771"\n\t\t{\n\t\t}\n\t\t"2347773"\n\t\t{\n\t\t}\n\t}\n}\n'
+# the fake client: the fake server program from fake-steamcmd.sh, plus game content
+subprocess.run(["bash", FAKE, "+force_install_dir", client, "+login", "anonymous", "+app_update", "730", "+quit"], capture_output=True)
+for rel, body in [("game/csgo/pak01_000.vpk", os.urandom(200_000)), ("game/csgo/pak01_dir.vpk", b"DIR"), ("game/csgo/maps/de_dust2.vpk", os.urandom(50_000)),
+                  ("game/csgo/gameinfo.gi", b'"GameInfo"\n{\n\tFileSystem\n\t{\n\t\tSearchPaths\n\t\t{\n\t\t\tGame_LowViolence\tcsgo_lv\n\t\t\tGame\tcsgo\n\t\t}\n\t}\n}\n'),
+                  ("game/csgo/steam.inf", b"ClientVersion=1\nPatchVersion=1.42.0.2\n"), ("game/csgo/cfg/server.cfg", b"// client's server.cfg\n"),
+                  ("game/csgo/cfg/gamemode_competitive.cfg", b"mp_maxrounds 24\n"), ("game/csgo/replays/match.dem", b"demo"), ("game/bin/linuxsteamrt64/cs2", b"elf")]:
+    put(os.path.join(client, rel), body)
+open(os.path.join(lib, "appmanifest_730.acf"), "w").write(ACF % "4")
+
+port = 7971; base = f"http://127.0.0.1:{port}"
+env = dict(os.environ, CS2M_NEED_GB="0", CS2M_DISTRO="arch", CS2M_CS2_CLIENT=client, CS2M_UPDATE_CHECK="0")
+proc = subprocess.Popen([BIN, "--data-dir", data, "--bind", f"127.0.0.1:{port}"], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+try:
+    wait(lambda: call("GET", "/api/health")[0] == 200, 5, "daemon up")
+    s = status(); c2 = s["gameFiles"]["cs2"]
+    ok(c2 and c2["dir"] == client and c2["problem"] is None and c2["version"] == "1.42.0.2", f"the CS2 on this PC is found and usable: {c2}")
+    ok(s["gameFiles"]["source"] == "download", "a new install still defaults to a separate copy until the user picks")
+    call("PUT", "/api/server/config", {"installDir": inst, "steamcmd": FAKE, "capture": False, "autoUpdate": False})
+    before = snapshot(client)
+
+    s = job({"gameFiles": "cs2", "plugin": False})
+    ok(s["installed"] and not s["install"]["error"], f"setup from CS2 finished: {s['install']['error']}")
+    ok(s["install"]["steps"] == ["Check your CS2", "Link the game files"] and s["install"]["step"] == 1, f"its steps: {s['install']['steps']}")
+    ok(s["gameFiles"]["source"] == "cs2" and s["gameFiles"]["version"] == "1.42.0.2" and s["gameFiles"]["linkedFrom"], "status: linked to CS2 1.42.0.2")
+    ok(links(inst) == sorted(["game/csgo/pak01_000.vpk", "game/csgo/pak01_dir.vpk", "game/csgo/maps/de_dust2.vpk"]), f"only the .vpk files are links: {links(inst)}")
+    ok(os.readlink(os.path.join(inst, "game/csgo/pak01_000.vpk")) == os.path.join(client, "game/csgo/pak01_000.vpk"), "a link points at the client's file")
+    ok(all(os.path.isfile(os.path.join(inst, p)) and not os.path.islink(os.path.join(inst, p)) for p in ["game/cs2.sh", "game/csgo/gameinfo.gi", "game/csgo/cfg/server.cfg", "game/bin/linuxsteamrt64/cs2"]),
+       "the program, gameinfo.gi and cfg are the server's own copies")
+    ok(not os.path.exists(os.path.join(inst, "game/csgo/replays")), "the client's replays are not taken")
+    ok(snapshot(client) == before, "the client is unchanged after setup")
+    ok(call("POST", "/api/server/install", {"gameFiles": "nonsense"})[0] in (400, 409), "an unknown game files choice is refused")
+
+    code, s = call("POST", "/api/server/start")
+    wait(lambda: "FAKE-CS2 args" in log_text(), 10, "server output"); ok(code == 200 and "FAKE-CS2 args" in log_text(), "the server starts from the linked files")
+    # the manager writes its own lines into server.cfg; they must stay in the server's copy
+    open(os.path.join(inst, "game/csgo/cfg/server.cfg"), "a").write("// manager line\n")
+    call("POST", "/api/server/stop"); wait(lambda: not status()["running"], 15, "stop")
+    ok(snapshot(client) == before, "the client is unchanged after a server run")
+
+    # CS2 updates in Steam: a changed .vpk, a new one, one gone, a new version
+    put(os.path.join(client, "game/csgo/pak01_000.vpk"), os.urandom(210_000)); put(os.path.join(client, "game/csgo/pak01_001.vpk"), b"NEW")
+    os.remove(os.path.join(client, "game/csgo/maps/de_dust2.vpk")); put(os.path.join(client, "game/csgo/steam.inf"), b"ClientVersion=1\nPatchVersion=1.42.0.3\n")
+    put(os.path.join(client, "game/csgo/cfg/gamemode_competitive.cfg"), b"mp_maxrounds 30\n")
+    before = snapshot(client)
+    code, s = call("POST", "/api/server/start")
+    wait(lambda: "CS2 1.42.0.3 now" in log_text(), 10, "sync message"); ok("CS2 1.42.0.3 now" in log_text(), "a start brings the server to the client's new version")
+    ok("game/csgo/pak01_001.vpk" in links(inst) and not os.path.lexists(os.path.join(inst, "game/csgo/maps/de_dust2.vpk")), "new .vpk linked, removed one gone")
+    ok(open(os.path.join(inst, "game/csgo/cfg/gamemode_competitive.cfg")).read() == "mp_maxrounds 30\n", "changed cfg copied again")
+    ok("// manager line" in open(os.path.join(inst, "game/csgo/cfg/server.cfg")).read(), "the server's own server.cfg is kept")
+    call("POST", "/api/server/stop"); wait(lambda: not status()["running"], 15, "stop")
+    ok(snapshot(client) == before, "the client is unchanged after following its update")
+
+    open(os.path.join(lib, "appmanifest_730.acf"), "w").write(ACF % "6")
+    code, s = call("POST", "/api/server/start")
+    ok(code == 409 and "not finished" in (s or {}).get("error", ""), f"while Steam is still updating CS2, Start says so: {(s or {}).get('error')}")
+    open(os.path.join(lib, "appmanifest_730.acf"), "w").write(ACF % "4")
+
+    s = job({"gameFiles": "download"})
+    ok(s["installed"] and not s["install"]["error"] and s["install"]["steps"] == ["Get SteamCMD", "Download the server"], f"switch to a separate copy: {s['install']['error']}")
+    ok(links(inst) == [] and not os.path.exists(os.path.join(inst, "cs2m-gamefiles.json")), "no links left; SteamCMD downloads those files")
+    ok("links to CS2's files removed" in log_text(), "the log says the links were removed")
+    s = job({"gameFiles": "cs2"})
+    ok(s["gameFiles"]["source"] == "cs2" and len(links(inst)) == 3 and not s["install"]["error"], f"and back to the CS2 on this PC: {s['install']['error']}, links {links(inst)}")
+    ok(snapshot(client) == before, "the client is unchanged after switching both ways")
+    st = status()
+    ok(not any("70 GB" in w for w in st["warnings"]), "no disk space warning for linked files")
+finally:
+    proc.terminate(); proc.wait(5)
+    shutil.rmtree(work, ignore_errors=True)
+print("all passed" if fails == 0 else f"{fails} failed")
+sys.exit(1 if fails else 0)

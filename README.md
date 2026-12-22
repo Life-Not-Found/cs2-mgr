@@ -37,13 +37,14 @@ that installs, runs and trains you on them.
 
 ## Get started
 
-You need about 75 GB of free disk space for the game server. The playbook works without it.
+The game server uses the CS2 you already have from Steam (about 1 GB extra, nothing to download), or a separate
+75 GB copy if you prefer or CS2 is not on that PC. The playbook works without either.
 
 ### Windows
 
 1. Download `cs2-mgr.exe` from the [Releases page](https://github.com/Life-Not-Found/cs2-mgr/releases) and run it.
 2. Open <http://127.0.0.1:7878> in your browser.
-3. On the **Server** tab, install the server, pick a gamemode and press Start.
+3. On the **Server** tab, set up the server, pick a gamemode and press Start.
 
 ### Linux
 

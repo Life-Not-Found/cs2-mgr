@@ -342,6 +342,51 @@ when it can't be proven". On the test PC it means E unless the user opts in and 
      the server while CS2 runs and says so. While the server runs, Steam may show an update error for CS2 until the
      server stops; the UI should say that.
 
+## Follow-up: symlinks instead of hardlinks (built)
+
+Other CS2 server projects share game files between servers with symlinks or overlays, never with a player's client:
+- [dasisdormax/cs2-multiserver](https://github.com/dasisdormax/cs2-multiserver) symlinks each base file into every
+  instance.
+- [TooonyChen/cs2-multi-modded-server](https://github.com/TooonyChen/cs2-multi-modded-server) links its immutable files
+  and copies the `cs2` program.
+- [FemboyKZ/cs2docker](https://github.com/FemboyKZ/cs2docker) uses `cp -rs`. Its note: "The binary can't be symlinked
+  because it checks it's own location".
+- [Mecsek/cs2-bot-lab](https://github.com/Mecsek/cs2-bot-lab) and
+  [Auto-Tournament/cs2-server-manager#68](https://github.com/Auto-Tournament/cs2-server-manager/pull/68) use overlay
+  filesystems.
+
+A symlink lives only in the server's folder. The client's file keeps its inode, link count and ctime, which removes the
+one point claim 7 could not settle.
+
+**[tested] `tests/research/steamcmd_symlinks.sh` (app 1007).** "a" is SteamCMD's folder, every file a symlink into "c",
+the client stand-in. SteamCMD never opened a file in "c" for writing. Steps:
+
+- `app_update` with nothing to do: links kept.
+- `validate` with everything intact: links kept.
+- no appmanifest: links kept.
+- stale client file, then `validate`: that link became a real file; the client was unchanged.
+- missing link, then `validate`: a real file downloaded.
+- killed at four moments mid-repair: the client was unchanged each time.
+
+**[tested] `tests/research/symlink_server.sh <server install>`.** Every `.vpk` symlinked into the manager's own install
+(not the client), everything else copied: 728 links, 2983 copies, 813 MB.
+
+- The real CS2 server ran from it: Metamod, CounterStrikeSharp, CaptureThrows and SharpTimer loaded, and de_dust2
+  loaded.
+- SteamCMD `app_update 730` with no appmanifest finished and kept all 728 links.
+- The source install was untouched: no path, inode, size, mtime or ctime changed.
+- steam-run can read `/mnt/games`, where the test PC's client lives.
+
+**[tested] The built feature on the test PC, against the real client.**
+
+- "Use the CS2 you play on" linked 728 files and copied 2462 (652 MB), then added the plugin.
+- The real server ran: de_dust2, logged on to Steam, GC session.
+- Afterwards, all 4781 entries of the client install had the same path, inode, link count, size, mtime and ctime as
+  before.
+- `tests/server/gamefiles_flow.py` covers the rest with a fake client: a CS2 update followed at the next start, Steam
+  mid-update refused, switching to a separate copy and back.
+- **Untested:** Windows (symlinks need Developer Mode or admin), real Steam updating CS2 while the server runs.
+
 ## Test scripts (`tests/research/`)
 
 All use dummy data or throwaway folders under `~/.cache/cs2m-research`, never the client.
@@ -355,6 +400,8 @@ All use dummy data or throwaway folders under `~/.cache/cs2m-research`, never th
 - `fs_links.sh <dir1> <dir2>`: hardlink and reflink support between two folders
 - `win/share.c`: Windows sharing rules for a hardlinked file that is open
 - `check_links.sh <client> <server>`: the read-only protected-file audit
+- `steamcmd_symlinks.sh`: SteamCMD and symlinks into a client stand-in (app 1007), with strace and kills
+- `symlink_server.sh <server install>`: the symlink layout on the real game, server run and SteamCMD, source checked
 
 ## Open questions
 

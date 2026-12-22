@@ -124,7 +124,7 @@ try:
     ok("Emptied by CS2 Manager" in open(os.path.join(csgo, "cfg/SharpTimer/MapData/MapExecs/surf_.cfg")).read() and cap["sharptimer"] == "v0.4.3",
        "SharpTimer's surf map cfg emptied (the preset sets the physics); version shown")
     txt = log_text(base, "sekret")
-    ok("Downloading Metamod:Source test" in txt and "Lineup capture install finished." in txt, "progress is in the log")
+    ok("Downloading Metamod:Source test" in txt and "In-game plugin install finished." in txt, "progress is in the log")
 
     # a game update puts the original gameinfo.gi back; start adds the line again and keeps the plugin's other settings
     open(gi, "w").write(GAMEINFO)

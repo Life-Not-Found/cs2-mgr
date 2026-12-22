@@ -5,7 +5,15 @@ those parts as a first-run checklist.
 
 ## All platforms
 
-- The server download is about 70 GB; keep 75 GB free. The page warns before starting.
+- Game files, picked when you set the server up (Server page; later Server files, Change):
+  - **Use the CS2 you play on** (when CS2 is installed through Steam on the same PC): the server folder gets a link for
+    every `.vpk` of your CS2 (99% of the size) and its own copy of everything else, about 1 GB. Your CS2's files are
+    only read: nothing in its folder is written, renamed, deleted or hard-linked, so Steam's file check and VAC see it
+    exactly as before. Each start brings over what Steam changed, so the server is always your CS2's version; it cannot
+    update on its own, so after a CS2 update open Steam once. Not possible with the Windows version of CS2 run through
+    Proton on Linux (no Linux server program in it). On Windows, making links needs Developer Mode (Settings, System,
+    For developers) unless the manager runs as administrator. Research and tests: docs/server-install-research.md.
+  - **Download a separate copy**: about 70 GB through SteamCMD; keep 75 GB free. The page shows the free space.
 - The manager runs SteamCMD from your PATH if it finds one, otherwise it downloads Valve's SteamCMD into its own data folder.
 - By default the server is LAN only (`sv_lan 1`) with cheats on, for practice. Internet servers need a game server login token (GSLT).
 
@@ -23,7 +31,7 @@ browser; turn on Private (Playing with friends) to keep strangers out. Friends j
 your CS2 is connected through the public address. A Steam relay option (no port forwarding) was tried and removed: CS2
 clients could not connect by the relay address.
 - **Connect in CS2** opens `steam://connect/<address>:<port>`, so CS2 must be installed through Steam on the PC you play on.
-  The server install is a separate copy.
+  The server is set up from it or as a separate copy (see Game files above).
 - Settings (map, port, mode, token, install folder, extra arguments) are in the Server panel and saved in `server.json`.
 - The **launch wrapper** setting puts a command in front of both SteamCMD and the server (for example `steam-run`).
   It and the SteamCMD path can only be changed from the machine itself unless `allow_exec_settings = true` is set in `config.toml`.
@@ -72,8 +80,9 @@ libraries even under `steam-run`; if that is what the log shows, `programs.nix-l
 
 ## First run checklist
 
-1. Open the manager, Server panel, check the warnings, **Install server** (click twice to confirm the 70 GB download).
-2. Watch the log. A failed first SteamCMD run is retried once, because SteamCMD updates itself on first use.
+1. Open the manager, Server page: pick where the game files come from and whether to add the in-game plugin, then
+   **Set up the server**. The steps show with their progress; the console below has the details.
+2. A separate copy: a failed first SteamCMD run is retried once, because SteamCMD updates itself on first use.
 3. **Start**. The status goes from "Starting… waiting for port" to "Running, ready on port 27015" once the server
    opens its port (this can take a while on first start). Then **Connect in CS2**.
 4. If something fails, click **Copy log** and add it to your bug report. It includes platform, distro, SteamCMD path,

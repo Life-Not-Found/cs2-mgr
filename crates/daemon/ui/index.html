@@ -91,6 +91,26 @@ label.inl{flex-direction:row;align-items:center;gap:6px;font-size:12px;white-spa
 .steps li{counter-increment:w;border:1px solid var(--line);padding:4px 10px;color:var(--mute);font-size:12px}.steps li::before{content:counter(w) ". "}.steps li.now{border-color:var(--acc);color:var(--ink);font-weight:600}.steps li.done{color:var(--acc)}.steps li.done::before{content:"\2713  "}
 @media(max-width:1000px){.dash.srv{grid-template-columns:1fr}}@media(max-width:900px){.page.split{overflow:auto}#gmside{position:static;width:auto;border-right:0;border-bottom:1px solid var(--line)}#gmmain{position:static}.dash{grid-template-columns:1fr}}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:0;padding:10px;display:flex;flex-direction:column;gap:8px}
+#srvp[data-setup] .dash.srv{grid-template-columns:minmax(0,1fr)}#srvp[data-setup] #sstate,#srvp[data-setup] #scolR,#srvp[data-setup] #squeue{display:none}#srvp[data-setup=form] #scolL{display:none}
+#ssetup{padding:18px 22px;gap:12px}#ssetup>*{max-width:780px}#ssetup h3{font-size:15px}.setlead{margin:0;color:var(--mute);line-height:1.5}
+.sethead{font:500 11px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--mute);margin:8px 0 0}
+.setopts{display:flex;flex-direction:column;gap:6px}
+.setopt{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;border:1px solid var(--line);padding:11px 14px;cursor:pointer;align-items:start}
+.setopt:hover{border-color:var(--acc)}.setopt:has(input:checked){border-color:var(--acc);box-shadow:inset 3px 0 0 var(--acc);background:color-mix(in srgb,var(--acc) 6%,transparent)}
+.setopt.off{opacity:.55;cursor:default}.setopt.off:hover{border-color:var(--line)}
+.setopt input{grid-row:span 2;margin:3px 0 0;accent-color:var(--acc)}#setplug{accent-color:var(--acc)}.setopt .oh{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.setopt b{font:600 14px var(--head);letter-spacing:.03em}.setopt .od{color:var(--mute);font-size:13px;line-height:1.45;word-break:break-word}
+.tag{font:500 10px var(--mono);text-transform:uppercase;letter-spacing:.08em;color:var(--acc);border:1px solid var(--acc);padding:1px 5px}
+.setrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.setrow label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--mute);flex:1;min-width:240px}.setrow input{font:13px var(--mono);color:var(--ink)}
+#setgo{padding:8px 18px;font:600 14px var(--head);letter-spacing:.04em}
+.setsteps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:7px}
+.setsteps li{display:flex;gap:10px;align-items:center;color:var(--mute)}.setsteps li::before{content:"";width:16px;height:16px;flex:none;box-sizing:border-box;border:1px solid var(--line);display:grid;place-items:center;font:700 11px var(--mono)}
+.setsteps li.done{color:var(--ink)}.setsteps li.done::before{content:"\2713";border-color:var(--acc);color:var(--acc)}
+.setsteps li.now{color:var(--ink);font-weight:600}.setsteps li.now::before{border:2px solid var(--acc);border-right-color:transparent;border-radius:50%;animation:spin 1s linear infinite}
+.setsteps li.bad{color:#e5484d;font-weight:600}.setsteps li.bad::before{content:"\2715";border-color:#e5484d;color:#e5484d}
+@keyframes spin{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){.setsteps li.now::before{animation:none}}
+#setbar{width:100%;height:8px;accent-color:var(--acc)}.seterr{border-left:3px solid #e5484d;padding:6px 10px;background:color-mix(in srgb,#e5484d 10%,transparent);line-height:1.45}
+#sgf{line-height:1.45}
 .card h3{font:600 13px var(--head);letter-spacing:.08em;text-transform:uppercase;margin:0;display:flex;align-items:center}.card h3::before{content:"// ";color:var(--acc);white-space:pre}.mute{color:var(--mute)}small.mute,.card small{color:var(--mute);font-size:12px}
 #sstat{font-size:16px}
 button.primary{background:var(--acc);border-color:var(--acc);color:var(--on);font-weight:600}
@@ -293,10 +313,35 @@ body:not([data-tab=playbook]) .grip{display:none!important}
 
 <main class="page" id="srvp" hidden aria-label="Server">
  <div class="dash srv">
+  <section class="card wide" id="ssetup" hidden aria-labelledby="sethd">
+    <h3 id="sethd">Set up the server</h3>
+    <p class="setlead" id="setlead">The server is a copy of CS2 that runs in the background on this PC, with your gamemodes. It needs CS2's game files and, for chat commands and lineup recording, the in-game plugin.</p>
+    <div id="seterr" class="seterr" role="alert" hidden></div>
+    <div id="setrun" hidden>
+      <ol id="setsteps" class="setsteps" aria-label="Setup steps"></ol>
+      <div class="col" style="gap:4px;margin-top:10px"><progress id="setbar" max="100"></progress><div class="row small"><span id="setnow"></span><span class="grow"></span><span id="seteta" class="mute"></span></div></div>
+    </div>
+    <div id="setform" class="col" style="gap:10px">
+      <div class="sethead">1 &middot; Game files</div>
+      <div class="setopts" role="radiogroup" aria-label="Game files">
+        <label class="setopt" id="setcs2"><input type="radio" name="setsrc" value="cs2"><span class="oh"><b>Use the CS2 you play on</b><span class="tag">Recommended</span></span><span class="od" id="setcs2d"></span></label>
+        <label class="setopt" id="setdl"><input type="radio" name="setsrc" value="download"><span class="oh"><b>Download a separate copy</b></span><span class="od" id="setdld"></span></label>
+      </div>
+      <div class="setrow"><label>Server folder<input id="setdir" spellcheck="false" autocomplete="off"></label></div>
+      <div id="setplugw" class="col" style="gap:6px"><div class="sethead">2 &middot; In-game plugin</div>
+        <label class="chk"><input type="checkbox" id="setplug" checked> Add the in-game plugin</label>
+        <div class="mute small">Metamod and CounterStrikeSharp with our plugin, about 50 MB: chat commands (<code>/menu</code>), lineup recording, Go to in CS2, the trainer and map votes. It runs on the server only; nothing is added to your CS2.</div>
+      </div>
+      <details id="setadv"><summary class="small">Advanced: SteamCMD and launch wrapper</summary>
+        <div class="setrow" style="margin-top:6px"><label>SteamCMD (empty: found or downloaded)<input id="setsteam" spellcheck="false"></label><label>Launch wrapper (NixOS: steam-run, picked when on PATH)<input id="setwrap" spellcheck="false"></label></div>
+      </details>
+      <div class="row" style="gap:8px;margin-top:4px"><button id="setgo" class="primary">Set up the server</button><button id="setcancel" hidden>Cancel</button><span id="setnote" class="mute small"></span></div>
+    </div>
+  </section>
   <section class="card wide" id="sstate">
     <div class="row"><span class="dot" id="sdot"></span><strong id="sstat">Checking…</strong><span id="ssession" class="mute"></span></div>
     <div id="swizard" class="steps" hidden>
-      <ol><li id="wz1">Install the server (about 70 GB)</li><li id="wz2">Pick a gamemode</li><li id="wz3">Start</li><li id="wz4">Connect in CS2</li></ol>
+      <ol><li id="wz1">Set up the server</li><li id="wz2">Pick a gamemode</li><li id="wz3">Start</li><li id="wz4">Connect in CS2</li></ol>
       <div class="row"><button id="wzinstall" class="primary">Install server</button><span class="mute" id="wztext"></span></div>
     </div>
     <div class="row">
@@ -312,7 +357,7 @@ body:not([data-tab=playbook]) .grip{display:none!important}
     <div id="swait" class="row" hidden><span id="swaitt" class="grow"></span><button id="swaitm" title="Loads the current map again so the saved changes apply; players stay connected">Reload map</button><button id="swaitr" title="Restarts the server; players are dropped">Restart</button></div>
     <div id="serr" hidden></div>
   </section>
-  <div class="scol">
+  <div class="scol" id="scolL">
   <section class="card" id="sdock">
     <details id="sconsole" open><summary>Console</summary>
       <pre id="slog" aria-label="Server log"></pre>
@@ -326,7 +371,7 @@ body:not([data-tab=playbook]) .grip{display:none!important}
     <ol id="squeuelist" class="mq"></ol>
   </section>
   </div>
-  <div class="scol">
+  <div class="scol" id="scolR">
   <section class="card" id="sfrcard" data-fold>
     <h3>Playing with friends <button type="button" class="q" data-tip="A server with a token is listed in CS2's community server browser, so strangers can find it. Private keeps them out.">?</button></h3>
     <div class="row"><label class="inl"><input type="checkbox" id="sprivate"> Private: only people on my list can join</label><button type="button" class="q" data-tip="Anyone not on your list (Players and who can join) is kicked as soon as they connect, with a message to ask you. Turned-away players show up there with a Let in button. Needs the in-game plugin.">?</button></div>
@@ -345,6 +390,7 @@ body:not([data-tab=playbook]) .grip{display:none!important}
   </section>
   <section class="card">
     <details id="sfiles" class="cardfold"><summary>Server files and connection <button type="button" class="q" data-tip="Where the server is installed, how it starts, and the address the Connect button uses.">?</button></summary>
+      <div class="row" style="gap:8px"><span id="sgf" class="grow small"></span><button id="schange" title="Use your CS2's files or a separate copy">Change&hellip;</button></div>
       <div id="sinfo" class="mute small"></div>
       <div id="sform">
         <label class="w3">Address players use<input id="shost"></label>
@@ -354,9 +400,9 @@ body:not([data-tab=playbook]) .grip{display:none!important}
         <label class="half"><span class="fh">Launch wrapper<button type="button" class="q" data-tip="A program the server runs through, for example steam-run on NixOS (picked automatically when it is on PATH).">?</button></span><input id="swrap"></label>
         <label class="half"><span class="fh">SteamCMD path<button type="button" class="q" data-tip="Empty: found automatically, or downloaded.">?</button></span><input id="ssteam"></label>
         <label class="full">Extra launch arguments<input id="sextra"></label>
-        <div class="row full"><label class="inl"><input type="checkbox" id="supd"> Update the server when CS2 has an update</label><button type="button" class="q" data-tip="Steam is asked before each start; a CS2 update is downloaded first, then the server starts. Players on a newer game than the server get “Your client is out of date”.">?</button></div>
+        <div class="row full"><label class="inl"><input type="checkbox" id="supd"> <span id="supdl">Update the server when CS2 has an update</span></label><button type="button" class="q" data-tip="Steam is asked before each start; a CS2 update is downloaded first, then the server starts. Players on a newer game than the server get “Your client is out of date”.">?</button></div>
       </div>
-      <div class="row"><button id="ssave">Save settings</button><button id="sinstall">Install server</button></div>
+      <div class="row"><button id="ssave">Save settings</button><button id="sinstall">Update server</button><button id="svalidate" title="SteamCMD checks every file and repairs what is damaged or missing">Check files</button></div>
     </details>
   </section>
   <section class="card" id="scap" data-fold>
@@ -1994,15 +2040,21 @@ function renderServer() {
   $("snext").hidden = !(ss.running && s && s.playlist);
   renderQueue(ss.running && s && s.playlist ? s : null);
   $("saddr").textContent = ss.connect.console.replace(/^connect /, "");
-  $("sinfo").textContent = `${ss.platform.os}${ss.platform.distro ? " / " + ss.platform.distro : ""}. SteamCMD: ${ss.steamcmd.found || "not found, the manager will download it"}.`;
+  $("sinfo").textContent = `${ss.platform.os}${ss.platform.distro ? " / " + ss.platform.distro : ""}.` + ((ss.gameFiles || {}).source === "cs2" ? "" : ` SteamCMD: ${ss.steamcmd.found || "not found, the manager will download it"}.`);
+  $("supdl").textContent = (ss.gameFiles || {}).source === "cs2" ? "Before each start, warn when Steam has not updated CS2 yet" : "Update the server when CS2 has an update";
   $("swarn").replaceChildren(...ss.warnings.map(t => Object.assign(document.createElement("div"), { textContent: t })));
-  $("sinstall").textContent = ss.installed ? "Update server" : "Install server";
-  $("sinstall").disabled = $("wzinstall").disabled = ss.installing || ss.running;
+  const gf = ss.gameFiles || {}, shared = gf.source === "cs2";
+  $("sinstall").textContent = shared ? "Update from CS2" : "Update server";
+  $("sinstall").title = shared ? "Brings over what Steam changed in your CS2 (also done at every start)" : "Downloads a CS2 update through SteamCMD, if there is one";
+  $("sinstall").disabled = $("svalidate").disabled = $("schange").disabled = ss.installing || ss.running;
+  $("sinstall").hidden = $("svalidate").hidden = !ss.installed; $("svalidate").hidden ||= shared;
+  $("sgf").textContent = !ss.installed ? "Game files: not set up yet." : shared ? `Game files: linked to your CS2${gf.version ? " " + gf.version : ""}${gf.linkedFrom ? " in " + gf.linkedFrom : ""}. They follow your CS2 when Steam updates it.` : `Game files: a separate copy${gf.version ? ", CS2 " + gf.version : ""}.`;
+  renderSetup();
   renderSpick();
   $("sstop").disabled = !ss.running && !ss.leftover;
   if (ss.leftover && !ss.running) $("sstat").textContent = "A server left running by an earlier run of the manager: it stops when its last player leaves (Stop ends it now)";
-  $("sprogw").hidden = !ss.installing;
-  if (ss.installing) { $("sprog").value = i.percent || 0; $("sphase").textContent = i.phase + (i.percent == null ? "" : ` ${i.percent.toFixed(1)}%`); }
+  $("sprogw").hidden = !ss.installing || !$("ssetup").hidden;
+  if (ss.installing) { $("sprog").value = i.percent || 0; $("sphase").textContent = [(i.steps || [])[i.step], phaseText(i)].filter(Boolean).join(": "); }
   const err = i.error ? [i.error, i.hint] : ss.diagnosis ? [ss.diagnosis] : (!ss.running && ss.lastExit && ss.lastExit.hint ? [ss.lastExit.hint] : null);
   $("serr").hidden = !err; if (err) $("serr").textContent = err.filter(Boolean).join(" ");
   const a = $("sconnect"); a.href = ss.connect.url; a.setAttribute("aria-disabled", String(!ss.running));
@@ -2025,7 +2077,6 @@ function renderServer() {
     $("supd").checked = c.autoUpdate !== false;
   }
   $("swrap").disabled = $("ssteam").disabled = !ss.execEditable;
-  if (!ss.installed) $("sfiles").open = true;
   renderWizard(); renderPill();
   const run = (s && s.presetId) || null;
   if (run !== presetsSt.running || c.activePreset !== presetsSt.active) { presetsSt.running = run; presetsSt.active = c.activePreset; renderPresets(); }
@@ -2048,12 +2099,96 @@ $("spick").onchange = () => { spTouched = true; renderSpick(); renderWizard(); }
 $("sedit").onclick = () => { const id = $("spick").value; if (id && id !== selPreset && !draftDirty) { selPreset = id; draft = null; } tab("modes"); };
 const srvAct = (method, path, body) => srvCall(method, path, body).then(j => { ss = j; renderServer(); srvRefresh(); }).catch(e => { $("serr").hidden = false; $("serr").textContent = e.message; });
 $("sform").addEventListener("input", () => { sDirty = true; });
-const installAsk = () => {
-  if (!ss.installed && !confirmTwice("install", "Downloads the CS2 dedicated server through SteamCMD: about 70 GB of disk and a while on a normal connection. Click Confirm to start.")) return;
-  srvAct("POST", "/api/server/install", {});
+$("sinstall").onclick = () => srvAct("POST", "/api/server/install", {});
+$("svalidate").onclick = () => srvAct("POST", "/api/server/install", { validate: true });
+$("wzinstall").onclick = () => $("setgo").focus();
+
+/* Set up the server: where the game files come from, the in-game plugin, then the job's steps with progress.
+   Shown until the server is installed, and again from Server files, Change. */
+let setOpen = false, setSrc = "", setRun = false, setErr = "", setRate = null, setDirty = false, setFresh = false;
+const PHASES = { starting: "Starting", "checking CS2": "Checking your CS2", linking: "Linking the game files", steamcmd: "Getting SteamCMD", "updating SteamCMD": "Updating SteamCMD", downloading: "Downloading", verifying: "Checking the files", finishing: "Finishing", plugin: "Adding Metamod, CounterStrikeSharp and the plugin", done: "Done", failed: "Stopped" };
+const gb = b => (b / 1e9).toFixed(b < 1e10 ? 2 : 1);
+function phaseText(i) {
+  const p = PHASES[i.phase] || i.phase || "", pct = i.percent == null ? "" : ` ${Math.floor(i.percent)}%`;
+  return i.bytes && i.bytes[1] ? `${p}: ${gb(i.bytes[0])} of ${gb(i.bytes[1])} GB` : p + pct;
+}
+function etaText(i) {
+  if (!i.bytes || !i.bytes[1]) { setRate = null; return ""; }
+  const [done, total] = i.bytes, t = Date.now();
+  if (setRate && done > setRate.b && t > setRate.t) { const v = (done - setRate.b) / ((t - setRate.t) / 1000); setRate.v = setRate.v ? setRate.v * 0.8 + v * 0.2 : v; setRate.b = done; setRate.t = t; }
+  else if (!setRate || done < setRate.b) setRate = { b: done, t, v: 0 };
+  if (!setRate.v) return "";
+  const left = (total - done) / setRate.v, mb = setRate.v / 1e6;
+  return `${mb >= 1 ? mb.toFixed(0) + " MB/s" : (mb * 1000).toFixed(0) + " KB/s"}, ${left < 60 ? "under a minute" : left < 3600 ? "about " + Math.ceil(left / 60) + " min" : "about " + (left / 3600).toFixed(1) + " h"} left`;
+}
+function renderSetup() {
+  if (!ss) return;
+  const i = ss.install, gf = ss.gameFiles || {}, c2 = gf.cs2, busy = ss.installing;
+  if (setRun && !busy) {
+    setRun = false;
+    if (!i.error) { setOpen = false; setSrc = ""; setErr = ""; say(setFresh ? "The server is set up. Pick a gamemode and press Start." : "Game files updated."); }
+    else setErr = [i.error, i.hint].filter(Boolean).join(" ");
+  }
+  // game files jobs (two steps or more) show here, also when started elsewhere or before a reload
+  if (busy && !setRun && (i.steps || []).length >= 2) { setRun = true; setFresh = !ss.installed; setRate = null; }
+  const show = !ss.installed || setOpen || setRun;
+  $("ssetup").hidden = !show;
+  if (show) $("srvp").dataset.setup = busy ? "run" : "form"; else delete $("srvp").dataset.setup;
+  if (!show) return;
+  $("sethd").textContent = ss.installed && !setRun ? "Server game files" : "Set up the server";
+  $("setlead").hidden = ss.installed;
+  $("setform").hidden = busy;
+  $("setrun").hidden = !busy && !(setErr && (i.steps || []).length);
+  $("seterr").hidden = busy || !setErr; $("seterr").textContent = setErr;
+  const steps = i.steps || [];
+  $("setsteps").replaceChildren(...(steps.length ? steps : ["Starting"]).map((t, k) => {
+    const li = document.createElement("li");
+    li.className = k < i.step ? "done" : k > i.step ? "" : busy ? "now" : i.error ? "bad" : "done";
+    li.textContent = t; return li;
+  }));
+  if (busy) {
+    const bar = $("setbar");
+    if (i.percent == null) bar.removeAttribute("value"); else bar.value = i.percent;
+    $("setnow").textContent = phaseText(i); $("seteta").textContent = etaText(i);
+  }
+  const ok2 = !!(c2 && !c2.problem), free = ss.freeGb, need = ss.needGb || 75;
+  const lc = t => t.charAt(0).toLowerCase() + t.slice(1);
+  $("setcs2").classList.toggle("off", !ok2); $("setcs2").querySelector("input").disabled = !ok2;
+  $("setcs2").querySelector(".tag").hidden = !ok2;
+  $("setcs2d").textContent = !c2 ? "CS2 is not installed through Steam on this PC." : c2.problem ? `Found in ${c2.dir}, but ${lc(c2.problem)}`
+    : `CS2 ${c2.version || ""} in ${c2.dir}. About 1 GB here and nothing to download. Your CS2's files are only read, never changed, and the server stays on the same version as your CS2: when Steam updates CS2, the server follows at its next start.`;
+  $("setdld").textContent = `About 70 GB to download and keep, separate from your CS2. ${free == null ? "" : free < need ? `Only ${free} GB free there.` : `${free} GB free there.`} SteamCMD keeps it up to date.`;
+  if (!setSrc || (setSrc === "cs2" && !ok2)) setSrc = ss.installed && setOpen ? (gf.source === "cs2" && !ok2 ? "download" : gf.source || "download") : ok2 ? "cs2" : "download";
+  for (const r of document.querySelectorAll("input[name=setsrc]")) r.checked = r.value === setSrc;
+  const c = ss.config;
+  if (!setDirty) { for (const [id, v] of [["setdir", c.installDir], ["setsteam", c.steamcmd], ["setwrap", c.wrapper]]) if (document.activeElement !== $(id)) $(id).value = v || ""; }
+  $("setsteam").disabled = $("setwrap").disabled = !ss.execEditable;
+  $("setdir").disabled = ss.installed;
+  $("setplugw").hidden = !!(ss.capture && ss.capture.installed);
+  $("setadv").hidden = setSrc === "cs2" && !ss.config.wrapper && !ss.config.steamcmd;
+  $("setgo").textContent = !ss.installed ? "Set up the server" : setSrc === gf.source ? (setSrc === "cs2" ? "Update from CS2" : "Check and update") : setSrc === "cs2" ? "Switch to your CS2's files" : "Download a separate copy";
+  $("setgo").disabled = busy || ss.running;
+  $("setnote").textContent = ss.running ? "Stop the server first." : ss.installed && setSrc !== gf.source ? (setSrc === "cs2" ? "The separate copy's game files become links to your CS2: about 70 GB freed." : "Downloads about 70 GB; your CS2 is left as it is.") : "";
+  $("setcancel").hidden = !ss.installed;
+}
+for (const r of document.querySelectorAll("input[name=setsrc]")) r.onchange = () => { setSrc = r.value; renderSetup(); };
+for (const id of ["setdir", "setsteam", "setwrap"]) $(id).addEventListener("input", () => { setDirty = true; });
+$("schange").onclick = () => { setOpen = true; setSrc = ""; setErr = ""; renderSetup(); $("ssetup").scrollIntoView && $("ssetup").scrollIntoView({ block: "start" }); };
+$("setcancel").onclick = () => { setOpen = false; setSrc = ""; setErr = ""; renderSetup(); };
+$("setgo").onclick = async () => {
+  const c = ss.config, patch = {};
+  const dir = $("setdir").value.trim(), steam = $("setsteam").value.trim(), wrap = $("setwrap").value.trim();
+  if (!ss.installed && dir && dir !== c.installDir) patch.installDir = dir;
+  if (ss.execEditable && steam !== (c.steamcmd || "")) patch.steamcmd = steam;
+  if (ss.execEditable && wrap !== (c.wrapper || "")) patch.wrapper = wrap;
+  setErr = ""; $("setgo").disabled = true;
+  try {
+    if (Object.keys(patch).length) await srvCall("PUT", "/api/server/config", patch);
+    setDirty = false; setRun = true; setRate = null; setFresh = !ss.installed;
+    ss = await srvCall("POST", "/api/server/install", { gameFiles: setSrc, plugin: !$("setplugw").hidden && $("setplug").checked });
+    renderServer(); srvRefresh();
+  } catch (e) { setRun = false; setErr = e.message; renderSetup(); }
 };
-$("sinstall").onclick = installAsk;
-$("wzinstall").onclick = installAsk;
 $("sstart").onclick = () => {
   // Start runs the picked gamemode (no gamemodes at all: the profile's old map settings).
   const id = $("spick").value; spTouched = false;
@@ -3680,7 +3815,7 @@ addEventListener("keydown", e => {
 new ResizeObserver(() => root.style.setProperty("--top", $("top").offsetHeight + "px")).observe($("top"));
 new ResizeObserver(lay).observe($("bar")); new ResizeObserver(lay).observe($("tl"));
 document.body.dataset.tab = "playbook";
-say(HINT.look); ui_(); connectServer();
+$("hint").textContent = HINT.look; ui_(); connectServer();   // no bubble on load: the help shows when a tool is picked
 </script>
 </body>
 </html>

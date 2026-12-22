@@ -514,9 +514,12 @@ async fn server_config(State(s): State<Arc<AppState>>, Json(patch): Json<Value>)
 }
 
 async fn server_install(State(s): State<Arc<AppState>>, body: axum::body::Bytes) -> ApiResult {
-    // The body is optional ({"validate": true} forces a full file check), so parse it leniently.
-    let validate = serde_json::from_slice::<Value>(&body).ok().and_then(|b| b.get("validate").and_then(Value::as_bool));
-    s.server.install(validate).map_err(|e| fail(StatusCode::CONFLICT, e))?;
+    // The body is optional, so parse it leniently: {"validate": true} forces a full file check, "gameFiles" picks
+    // "download" or "cs2" (gamefiles.rs), "plugin": true adds the in-game plugin when it is not installed.
+    let b = serde_json::from_slice::<Value>(&body).unwrap_or(Value::Null);
+    let validate = b.get("validate").and_then(Value::as_bool);
+    let plugin = b.get("plugin").and_then(Value::as_bool).unwrap_or(false);
+    s.server.install(validate, b.get("gameFiles").and_then(Value::as_str), plugin).map_err(|e| fail(StatusCode::CONFLICT, e))?;
     Ok(Json(s.server.status()))
 }
 
