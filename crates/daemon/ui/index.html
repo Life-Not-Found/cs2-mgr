@@ -2176,7 +2176,7 @@ function renderSetup() {
   $("setcs2").classList.toggle("off", !ok2); $("setcs2").querySelector("input").disabled = !ok2;
   $("setcs2").querySelector(".tag").hidden = !ok2;
   $("setcs2d").textContent = !c2 ? "CS2 is not installed through Steam on this PC." : c2.problem ? `Found in ${c2.dir}, but ${lc(c2.problem)}`
-    : `CS2 ${c2.version || ""} in ${c2.dir}. ${links ? "About 1 GB here and nothing to download." : `Nothing to download: about 60 GB copied from your CS2 (CS2's Windows server cannot read its files through links, so they cannot be shared).${free == null ? "" : free < 62 ? ` Only ${free} GB free there.` : ` ${free} GB free there.`}`} Your CS2's files are only read, never changed, and the server stays on the same version as your CS2: when Steam updates CS2, the server follows at its next start.`;
+    : `CS2 ${c2.version || ""} in ${c2.dir}. ${links ? "About 1 GB here and nothing to download." : `Nothing to download: about 70 GB copied from your CS2 (CS2's Windows server cannot read its files through links, so they cannot be shared).${free == null ? "" : free < 72 ? ` Only ${free} GB free there.` : ` ${free} GB free there.`}`} Your CS2's files are only read, never changed, and the server stays on the same version as your CS2: when Steam updates CS2, the server follows at its next start.`;
   $("setdld").textContent = `About 70 GB to download and keep, separate from your CS2. ${free == null ? "" : free < need ? `Only ${free} GB free there.` : `${free} GB free there.`} SteamCMD keeps it up to date.`;
   if (!setSrc || (setSrc === "cs2" && !ok2)) setSrc = ss.installed && setOpen ? (gf.source === "cs2" && !ok2 ? "download" : gf.source || "download") : ok2 ? "cs2" : "download";
   for (const r of document.querySelectorAll("input[name=setsrc]")) r.checked = r.value === setSrc;
@@ -2192,7 +2192,7 @@ function renderSetup() {
   $("setnote").textContent = ss.running ? "Stop the server first." : !ss.installed ? ""
     : moving ? (setSrc !== gf.source ? (setSrc === "cs2" ? (links ? "The game files become links to your CS2 (about 70 GB freed), then the server moves there." : "The game files are copied over from your CS2, then the server moves there.") : "The server moves there, then about 70 GB downloads into it.")
       : setSrc === "cs2" && links ? "The server moves there: about 1 GB." : "The server moves there: at once on the same drive, a copy of about 70 GB to another drive.")
-    : setSrc !== gf.source ? (setSrc === "cs2" ? (links ? "The separate copy's game files become links to your CS2: about 70 GB freed." : "The game files are copied over from your CS2 (about 60 GB) instead of downloaded.") : "Downloads about 70 GB; your CS2 is left as it is.") : "";
+    : setSrc !== gf.source ? (setSrc === "cs2" ? (links ? "The separate copy's game files become links to your CS2: about 70 GB freed." : "The game files are copied over from your CS2 (about 70 GB) instead of downloaded.") : "Downloads about 70 GB; your CS2 is left as it is.") : "";
   $("setcancel").hidden = !ss.installed;
 }
 for (const r of document.querySelectorAll("input[name=setsrc]")) r.onchange = () => { setSrc = r.value; renderSetup(); };
