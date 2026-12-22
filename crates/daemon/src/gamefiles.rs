@@ -629,6 +629,8 @@ mod tests {
         out
     }
 
+    // links are made only where CS2 reads through them (not Windows: link_vpks)
+    #[cfg(unix)]
     #[test]
     fn links_vpks_copies_the_rest_and_leaves_the_client_alone() {
         let t = std::env::temp_dir().join(format!("cs2m-gamefiles-{}", std::process::id()));
@@ -639,7 +641,7 @@ mod tests {
         let c = inspect(&cdir);
         assert_eq!(c.problem, None, "{:?}", c.problem);
         assert_eq!(c.version.as_deref(), Some("1.42.0.2"));
-        let s = sync(&c, &server, &|_, _| {}).unwrap();
+        let s = sync_as(&c, &server, &|_, _| {}, true).unwrap();
         assert_eq!(s.linked, 3);
         let vpk = server.join("game/csgo/pak01_000.vpk");
         assert!(std::fs::symlink_metadata(&vpk).unwrap().file_type().is_symlink());
@@ -653,7 +655,7 @@ mod tests {
         std::fs::rename(server.join("game/csgo/gameinfo.gi.x"), server.join("game/csgo/gameinfo.gi")).unwrap();
         std::fs::write(server.join("game/csgo/cfg/server.cfg"), "// cs2m block\n").unwrap();
         // nothing changed: nothing done; a second sync keeps the server's own server.cfg
-        let again = sync(&c, &server, &|_, _| {}).unwrap();
+        let again = sync_as(&c, &server, &|_, _| {}, true).unwrap();
         assert_eq!((again.linked, again.removed), (0, 0));
         assert_eq!(std::fs::read_to_string(server.join("game/csgo/cfg/server.cfg")).unwrap(), "// cs2m block\n");
         assert_eq!(snapshot(&cdir), before, "the client install must not change");
@@ -662,24 +664,22 @@ mod tests {
         std::fs::remove_file(cdir.join("game/csgo/maps/de_dust2.vpk")).unwrap();
         std::fs::write(cdir.join("game/csgo/steam.inf"), "PatchVersion=1.42.0.3\n").unwrap();
         let c2 = inspect(&cdir);
-        let u = sync(&c2, &server, &|_, _| {}).unwrap();
+        let u = sync_as(&c2, &server, &|_, _| {}, true).unwrap();
         assert_eq!((u.linked, u.removed), (1, 1));
         assert!(!server.join("game/csgo/maps/de_dust2.vpk").exists());
         assert_eq!(std::fs::read_to_string(server.join("game/csgo/steam.inf")).unwrap(), "PatchVersion=1.42.0.3\n");
         check_as(&server, true).unwrap();
         // a link that is not a .vpk is refused
-        #[cfg(unix)]
-        {
-            std::os::unix::fs::symlink(cdir.join("game/csgo/gameinfo.gi"), server.join("game/csgo/x.cfg")).unwrap();
-            assert!(check_as(&server, true).is_err());
-            std::fs::remove_file(server.join("game/csgo/x.cfg")).unwrap();
-        }
+        std::os::unix::fs::symlink(cdir.join("game/csgo/gameinfo.gi"), server.join("game/csgo/x.cfg")).unwrap();
+        assert!(check_as(&server, true).is_err());
+        std::fs::remove_file(server.join("game/csgo/x.cfg")).unwrap();
         // back to a separate copy: links go, copies stay
         assert_eq!(unlink_all(&server).unwrap(), 3);
         assert!(server.join("game/bin/linuxsteamrt64/cs2").is_file() && !server.join(MARK).exists());
         let _ = std::fs::remove_dir_all(&t);
     }
 
+    #[cfg(unix)]
     #[test]
     fn moves_a_linked_server_and_leaves_the_client_alone() {
         let root = std::env::temp_dir().join(format!("cs2m-move-{}", std::process::id()));
@@ -690,7 +690,7 @@ mod tests {
         for (rename, name) in [(false, "copied"), (true, "renamed")] {
             let from = root.join("srv-a");
             let to = root.join("other").join(name);
-            sync(&c, &from, &|_, _| {}).unwrap();
+            sync_as(&c, &from, &|_, _| {}, true).unwrap();
             std::fs::write(from.join("game/csgo/cfg/server.cfg"), "hostname mine").unwrap();
             assert!(can_move(&from, &from.join("x")).is_err(), "not into itself");
             assert_eq!(move_tree(&from, &to, &|_, _| {}, rename).unwrap(), !rename);
@@ -700,7 +700,7 @@ mod tests {
             assert_eq!(std::fs::read_link(&vpk).unwrap(), cdir.canonicalize().unwrap().join("game/csgo/pak01_dir.vpk"));
             assert_eq!(std::fs::read_to_string(to.join("game/csgo/cfg/server.cfg")).unwrap(), "hostname mine");
             check_as(&to, true).unwrap();
-            assert_eq!(sync(&c, &to, &|_, _| {}).unwrap().copied, 0, "{name}: copies kept their times");
+            assert_eq!(sync_as(&c, &to, &|_, _| {}, true).unwrap().copied, 0, "{name}: copies kept their times");
             let busy = root.join("busy");
             std::fs::create_dir_all(&busy).unwrap();
             std::fs::write(busy.join("f"), "").unwrap();
@@ -720,9 +720,12 @@ mod tests {
         let before = snapshot(&root.join("lib"));
         let server = root.join("srv");
         // an older version's links are replaced by copies
-        sync_as(&c, &server, &|_, _| {}, true).unwrap();
-        assert!(check_as(&server, false).is_err(), "a .vpk link is refused where CS2 cannot read through it");
-        assert!(pending(&c, &server, false) > 0 && pending(&c, &server, true) == 0);
+        #[cfg(unix)]
+        {
+            sync_as(&c, &server, &|_, _| {}, true).unwrap();
+            assert!(check_as(&server, false).is_err(), "a .vpk link is refused where CS2 cannot read through it");
+            assert!(pending(&c, &server, false) > 0 && pending(&c, &server, true) == 0);
+        }
         let s = sync_as(&c, &server, &|_, _| {}, false).unwrap();
         assert_eq!(s.linked, 0);
         assert!(s.copied >= 3, "{s:?}");
@@ -751,6 +754,7 @@ mod tests {
         assert_eq!(under(Path::new("/srv"), "game/csgo/pak01_000.vpk"), Path::new("/srv").join("game").join("csgo").join("pak01_000.vpk"));
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_link_replaces_whatever_is_there() {
         let root = std::env::temp_dir().join(format!("cs2m-relink-{}", std::process::id()));
