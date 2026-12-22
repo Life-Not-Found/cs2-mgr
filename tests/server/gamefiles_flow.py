@@ -3,7 +3,8 @@
 Run from the repo root:  python3 tests/server/gamefiles_flow.py target/debug/cs2-manager
 Checks: setup links .vpk files and copies the rest; the client never changes (path, inode, links, size, times, content);
 a start follows a CS2 update; Steam still updating refuses a start; a switch to a separate copy and back; moving the
-server to another drive (a copy, links kept) and on the same drive (a rename)."""
+server to another drive (a copy, links kept) and on the same drive (a rename); a switch or move is refused until it is
+confirmed, and its plan says what it deletes and moves; the Windows way keeps a separate copy's files of the same build."""
 import hashlib, json, os, shutil, subprocess, sys, tempfile, time, urllib.error, urllib.parse, urllib.request
 BIN = os.path.abspath(sys.argv[1]); HERE = os.path.dirname(os.path.abspath(__file__)); FAKE = os.path.join(HERE, "fake-steamcmd.sh")
 fails = 0
@@ -33,6 +34,7 @@ def job(body):
     code, s = call("POST", "/api/server/install", body)
     if code != 200: ok(False, f"install refused: {s}"); return status()
     return wait(lambda: (lambda s: s if not s["installing"] else None)(status()), 30, "install job")
+def plan(**q): return call("GET", "/api/server/install/plan?" + urllib.parse.urlencode(q))[1]
 def snapshot(d):
     out = {}
     for root, dirs, files in os.walk(d):
@@ -105,11 +107,24 @@ try:
     ok(code == 409 and "not finished" in (s or {}).get("error", ""), f"while Steam is still updating CS2, Start says so: {(s or {}).get('error')}")
     open(os.path.join(lib, "appmanifest_730.acf"), "w").write(ACF % "4")
 
-    s = job({"gameFiles": "download"})
+    code, s = call("POST", "/api/server/install", {"gameFiles": "download"})
+    ok(code == 409 and "confirm" in s.get("error", ""), f"a switch is refused until it is confirmed: {s}")
+    code, s = call("PUT", "/api/server/config", {"gameFiles": "download"})
+    ok(code == 400 and status()["gameFiles"]["source"] == "cs2", f"and the setting alone cannot switch an installed server: {s}")
+    p = plan(gameFiles="download")
+    ok(p["confirm"] and any("Deletes the 3 links" in l for l in p["lines"]), f"the plan says the links go: {p}")
+    ok(plan(gameFiles="cs2") == {"confirm": False, "lines": []}, "nothing to confirm when nothing switches")
+    s = job({"gameFiles": "download", "confirm": True})
     ok(s["installed"] and not s["install"]["error"] and s["install"]["steps"] == ["Get SteamCMD", "Download the server"], f"switch to a separate copy: {s['install']['error']}")
     ok(links(inst) == [] and not os.path.exists(os.path.join(inst, "cs2m-gamefiles.json")), "no links left; SteamCMD downloads those files")
     ok("links to CS2's files removed" in log_text(), "the log says the links were removed")
-    s = job({"gameFiles": "cs2"})
+    # what SteamCMD would have downloaded: real .vpk files
+    for rel in ["game/csgo/pak01_000.vpk", "game/csgo/pak01_dir.vpk", "game/csgo/pak01_001.vpk"]:
+        shutil.copyfile(os.path.join(client, rel), os.path.join(inst, rel))
+    p = plan(gameFiles="cs2")
+    ok(p["confirm"] and any(l.startswith("Deletes 3 of the separate copy's game files") for l in p["lines"]) and any("SteamCMD stops" in l for l in p["lines"]), f"the plan says the copy's files become links: {p}")
+    s = job({"gameFiles": "cs2", "confirm": True})
+    ok("that space is free" in log_text(), "the log says the space is free")
     ok(s["gameFiles"]["source"] == "cs2" and len(links(inst)) == 3 and not s["install"]["error"], f"and back to the CS2 on this PC: {s['install']['error']}, links {links(inst)}")
     ok(snapshot(client) == before, "the client is unchanged after switching both ways")
     st = status()
@@ -117,14 +132,20 @@ try:
 
     # moving the server: on the same drive (a rename), then to another (/dev/shm is its own filesystem: a copy)
     shm = tempfile.mkdtemp(prefix="cs2m-move-", dir="/dev/shm") if os.path.isdir("/dev/shm") else None
-    ok(call("POST", "/api/server/install", {"installDir": os.path.join(inst, "sub")})[0] == 409, "a move into the server's own folder is refused")
+    ok(call("POST", "/api/server/install", {"installDir": os.path.join(inst, "sub"), "confirm": True})[0] == 409, "a move into the server's own folder is refused")
+    p = plan(installDir=os.path.join(inst, "sub"))
+    ok(not p["confirm"] and "inside" in p.get("error", ""), f"and its plan says why instead of asking: {p}")
     busy = os.path.join(work, "busy"); os.makedirs(busy); open(os.path.join(busy, "x"), "w").write("x")
-    code, s = call("POST", "/api/server/install", {"installDir": busy})
+    code, s = call("POST", "/api/server/install", {"installDir": busy, "confirm": True})
     ok(code == 409 and "not empty" in s.get("error", ""), f"a move into a folder with files is refused: {s}")
     ok(call("GET", "/api/server/space?dir=" + urllib.parse.quote(work))[1]["freeGb"] is not None, "free space for a typed folder")
     for to, how in [(os.path.join(work, "moved", "srv"), "moved")] + ([(os.path.join(shm, "srv"), "copied")] if shm else []):
         mine = open(os.path.join(inst, "game/csgo/cfg/server.cfg")).read()
-        s = job({"gameFiles": "cs2", "installDir": to})
+        p = plan(installDir=to)
+        ok(p["confirm"] and any(("(the same drive: at once)" if how == "moved" else f"then deletes {inst}") in l for l in p["lines"]), f"{how}: the plan says so: {p}")
+        code, _ = call("POST", "/api/server/install", {"installDir": to})
+        ok(code == 409, f"{how}: refused until confirmed")
+        s = job({"gameFiles": "cs2", "installDir": to, "confirm": True})
         ok(not s["install"]["error"] and s["install"]["steps"] == ["Check your CS2", "Link the game files", "Move the server files"], f"{how}: move job {s['install']['error']} {s['install']['steps']}")
         ok(s["config"]["installDir"] == to and s["installed"] and not os.path.exists(inst), f"{how}: the server is in {to}, the old folder is gone")
         ok(f"Server files {how} to {to}" in log_text(), f"{how}: the log says so")
@@ -134,7 +155,7 @@ try:
     code, _ = call("POST", "/api/server/start")
     wait(lambda: status()["running"], 10, "start after the move"); ok(code == 200 and status()["running"], "the moved server starts")
     call("POST", "/api/server/stop"); wait(lambda: not status()["running"], 15, "stop")
-    s = job({"gameFiles": "download", "installDir": os.path.join(work, "dl", "srv")})
+    s = job({"gameFiles": "download", "installDir": os.path.join(work, "dl", "srv"), "confirm": True})
     ok(not s["install"]["error"] and s["install"]["steps"] == ["Move the server files", "Get SteamCMD", "Download the server"] and links(s["config"]["installDir"]) == [],
        f"to a separate copy in another folder: moved first, then downloaded there: {s['install']['error']} {s['install']['steps']}")
     ok(snapshot(client) == before, "the client is unchanged after the moves")
@@ -167,6 +188,29 @@ try:
     ok(not s["install"]["error"] and s["install"]["steps"] == ["Check your CS2", "Copy the game files"], f"Update from CS2 copies: {s['install']['error']} {s['install']['steps']}")
     ok(os.path.isfile(p9) and not os.path.islink(p9) and open(p9, "rb").read() == b"NEW", "a new .vpk is copied")
     ok(snapshot(client) == cb, "the client is unchanged by the copies")
+    proc.terminate(); proc.wait(5)
+
+    # The Windows way from a separate copy of the same CS2 build: its .vpk files are the same, so they stay (no copy,
+    # same inode) and only take CS2's times; the space check counts what the folder grows by, not all of it.
+    data3 = os.path.join(work, "data3"); inst3 = os.path.join(work, "server three")
+    proc = daemon(True, data3)
+    call("PUT", "/api/server/config", {"installDir": inst3, "steamcmd": FAKE, "capture": False, "autoUpdate": False})
+    s = job({})
+    for root, ds, fs in os.walk(os.path.join(client, "game")):
+        for fn in fs:
+            src = os.path.join(root, fn); dst = os.path.join(inst3, os.path.relpath(src, client))
+            if not os.path.exists(dst): os.makedirs(os.path.dirname(dst), exist_ok=True); shutil.copyfile(src, dst)
+    os.makedirs(os.path.join(inst3, "steamapps"), exist_ok=True)
+    open(os.path.join(inst3, "steamapps", "appmanifest_730.acf"), "w").write(ACF % "4")
+    ino = {r: os.stat(os.path.join(inst3, r)).st_ino for r in ["game/csgo/pak01_000.vpk", "game/csgo/pak01_009.vpk"]}
+    p = plan(gameFiles="cs2")
+    ok(p["confirm"] and any(l.startswith("Keeps ") and "the same as your CS2's" in l for l in p["lines"]), f"the plan says the same files stay: {p}")
+    s = job({"gameFiles": "cs2", "confirm": True})
+    ok(not s["install"]["error"] and "kept (the separate copy's" in log_text(), f"the switch kept them: {s['install']['error']}")
+    ok(all(os.stat(os.path.join(inst3, r)).st_ino == i for r, i in ino.items()), "the same files, not copies")
+    ok(all(os.stat(os.path.join(inst3, r)).st_mtime_ns == os.stat(os.path.join(client, r)).st_mtime_ns for r in ino), "with CS2's times now")
+    ok(not os.path.exists(os.path.join(inst3, "steamapps", "appmanifest_730.acf")), "SteamCMD's record is gone")
+    ok(snapshot(client) == cb, "the client is unchanged")
 finally:
     proc.terminate(); proc.wait(5)
     shutil.rmtree(work, ignore_errors=True)

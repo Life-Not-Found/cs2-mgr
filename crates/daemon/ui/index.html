@@ -145,7 +145,7 @@ button:disabled{opacity:.45;cursor:default}
 div.mthumb.stock{background:url(maps.jpg) 0 0/700% 300%}
 .wsbtn{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}.wsbtn svg{color:var(--acc)}.wsbtn svg,#wsgo svg{margin:0}
 .wsres{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px}
-.fpbox{width:min(760px,100%)}.fplist{flex:1;overflow:auto;min-height:220px;max-height:52vh;border:1px solid var(--line);display:flex;flex-direction:column}
+.fpbox{width:min(760px,100%)}.cfbox{width:min(620px,100%)}#cflines{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:8px;line-height:1.45}.fplist{flex:1;overflow:auto;min-height:220px;max-height:52vh;border:1px solid var(--line);display:flex;flex-direction:column}
 .fplist button{text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:7px 10px;background:none;display:flex;gap:8px;align-items:center;font:13px var(--mono)}.fplist button:hover,.fplist button:focus-visible{background:var(--line)}.fplist .mute{padding:10px}
 #fppath{font:13px var(--mono)}
 .modal{position:fixed;inset:0;background:#000b;z-index:40;display:flex;align-items:flex-start;justify-content:center;padding:36px 16px;box-sizing:border-box}
@@ -511,6 +511,14 @@ body:not([data-tab=playbook]) .grip{display:none!important}
     <div id="fplist" class="fplist" aria-label="Folders in it"></div>
     <div class="row"><input id="fpnew" placeholder="New folder name, e.g. CS2 Server" style="flex:1" aria-label="New folder name"><button id="fpmk">New folder here</button></div>
     <div class="row"><span id="fpnote" class="mute small" style="flex:1"></span><button id="fpuse" class="primary">Use this folder</button></div>
+  </div>
+</div>
+
+<div id="cfdlg" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="cftitle">
+  <div class="mbox cfbox">
+    <h3 id="cftitle">Before it starts</h3>
+    <ul id="cflines"></ul>
+    <div class="row"><span class="mute small" style="flex:1">Your CS2 is only read, never changed.</span><button id="cfno">Cancel</button><button id="cfyes" class="primary">Confirm</button></div>
   </div>
 </div>
 
@@ -2190,9 +2198,9 @@ function renderSetup() {
     : setSrc === gf.source ? (setSrc === "cs2" ? "Update from CS2" : "Check and update") : setSrc === "cs2" ? "Switch to your CS2's files" : "Download a separate copy";
   $("setgo").disabled = busy || ss.running;
   $("setnote").textContent = ss.running ? "Stop the server first." : !ss.installed ? ""
-    : moving ? (setSrc !== gf.source ? (setSrc === "cs2" ? (links ? "The game files become links to your CS2 (about 70 GB freed), then the server moves there." : "The game files are copied over from your CS2, then the server moves there.") : "The server moves there, then about 70 GB downloads into it.")
+    : moving ? (setSrc !== gf.source ? (setSrc === "cs2" ? (links ? "The game files become links to your CS2 (about 70 GB freed), then the server moves there." : "Files that differ from your CS2's are copied from it, then the server moves there.") : "The server moves there, then about 70 GB downloads into it.")
       : setSrc === "cs2" && links ? "The server moves there: about 1 GB." : "The server moves there: at once on the same drive, a copy of about 70 GB to another drive.")
-    : setSrc !== gf.source ? (setSrc === "cs2" ? (links ? "The separate copy's game files become links to your CS2: about 70 GB freed." : "The game files are copied over from your CS2 (about 70 GB) instead of downloaded.") : "Downloads about 70 GB; your CS2 is left as it is.") : "";
+    : setSrc !== gf.source ? (setSrc === "cs2" ? (links ? "The separate copy's game files become links to your CS2: about 70 GB freed." : "The separate copy's files that are the same as your CS2's stay; the rest is copied from your CS2.") : (links ? "Downloads about 70 GB; your CS2 is left as it is." : "SteamCMD takes the copied files over and downloads what differs.")) : "";
   $("setcancel").hidden = !ss.installed;
 }
 for (const r of document.querySelectorAll("input[name=setsrc]")) r.onchange = () => { setSrc = r.value; renderSetup(); };
@@ -2259,15 +2267,36 @@ $("setgo").onclick = async () => {
   if (ss.execEditable && wrap !== (c.wrapper || "")) patch.wrapper = wrap;
   setErr = ""; $("setgo").disabled = true;
   try {
-    if (Object.keys(patch).length) await srvCall("PUT", "/api/server/config", patch);
     const body = { gameFiles: setSrc, plugin: !$("setplugw").hidden && $("setplug").checked };
     if (dir && dir !== c.installDir) body.installDir = dir;
+    // a switch or a move deletes or moves files: the manager says what, the user confirms
+    if (ss.installed && (body.installDir || setSrc !== (ss.gameFiles || {}).source)) {
+      const plan = await srvCall("GET", "/api/server/install/plan?" + new URLSearchParams({ gameFiles: setSrc, installDir: body.installDir || "" }));
+      if (plan.error) { setErr = plan.error; renderSetup(); return; }
+      if (plan.confirm) {
+        if (!await confirmPlan(plan.lines || [])) { $("setgo").disabled = false; return; }
+        body.confirm = true;
+      }
+    }
+    if (Object.keys(patch).length) await srvCall("PUT", "/api/server/config", patch);
     setMoved = ss.installed && !!body.installDir;
     setDirty = false; setRun = true; setRate = null; setFresh = !ss.installed;
     ss = await srvCall("POST", "/api/server/install", body);
     renderServer(); srvRefresh();
   } catch (e) { setRun = false; setErr = e.message; renderSetup(); }
 };
+// The lines of an install plan in a dialog; resolves true on Confirm.
+function confirmPlan(lines) {
+  $("cflines").replaceChildren(...lines.map(l => Object.assign(document.createElement("li"), { textContent: l })));
+  $("cfdlg").hidden = false; $("cfyes").focus && $("cfyes").focus();
+  return new Promise(res => {
+    const done = v => { $("cfdlg").hidden = true; $("cfyes").onclick = $("cfno").onclick = $("cfdlg").onclick = $("cfdlg").onkeydown = null; res(v); };
+    $("cfyes").onclick = () => done(true);
+    $("cfno").onclick = () => done(false);
+    $("cfdlg").onclick = e => { if (e.target === $("cfdlg")) done(false); };
+    $("cfdlg").onkeydown = e => { if (e.key === "Escape") done(false); };
+  });
+}
 $("sstart").onclick = () => {
   // Start runs the picked gamemode (no gamemodes at all: the profile's old map settings).
   const id = $("spick").value; spTouched = false;

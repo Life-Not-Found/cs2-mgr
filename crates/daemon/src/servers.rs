@@ -1127,7 +1127,63 @@ impl ServerHub {
     /// Installs or updates the server's game files, from `files` ("download" or "cs2"; None keeps the setting), and the
     /// in-game plugin too when `plugin` is set and it is not installed yet. `dir` is the server folder: before an
     /// install it is only saved, an installed server moves there (gamefiles::move_server).
-    pub fn install(self: &Arc<Self>, validate: Option<bool>, files: Option<&str>, plugin: bool, dir: Option<&str>) -> Result<(), String> {
+    /// What install() with these choices deletes and moves on an installed server, in lines for the user to confirm
+    /// (empty: nothing to confirm). `confirm` says whether install() refuses without `confirmed`.
+    pub fn install_plan(&self, files: Option<&str>, dir: Option<&str>) -> Value {
+        let cfg = self.cfg();
+        let from = cfg.install_dir.clone();
+        let to = dir.map(PathBuf::from).filter(|d| *d != from);
+        let src = files.unwrap_or(&cfg.game_files);
+        let switch = src != cfg.game_files;
+        if !self.installed() || (!switch && to.is_none()) {
+            return json!({ "confirm": false, "lines": [] });
+        }
+        if let Some(to) = &to {
+            if let Err(e) = crate::gamefiles::can_move(&from, to) {
+                return json!({ "confirm": false, "lines": [], "error": e });
+            }
+        }
+        let gb = |b: u64| if b >= 10_000_000_000 { format!("{} GB", b / 1_000_000_000) } else if b >= 1_000_000_000 { format!("{:.1} GB", b as f64 / 1e9) } else { format!("{} MB", b.div_ceil(1_000_000)) };
+        let files = |n: usize| if n == 1 { "1 file".to_string() } else { format!("{n} files") };
+        let mut lines: Vec<String> = Vec::new();
+        let (mut size, links, behind) = crate::gamefiles::folder_size(&from);
+        if switch && src == "cs2" {
+            match crate::gamefiles::find_fresh().filter(|c| c.problem.is_none()).map(|c| crate::gamefiles::preview(&c, &from)) {
+                Some(Ok(p)) => {
+                    if p.to_link > 0 {
+                        lines.push(format!("Deletes {} of the separate copy's game files ({}): links to your CS2's files take their place.", p.to_link, gb(p.freed)));
+                        size = size.saturating_sub(p.freed);
+                    }
+                    if p.kept > 0 && !crate::gamefiles::link_vpks() {
+                        lines.push(format!("Keeps {} ({}) that are the same as your CS2's.", files(p.kept), gb(p.kept_bytes)));
+                    }
+                    if p.copies > 0 {
+                        lines.push(format!("Copies {} ({}) from your CS2.", files(p.copies), gb(p.copy_bytes)));
+                    }
+                    lines.push("SteamCMD stops updating this folder: the server follows your CS2 when Steam updates it. Your server's settings, plugins and Workshop maps stay.".into());
+                }
+                Some(Err(e)) => lines.push(format!("Switches to your CS2's files ({e}).")),
+                None => lines.push("Switches to your CS2's files.".into()),
+            }
+        } else if switch {
+            if links > 0 {
+                lines.push(format!("Deletes the {links} links to your CS2's files, then SteamCMD downloads those files ({}). Your CS2 is not changed.", gb(behind)));
+            } else {
+                lines.push("SteamCMD takes the folder over: it checks the files and downloads what differs from its copy.".into());
+            }
+        }
+        if let Some(to) = &to {
+            let (f, t) = (from.display(), to.display());
+            lines.push(if crate::gamefiles::same_drive(&from, to) {
+                format!("Moves the server folder from {f} to {t} (the same drive: at once).")
+            } else {
+                format!("Copies the server folder ({}) from {f} to {t}, then deletes {f}.", gb(size))
+            });
+        }
+        json!({ "confirm": true, "lines": lines })
+    }
+
+    pub fn install(self: &Arc<Self>, validate: Option<bool>, files: Option<&str>, plugin: bool, dir: Option<&str>, confirmed: bool) -> Result<(), String> {
         let mut move_to = None;
         if let Some(d) = dir.filter(|d| Path::new(d) != self.cfg().install_dir) {
             if !self.installed() {
@@ -1150,6 +1206,9 @@ impl ServerHub {
                 }
                 move_to = Some(to);
             }
+        }
+        if !confirmed && self.installed() && (move_to.is_some() || files.is_some_and(|f| f != self.cfg().game_files)) {
+            return Err("switching or moving an installed server deletes or moves files: show the user what GET /api/server/install/plan says, then send confirm: true".into());
         }
         if let Some(f) = files {
             self.patch_config(&json!({ "gameFiles": f }))?;
@@ -1276,6 +1335,9 @@ impl ServerHub {
         } else {
             format!("Game files: {} copied from CS2 ({} MB)", s.copied, mb(s.copied_bytes))
         };
+        if s.adopted > 0 {
+            out += &format!(", {} kept (the separate copy's, the same as CS2's)", s.adopted);
+        }
         if s.removed > 0 {
             out += &format!(", {} removed", s.removed);
         }
@@ -1528,7 +1590,7 @@ impl ServerHub {
                 let pending = tokio::task::spawn_blocking(move || crate::gamefiles::pending_bytes(&c, &d)).await.unwrap_or(0);
                 if pending > 1 << 30 {
                     self.push("manager", format!("{} GB of CS2's files changed since the server last took them: copying them before the start", pending / 1_000_000_000));
-                    self.install(Some(false), None, false, None)?;
+                    self.install(Some(false), None, false, None, false)?;
                     tokio::spawn(self.clone().start_after_update(plan, map_override));
                     return Ok(());
                 }
@@ -1552,7 +1614,7 @@ impl ServerHub {
                 match tokio::task::spawn_blocking(move || update_required(v)).await.map_err(|e| e.to_string()).and_then(|r| r) {
                     Ok(Some(need)) => {
                         self.push("manager", format!("CS2 has an update (this server is {label}, Steam wants {need}): updating the server before it starts"));
-                        self.install(Some(false), None, false, None)?;
+                        self.install(Some(false), None, false, None, false)?;
                         tokio::spawn(self.clone().start_after_update(plan, map_override));
                         return Ok(());
                     }

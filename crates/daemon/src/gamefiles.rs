@@ -1,6 +1,6 @@
 //! "Use the CS2 you play on": the server's game files come from the CS2 client installed on this PC instead of a
 //! separate 70 GB download. On Linux the server folder gets a symlink for every .vpk of the client (99% of the size) and
-//! its own copy of every other file. On Windows every file is copied (no download, but the same 60 GB): CS2's Windows
+//! its own copy of every other file. On Windows every file is copied (no download, but the same 70 GB): CS2's Windows
 //! server reads no data through a linked .vpk, wherever the link points (fresh Windows 11 VM, 2026-12-22: de_dust2
 //! linked = "world.vwrld ... not in the system", a copy loads; a link to a copy inside the server folder fails too).
 //! The client is only read: none of its files is written, renamed, deleted or hard-linked, so its contents, inodes,
@@ -140,6 +140,8 @@ pub struct Synced {
     pub copied_bytes: u64,
     /// Real .vpk files of an earlier separate copy that became links (bytes freed).
     pub freed_bytes: u64,
+    /// .vpk files of a separate copy of the same CS2 build that were kept as they are (only their times changed).
+    pub adopted: usize,
     /// .vpk files linked or copied: the game's content changed (gameinfo.gi, which the manager edits, is copied back at
     /// every start and does not count).
     pub vpks: usize,
@@ -293,12 +295,129 @@ pub fn pending_bytes(client: &Client, server: &Path) -> u64 {
 }
 
 fn pending(client: &Client, server: &Path, links: bool) -> u64 {
-    let Ok(files) = client_files(&client_dir(client)) else { return 0 };
-    files.iter()
-        .filter(|(rel, _)| copied(rel, links) && !KEEP_SERVERS.contains(&rel.as_str()))
-        .filter(|(rel, meta)| !current(std::fs::symlink_metadata(under(server, rel)).ok().as_ref(), meta))
-        .map(|(_, meta)| meta.len())
-        .sum()
+    plan(client, &client_dir(client), server, links).map_or(0, |p| tally(&p).copy_bytes)
+}
+
+/// What a sync does with one of the client's files.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Act {
+    /// The server has it already (a current copy, the right link, or its own server.cfg).
+    Keep,
+    /// A separate copy's .vpk of the same CS2 build and size: the same file, so it stays and only takes CS2's time.
+    Adopt,
+    Link,
+    Copy,
+}
+
+type Planned = (String, std::fs::Metadata, Option<std::fs::Metadata>, Act);
+
+/// The build of the separate copy SteamCMD finished in `server` (its own Steam record), if it is one.
+fn separate_build(server: &Path) -> Option<String> {
+    let t = std::fs::read_to_string(server.join("steamapps/appmanifest_730.acf")).ok()?;
+    let kv = crate::cs2cfg::pairs(&t);
+    let get = |k: &str| kv.iter().find(|(a, _)| a == k).map(|(_, v)| v.clone());
+    get("StateFlags").filter(|s| s == "4").and(get("buildid")).filter(|b| !b.is_empty())
+}
+
+/// What a sync would do with each of the client's files.
+fn plan(client: &Client, cdir: &Path, server: &Path, links: bool) -> Result<Vec<Planned>, String> {
+    // A separate copy of the same build has the same files (SteamCMD and Steam fetch one manifest); only the times differ.
+    let same_build = separate_build(server).is_some_and(|b| b == client.build);
+    Ok(client_files(cdir)?.into_iter().map(|(rel, meta)| {
+        let dst = under(server, &rel);
+        let have = std::fs::symlink_metadata(&dst).ok();
+        let file = have.as_ref().is_some_and(|m| m.is_file());
+        let act = if !copied(&rel, links) {
+            if have.as_ref().is_some_and(|m| m.file_type().is_symlink()) && links_to(&dst, &under(cdir, &rel)) { Act::Keep } else { Act::Link }
+        } else if (KEEP_SERVERS.contains(&rel.as_str()) && file) || current(have.as_ref(), &meta) {
+            Act::Keep
+        } else if same_build && rel.ends_with(".vpk") && file && have.as_ref().is_some_and(|m| m.len() == meta.len()) {
+            Act::Adopt
+        } else {
+            Act::Copy
+        };
+        (rel, meta, have, act)
+    }).collect())
+}
+
+/// What a sync would do, in numbers (for the confirmation before a switch, and the space check).
+#[derive(Default, Debug, Clone)]
+pub struct Preview {
+    /// Real files of a separate copy that a link replaces, and their size (freed).
+    pub to_link: usize,
+    pub freed: u64,
+    pub links: usize,
+    pub copies: usize,
+    pub copy_bytes: u64,
+    /// Files the server already has, kept as they are (a separate copy's same files included).
+    pub kept: usize,
+    pub kept_bytes: u64,
+    /// How much more room the folder needs while it syncs: what it grows by, plus the biggest file copied (a copy is
+    /// made beside the old file before it replaces it).
+    pub grow: u64,
+}
+
+fn tally(plan: &[Planned]) -> Preview {
+    let mut p = Preview::default();
+    let mut net: i128 = 0;
+    let mut biggest = 0;
+    for (_, meta, have, act) in plan {
+        let old = have.as_ref().filter(|m| m.is_file()).map_or(0, |m| m.len());
+        match act {
+            Act::Keep | Act::Adopt => { p.kept += 1; p.kept_bytes += meta.len(); }
+            Act::Link => {
+                p.links += 1;
+                if old > 0 { p.to_link += 1; p.freed += old; }
+            }
+            Act::Copy => {
+                p.copies += 1;
+                p.copy_bytes += meta.len();
+                net += meta.len() as i128 - old as i128;
+                biggest = biggest.max(meta.len());
+            }
+        }
+    }
+    p.grow = net.max(0) as u64 + biggest;
+    p
+}
+
+/// What a sync from `client` would do to `server` now.
+pub fn preview(client: &Client, server: &Path) -> Result<Preview, String> {
+    plan(client, &client_dir(client), server, link_vpks()).map(|p| tally(&p))
+}
+
+/// The real files under `dir` (links not followed) and their size, and the links and the size of what they point to.
+pub fn folder_size(dir: &Path) -> (u64, usize, u64) {
+    let (mut bytes, mut links, mut behind) = (0, 0, 0);
+    for (p, m) in tree(dir) {
+        if m.file_type().is_symlink() {
+            links += 1;
+            behind += std::fs::metadata(&p).map_or(0, |t| t.len());
+        } else if m.is_file() {
+            bytes += m.len();
+        }
+    }
+    (bytes, links, behind)
+}
+
+/// Are `a` and `b` (or the nearest folders above them that exist) on the same drive, so a move is a rename?
+pub fn same_drive(a: &Path, b: &Path) -> bool {
+    let near = |p: &Path| p.ancestors().find(|a| a.exists()).map(Path::to_path_buf);
+    let (Some(a), Some(b)) = (near(a), near(b)) else { return false };
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        std::fs::metadata(&a).ok().zip(std::fs::metadata(&b).ok()).is_some_and(|(x, y)| x.dev() == y.dev())
+    }
+    #[cfg(windows)]
+    {
+        let drive = |p: &Path| p.canonicalize().ok().and_then(|c| c.components().next().map(|c| c.as_os_str().to_string_lossy().to_lowercase()));
+        drive(&a).is_some() && drive(&a) == drive(&b)
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        false
+    }
 }
 
 /// Makes the server folder match the client: links for .vpk files (copies on Windows), copies of the rest, and removes
@@ -318,45 +437,47 @@ fn sync_as(client: &Client, server: &Path, progress: &dyn Fn(u64, u64), links: b
         return Err("the server folder cannot be inside the CS2 install (or the other way round)".into());
     }
     std::fs::create_dir_all(server).map_err(|e| format!("cannot create {}: {e}", server.display()))?;
-    let files = client_files(&cdir)?;
-    let need = pending(client, server, links);
-    if !links {
-        if let Ok(free) = fs2::available_space(server) {
-            if free < need + (1 << 30) {
-                return Err(format!("not enough disk space for the copy of CS2's files: {} GB free, {} GB needed", free >> 30, (need >> 30) + 1));
-            }
+    let files = plan(client, &cdir, server, links)?;
+    let p = tally(&files);
+    let need = p.copy_bytes;
+    // a copy that replaces an older one needs room for what it grows by, not for all of it
+    if let Ok(free) = fs2::available_space(server) {
+        if free < p.grow + (1 << 30) {
+            return Err(format!("not enough disk space for the copy of CS2's files: {} GB free, {} GB needed", free >> 30, (p.grow >> 30) + 1));
         }
     }
     let before: Vec<String> = mark(server).and_then(|m| m.get("files").cloned()).and_then(|f| serde_json::from_value(f).ok()).unwrap_or_default();
     let mut s = Synced::default();
     let mut last = 0u64;
     progress(0, need);
-    for (rel, meta) in &files {
+    for (rel, meta, have, act) in &files {
         if s.copied_bytes - last > 64 << 20 {
             last = s.copied_bytes;
             progress(last.min(need), need);
         }
         let src = under(&cdir, rel);
         let dst = under(server, rel);
+        match act {
+            Act::Keep => continue,
+            Act::Adopt => {
+                // the same file: it takes CS2's time so later syncs see it is current; if that fails it is copied
+                let t = meta.modified().ok();
+                if t.is_some_and(|t| std::fs::File::options().write(true).open(&dst).and_then(|f| f.set_modified(t)).is_ok()) {
+                    s.adopted += 1;
+                    continue;
+                }
+            }
+            Act::Link | Act::Copy => {}
+        }
         if let Some(parent) = dst.parent() {
             no_link_dirs(server, parent)?;
             std::fs::create_dir_all(parent).map_err(|e| format!("cannot create {}: {e}", parent.display()))?;
         }
-        let have = std::fs::symlink_metadata(&dst).ok();
-        if !copied(rel, links) {
-            if have.as_ref().is_some_and(|m| m.file_type().is_symlink()) && links_to(&dst, &src) {
-                continue;
-            }
+        if *act == Act::Link {
             s.freed_bytes += have.as_ref().filter(|m| m.is_file()).map_or(0, |m| m.len());
             link(&src, &dst)?;
             s.linked += 1;
             s.vpks += 1;
-            continue;
-        }
-        if KEEP_SERVERS.contains(&rel.as_str()) && have.as_ref().is_some_and(|m| m.is_file()) {
-            continue;
-        }
-        if current(have.as_ref(), meta) {
             continue;
         }
         // a link from before (Windows: an older version linked .vpk files) goes; the copy takes its place
@@ -368,7 +489,7 @@ fn sync_as(client: &Client, server: &Path, progress: &dyn Fn(u64, u64), links: b
         s.vpks += rel.ends_with(".vpk") as usize;
     }
     progress(need, need);
-    let now: std::collections::HashSet<&str> = files.iter().map(|(r, _)| r.as_str()).collect();
+    let now: std::collections::HashSet<&str> = files.iter().map(|(r, ..)| r.as_str()).collect();
     for rel in before.iter().filter(|r| !now.contains(r.as_str())) {
         let p = under(server, rel);
         if std::fs::symlink_metadata(&p).is_ok_and(|m| m.is_file() || m.file_type().is_symlink()) && std::fs::remove_file(&p).is_ok() {
@@ -377,7 +498,7 @@ fn sync_as(client: &Client, server: &Path, progress: &dyn Fn(u64, u64), links: b
     }
     // A separate copy's Steam record would make SteamCMD believe it is installed; this folder follows the client now.
     let _ = std::fs::remove_file(server.join("steamapps/appmanifest_730.acf"));
-    let list: Vec<&str> = files.iter().map(|(r, _)| r.as_str()).filter(|r| !KEEP_SERVERS.contains(r)).collect();
+    let list: Vec<&str> = files.iter().map(|(r, ..)| r.as_str()).filter(|r| !KEEP_SERVERS.contains(r)).collect();
     let m = json!({ "client": cdir, "version": client.version, "build": client.build, "files": list });
     let tmp = server.join(format!("{MARK}.tmp"));
     std::fs::write(&tmp, serde_json::to_vec(&m).unwrap()).and_then(|_| std::fs::rename(&tmp, server.join(MARK))).map_err(|e| e.to_string())?;
@@ -707,6 +828,43 @@ mod tests {
             assert!(can_move(&to, &busy).is_err(), "not into a folder with files");
         }
         assert_eq!(before, snapshot(&root.join("lib")), "client unchanged");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn keeps_a_separate_copy_of_the_same_build() {
+        // a SteamCMD copy of the client's build has the same files with other times: they stay, nothing is copied twice
+        let root = std::env::temp_dir().join(format!("cs2m-adopt-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let cdir = fake_client(&root);
+        let c = inspect(&cdir);
+        let server = root.join("srv");
+        let vpks = ["game/csgo/pak01_000.vpk", "game/csgo/pak01_dir.vpk", "game/csgo/maps/de_dust2.vpk"];
+        for p in vpks {
+            std::fs::create_dir_all(server.join(p).parent().unwrap()).unwrap();
+            std::fs::write(server.join(p), std::fs::read(cdir.join(p)).unwrap()).unwrap();
+            let old = std::time::SystemTime::now() - Duration::from_secs(86_400);
+            std::fs::File::options().write(true).open(server.join(p)).unwrap().set_modified(old).unwrap();
+        }
+        let acf = |build: &str| format!("\"AppState\"\n{{\n\t\"StateFlags\"\t\t\"4\"\n\t\"buildid\"\t\t\"{build}\"\n}}\n");
+        std::fs::create_dir_all(server.join("steamapps")).unwrap();
+        // another build: copied, and the space check counts only what the folder grows by
+        std::fs::write(server.join("steamapps/appmanifest_730.acf"), acf("1")).unwrap();
+        let p = tally(&plan(&c, &client_dir(&c), &server, false).unwrap());
+        // the .vpk files already there (4 + 3 + 4 bytes) are replaced, not added; plus the biggest file (steam.inf, 22)
+        assert!(p.copies >= 3 && p.grow == p.copy_bytes - 11 + 22, "{p:?}");
+        std::fs::write(server.join("steamapps/appmanifest_730.acf"), acf("27459479")).unwrap();
+        let p = tally(&plan(&c, &client_dir(&c), &server, false).unwrap());
+        assert_eq!(p.kept, 3, "{p:?}");
+        let s = sync_as(&c, &server, &|_, _| {}, false).unwrap();
+        assert_eq!(s.adopted, 3, "{s:?}");
+        assert_eq!(s.vpks, 0, "the content did not change");
+        for p in vpks {
+            let (a, b) = (std::fs::metadata(server.join(p)).unwrap(), std::fs::metadata(cdir.join(p)).unwrap());
+            assert_eq!(a.modified().unwrap(), b.modified().unwrap(), "{p} takes CS2's time");
+        }
+        assert!(!server.join("steamapps/appmanifest_730.acf").exists());
+        assert_eq!(pending(&c, &server, false), 0, "and counts as current from then on");
         let _ = std::fs::remove_dir_all(&root);
     }
 

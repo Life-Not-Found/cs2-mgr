@@ -16,6 +16,10 @@ those parts as a first-run checklist.
     Windows version of CS2 run through Proton on Linux (no Linux server program in it). Research and tests:
     docs/server-install-research.md.
   - **Download a separate copy**: about 70 GB through SteamCMD; keep 75 GB free. The page shows the free space.
+- Switching an installed server between the two, or moving it, first shows what it deletes and moves, and starts only
+  after Confirm. From a separate copy to your CS2's files: on Linux its `.vpk` files are deleted and links take their
+  place (about 70 GB freed); on Windows the files of the same CS2 build stay as they are (only their times change), so
+  nothing is copied twice, and the free space needed is only what the folder grows by.
 - The server folder can be on any drive, also a different one from your CS2 (links work across drives); Browse picks one. With your
   CS2's files on Linux the drive must allow links: not FAT or exFAT. Server files, Change, with another folder moves an
   installed server there: a rename on the same drive, otherwise a copy (links stay links) and the old folder removed.

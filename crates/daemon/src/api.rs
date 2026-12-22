@@ -121,6 +121,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/server", get(server_status))
         .route("/server/config", put(server_config))
         .route("/server/install", post(server_install))
+        .route("/server/install/plan", get(server_install_plan))
         .route("/server/space", get(server_space))
         .route("/server/folders", get(server_folders))
         .route("/server/capture/install", post(server_capture_install))
@@ -508,6 +509,11 @@ async fn server_status(State(s): State<Arc<AppState>>) -> Json<Value> {
 }
 
 async fn server_config(State(s): State<Arc<AppState>>, Json(patch): Json<Value>) -> ApiResult {
+    // the next start would turn an installed server's files over without asking: it switches through POST
+    // /api/server/install, which is confirmed first
+    if patch.get("gameFiles").and_then(Value::as_str).is_some_and(|v| v != s.server.cfg().game_files) && s.server.installed() {
+        return Err(fail(StatusCode::BAD_REQUEST, "an installed server switches its game files through Server files > Change (POST /api/server/install with confirm), which says first what it deletes".into()));
+    }
     s.server.patch_config(&patch).map_err(|e| fail(StatusCode::BAD_REQUEST, e))?;
     if patch.get("private").is_some() {
         s.server.sync_access().await.map_err(|e| fail(StatusCode::INTERNAL_SERVER_ERROR, e))?;
@@ -522,8 +528,16 @@ async fn server_install(State(s): State<Arc<AppState>>, body: axum::body::Bytes)
     let b = serde_json::from_slice::<Value>(&body).unwrap_or(Value::Null);
     let validate = b.get("validate").and_then(Value::as_bool);
     let plugin = b.get("plugin").and_then(Value::as_bool).unwrap_or(false);
-    s.server.install(validate, b.get("gameFiles").and_then(Value::as_str), plugin, b.get("installDir").and_then(Value::as_str)).map_err(|e| fail(StatusCode::CONFLICT, e))?;
+    let confirm = b.get("confirm").and_then(Value::as_bool).unwrap_or(false);
+    s.server.install(validate, b.get("gameFiles").and_then(Value::as_str), plugin, b.get("installDir").and_then(Value::as_str), confirm).map_err(|e| fail(StatusCode::CONFLICT, e))?;
     Ok(Json(s.server.status()))
+}
+
+/// What POST /api/server/install with these choices (?gameFiles=&installDir=) deletes and moves, for the user to confirm.
+async fn server_install_plan(State(s): State<Arc<AppState>>, axum::extract::Query(q): axum::extract::Query<std::collections::HashMap<String, String>>) -> Json<Value> {
+    let (files, dir) = (q.get("gameFiles").cloned(), q.get("installDir").cloned().filter(|d| !d.is_empty()));
+    let srv = s.server.clone();
+    Json(tokio::task::spawn_blocking(move || srv.install_plan(files.as_deref(), dir.as_deref())).await.unwrap_or(Value::Null))
 }
 
 /// Free space for a folder the setup is about to use (the folder itself or the nearest one above it that exists).

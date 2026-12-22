@@ -65,6 +65,16 @@ class ES { constructor() {} addEventListener() {} close() {} }
   ok($("fppath").value === INST + "/new one" && $("fpnote").textContent.includes("made when the server is set up"), "a new folder name goes on the path: " + $("fppath").value);
   $("fpuse").click();
   ok($("fpdlg").hidden && $("setdir").value === INST + "/new one" && $("setgo").textContent === "Move the server", "Use this folder fills the folder: " + $("setdir").value);
+  $("setgo").click();
+  await until(() => !$("seterr").hidden, 5000, "a move into its own folder");
+  ok($("cfdlg").hidden && $("seterr").textContent.includes("inside"), "a move into the server's own folder says why, without asking: " + $("seterr").textContent);
+  type("setdir", INST + "-elsewhere"); $("setgo").click();
+  await until(() => !$("cfdlg").hidden, 5000, "the move asks first");
+  const cf = [...$("cflines").children].map(li => li.textContent);
+  ok(cf.length === 1 && cf[0].includes("Moves the server folder from " + INST + " to " + INST + "-elsewhere"), "the move says what it does before it starts: " + cf.join(" | "));
+  $("cfno").click();
+  await until(() => $("cfdlg").hidden && !$("setgo").disabled, 3000, "Cancel");
+  ok(!require("fs").existsSync(INST + "-elsewhere") && !(await (await fetch(BASE + "/api/server")).json()).installing, "Cancel moves nothing");
   type("setdir", INST);
   $("setcancel").click(); ok($("ssetup").hidden, "Cancel closes it");
   ok(!$("sstart").disabled, "Start is enabled after install");
