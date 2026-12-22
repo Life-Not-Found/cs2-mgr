@@ -385,7 +385,21 @@ the client stand-in. SteamCMD never opened a file in "c" for writing. Steps:
   before.
 - `tests/server/gamefiles_flow.py` covers the rest with a fake client: a CS2 update followed at the next start, Steam
   mid-update refused, switching to a separate copy and back.
-- **Untested:** Windows (symlinks need Developer Mode or admin), real Steam updating CS2 while the server runs.
+- **Untested:** real Steam updating CS2 while the server runs.
+
+**[tested] Windows: links do not work (fresh Windows 11 VM, CS2 1.42.0.2, 2026-12-22).** `cs2.exe -dedicated` run by
+hand in the server folder:
+
+| Layout | Result |
+|---|---|
+| every .vpk a symlink to the client (what the manager made) | `maps/de_dust2/world.vwrld ... requested but is not in the system`, CREATE_SERVER_FAILED |
+| `maps/de_dust2.vpk` a real copy, the rest links | de_dust2 loads; prefab worlds in the linked pak01 chunks fail the same way |
+| `maps/de_dust2.vpk` a symlink to a copy inside the server folder | fails like the first |
+| directory junction to the client's `game/csgo` as an extra `Game` search path | `core/pak01_dir.vpk` and `csgo/pak01_dir.vpk` are opened at fixed paths before gameinfo.gi; with a real `pak01_dir.vpk` in csgo the junction's pak01 fails to mount ("unexpected") |
+
+Only the index (`pak01_dir.vpk`, which carries small files inline) is read through a link. Windows reports a file
+symlink's size as 0 (PowerShell `Length`), the likeliest reason; not proven. Hardlinks would work but change the
+client's link count (ruled out above). So on Windows the manager copies every file from the client.
 
 ## Test scripts (`tests/research/`)
 

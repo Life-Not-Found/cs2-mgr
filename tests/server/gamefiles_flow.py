@@ -140,30 +140,33 @@ try:
     ok(snapshot(client) == before, "the client is unchanged after the moves")
     proc.terminate(); proc.wait(5)
 
-    # Windows without Developer Mode, played on Linux: CS2M_LINKS_ADMIN makes every link the manager tries refused, so
-    # the admin helper (this program as `__links`; on Windows through the admin prompt) has to make them
-    def daemon(mode, d):
-        p = subprocess.Popen([BIN, "--data-dir", d, "--bind", f"127.0.0.1:{port}"], env=dict(env, CS2M_LINKS_ADMIN=mode), stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
+    # The Windows way, played on Linux: CS2's Windows server reads no data through a linked .vpk, so there every file is
+    # copied (CS2M_GAMEFILES_COPY=1 does the same here). A folder an older version linked becomes copies at the next start.
+    def daemon(copy, d):
+        e = dict(env, CS2M_GAMEFILES_COPY="1") if copy else env
+        p = subprocess.Popen([BIN, "--data-dir", d, "--bind", f"127.0.0.1:{port}"], env=e, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
         wait(lambda: call("GET", "/api/health")[0] == 200, 5, "daemon up"); return p
     data2 = os.path.join(work, "data2"); inst2 = os.path.join(work, "server two")
-    proc = daemon("no", data2)
+    proc = daemon(False, data2)
     call("PUT", "/api/server/config", {"installDir": inst2, "steamcmd": FAKE, "capture": False, "autoUpdate": False})
     s = job({"gameFiles": "cs2"})
-    ok("asked for admin" in (s["install"]["error"] or "") and "Developer Mode" in s["install"]["error"], f"admin refused: setup stops and says what to do: {s['install']['error']}")
-    ok("asks you once now to allow" in log_text(), "the log said why Windows would ask")
-    ok(links(inst2) == [], "no links made")
+    ok(not s["install"]["error"] and len(links(inst2)) == 3, f"linked first, as an older Windows version did: {s['install']['error']}")
     proc.terminate(); proc.wait(5)
-    proc = daemon("1", data2)
-    s = job({"gameFiles": "cs2"})
-    ok(not s["install"]["error"] and len(links(inst2)) == 3, f"admin allowed: the helper made the links: {s['install']['error']}, {len(links(inst2))}")
-    ok("links made as admin" in log_text() and not os.path.exists(os.path.join(inst2, "cs2m-links.json")), "the log says so; the job file is gone")
-    put(os.path.join(client, "game/csgo/pak01_009.vpk"), b"NEW")
+    proc = daemon(True, data2)
+    ok(status()["gameFiles"]["links"] is False, "the status says the files are copies")
     code, _ = call("POST", "/api/server/start"); wait(lambda: status()["running"], 10, "start")
-    p9 = os.path.join(inst2, "game/csgo/pak01_009.vpk")
-    ok(os.path.isfile(p9) and not os.path.islink(p9) and "were copied, not linked" in log_text(), "a start never prompts: a new .vpk is copied, and the log says Update links it")
+    p0 = os.path.join(inst2, "game/csgo/pak01_000.vpk")
+    ok(code == 200 and links(inst2) == [] and os.path.isfile(p0) and open(p0, "rb").read() == open(os.path.join(client, "game/csgo/pak01_000.vpk"), "rb").read(),
+       "the start replaced the links with copies")
+    ok("copied from CS2" in log_text(), "the log says they were copied")
     call("POST", "/api/server/stop"); wait(lambda: not status()["running"], 15, "stop")
+    put(os.path.join(client, "game/csgo/pak01_009.vpk"), b"NEW")
+    cb = snapshot(client)
     s = job({"gameFiles": "cs2"})
-    ok(not s["install"]["error"] and os.path.islink(p9), f"Update from CS2 links it through the admin helper: {s['install']['error']}")
+    p9 = os.path.join(inst2, "game/csgo/pak01_009.vpk")
+    ok(not s["install"]["error"] and s["install"]["steps"] == ["Check your CS2", "Copy the game files"], f"Update from CS2 copies: {s['install']['error']} {s['install']['steps']}")
+    ok(os.path.isfile(p9) and not os.path.islink(p9) and open(p9, "rb").read() == b"NEW", "a new .vpk is copied")
+    ok(snapshot(client) == cb, "the client is unchanged by the copies")
 finally:
     proc.terminate(); proc.wait(5)
     shutil.rmtree(work, ignore_errors=True)

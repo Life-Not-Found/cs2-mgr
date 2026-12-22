@@ -1,7 +1,10 @@
 //! "Use the CS2 you play on": the server's game files come from the CS2 client installed on this PC instead of a
-//! separate 70 GB download. The server folder gets a symlink for every .vpk of the client (99% of the size) and its own
-//! copy of every other file. The client is only read: none of its files is written, renamed, deleted or hard-linked, so
-//! its contents, inodes, link counts and timestamps stay as they are.
+//! separate 70 GB download. On Linux the server folder gets a symlink for every .vpk of the client (99% of the size) and
+//! its own copy of every other file. On Windows every file is copied (no download, but the same 60 GB): CS2's Windows
+//! server reads no data through a linked .vpk, wherever the link points (fresh Windows 11 VM, 2026-12-22: de_dust2
+//! linked = "world.vwrld ... not in the system", a copy loads; a link to a copy inside the server folder fails too).
+//! The client is only read: none of its files is written, renamed, deleted or hard-linked, so its contents, inodes,
+//! link counts and timestamps stay as they are.
 //!
 //! Only .vpk files are links. CS2 opens them read-only and nothing writes them. Everything the server, the plugins or
 //! the manager write (gameinfo.gi, cfg/, the binaries, addons/) is the server's own copy, and every write here goes to a
@@ -137,23 +140,16 @@ pub struct Synced {
     pub copied_bytes: u64,
     /// Real .vpk files of an earlier separate copy that became links (bytes freed).
     pub freed_bytes: u64,
-    /// .vpk files copied because Windows refused links and the sync was not to ask for admin.
-    pub copied_vpks: usize,
-    /// Links made by the admin helper (Windows asked the user).
-    pub by_admin: usize,
+    /// .vpk files linked or copied: the game's content changed (gameinfo.gi, which the manager edits, is copied back at
+    /// every start and does not count).
+    pub vpks: usize,
 }
 
-/// What a sync does when Windows refuses links (no Developer Mode, manager not run as admin).
-pub enum Refused<'a> {
-    /// Ask Windows for admin (one prompt) and let the helper make them; the text goes to the log first.
-    Ask(&'a dyn Fn(&str)),
-    /// Copy those .vpk files instead (a start must not stop for a prompt; Update from CS2 links them later).
-    Copy,
+/// Are the client's .vpk files linked (Linux, macOS) or copied (Windows: its CS2 server cannot read through links)?
+/// CS2M_GAMEFILES_COPY=1 copies them anywhere, for tests of the Windows way.
+pub fn link_vpks() -> bool {
+    !cfg!(windows) && std::env::var("CS2M_GAMEFILES_COPY").map_or(true, |v| v != "1")
 }
-
-const LINKS_JOB: &str = "cs2m-links.json";
-const LINKS_OUT: &str = "cs2m-links-done.json";
-const ADMIN_REFUSED: &str = "Windows asked for admin to make the links and it was not given. Press the button again and choose Yes, turn on Developer Mode (Settings, System, For developers), or choose Download a separate copy.";
 
 /// Every file under the client's game/ folder, relative ("game/csgo/pak01_000.vpk"), with its metadata.
 fn client_files(client: &Path) -> Result<Vec<(String, std::fs::Metadata)>, String> {
@@ -220,12 +216,12 @@ fn remove(p: &Path, m: &std::fs::Metadata) -> std::io::Result<()> {
     }
 }
 
-/// Runs `f` until it works, up to 6 more times over about 1.5 s; a refusal for want of rights is final at once.
+/// Runs `f` until it works, up to 6 more times over about 1.5 s.
 fn retry(mut f: impl FnMut() -> std::io::Result<()>) -> std::io::Result<()> {
     let mut n = 0;
     loop {
         match f() {
-            Err(e) if !refused(&e) && n < 6 => {
+            Err(_) if n < 6 => {
                 n += 1;
                 std::thread::sleep(Duration::from_millis(25 << n.min(4)));
             }
@@ -262,182 +258,6 @@ fn link(target: &Path, dst: &Path) -> Result<(), String> {
     link_io(target, dst).map_err(|e| format!("could not make a link at {}: {e}", dst.display()))
 }
 
-/// Windows refused a link for want of the right to make them (ERROR_PRIVILEGE_NOT_HELD).
-fn refused(e: &std::io::Error) -> bool {
-    e.raw_os_error() == Some(1314) && (cfg!(windows) || force_refused())
-}
-
-/// For tests: CS2M_LINKS_ADMIN=1 acts as if Windows refused every link the manager makes itself, so the admin helper
-/// makes them (outside Windows it runs without a prompt, as the same user); =no also acts as if the user said no.
-fn force_refused() -> bool {
-    std::env::var("CS2M_LINKS_ADMIN").is_ok_and(|v| v == "1" || v == "no")
-}
-
-/// A link the manager makes itself: as `link_io`, or refused under CS2M_LINKS_ADMIN.
-fn try_link(target: &Path, dst: &Path) -> std::io::Result<()> {
-    if force_refused() {
-        return Err(std::io::Error::from_raw_os_error(1314));
-    }
-    link_io(target, dst)
-}
-
-fn is_vpk(p: &Path) -> bool {
-    p.extension().is_some_and(|x| x.eq_ignore_ascii_case("vpk"))
-}
-
-/// Has the admin helper make `links` ((path under `server`, target) pairs): writes them to a job file in the server
-/// folder and starts this program as `__links <server>` as admin (Windows shows its prompt), then reads its answer.
-pub fn links_as_admin(server: &Path, links: &[(String, PathBuf)]) -> Result<(), String> {
-    let (job, out) = (server.join(LINKS_JOB), server.join(LINKS_OUT));
-    let _ = std::fs::remove_file(&out);
-    std::fs::write(&job, serde_json::to_vec(&json!({ "links": links })).unwrap()).map_err(|e| format!("cannot write {}: {e}", job.display()))?;
-    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    let ran = run_as_admin(&exe, &["__links".to_string(), server.display().to_string()]);
-    let _ = std::fs::remove_file(&job);
-    let answer: Value = std::fs::read(&out).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(Value::Null);
-    let _ = std::fs::remove_file(&out);
-    if let Some(e) = answer.get("error").and_then(Value::as_str) {
-        return Err(e.to_string());
-    }
-    ran?;
-    if answer.get("made").and_then(Value::as_u64) != Some(links.len() as u64) {
-        return Err("the admin helper ended without making the links".into());
-    }
-    Ok(())
-}
-
-/// Outside Windows there is no prompt: only tests get here (CS2M_LINKS_ADMIN), and the helper runs as this user.
-#[cfg(not(windows))]
-fn run_as_admin(exe: &Path, args: &[String]) -> Result<(), String> {
-    if std::env::var("CS2M_LINKS_ADMIN").is_ok_and(|v| v == "no") {
-        return Err(ADMIN_REFUSED.into());
-    }
-    let st = std::process::Command::new(exe).args(args).status().map_err(|e| e.to_string())?;
-    if st.success() { Ok(()) } else { Err(format!("the link helper exited with {st}")) }
-}
-
-/// Starts `exe` as admin through Windows' prompt (ShellExecuteEx, verb runas, no window) and waits for it.
-#[cfg(windows)]
-fn run_as_admin(exe: &Path, args: &[String]) -> Result<(), String> {
-    use std::ffi::c_void;
-    use std::os::windows::ffi::OsStrExt;
-    #[repr(C)]
-    struct ShellExecuteInfoW {
-        size: u32,
-        mask: u32,
-        hwnd: isize,
-        verb: *const u16,
-        file: *const u16,
-        params: *const u16,
-        dir: *const u16,
-        show: i32,
-        inst: isize,
-        id_list: *mut c_void,
-        class: *const u16,
-        hkey_class: isize,
-        hotkey: u32,
-        icon: isize,
-        process: isize,
-    }
-    #[link(name = "shell32")]
-    extern "system" {
-        fn ShellExecuteExW(info: *mut ShellExecuteInfoW) -> i32;
-    }
-    #[link(name = "kernel32")]
-    extern "system" {
-        fn WaitForSingleObject(h: *mut c_void, ms: u32) -> u32;
-        fn GetExitCodeProcess(h: *mut c_void, code: *mut u32) -> i32;
-        fn CloseHandle(h: *mut c_void) -> i32;
-    }
-    const SEE_MASK_NOCLOSEPROCESS: u32 = 0x40;
-    const SEE_MASK_NOASYNC: u32 = 0x100;
-    let wide = |s: &std::ffi::OsStr| s.encode_wide().chain([0]).collect::<Vec<u16>>();
-    let line = args.iter().map(|a| crate::update::quote(a)).collect::<Vec<_>>().join(" ");
-    let (verb, file, params) = (wide("runas".as_ref()), wide(exe.as_os_str()), wide(line.as_ref()));
-    let mut info = ShellExecuteInfoW {
-        size: std::mem::size_of::<ShellExecuteInfoW>() as u32,
-        mask: SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC,
-        hwnd: 0,
-        verb: verb.as_ptr(),
-        file: file.as_ptr(),
-        params: params.as_ptr(),
-        dir: std::ptr::null(),
-        show: 0,
-        inst: 0,
-        id_list: std::ptr::null_mut(),
-        class: std::ptr::null(),
-        hkey_class: 0,
-        hotkey: 0,
-        icon: 0,
-        process: 0,
-    };
-    // SAFETY: the strings are zero-terminated and outlive the call; the struct is ShellExecuteExW's layout, sized.
-    if unsafe { ShellExecuteExW(&mut info) } == 0 {
-        let e = std::io::Error::last_os_error();
-        return Err(if e.raw_os_error() == Some(1223) { ADMIN_REFUSED.into() } else { format!("Windows could not start the link helper as admin: {e}") });
-    }
-    if info.process == 0 {
-        return Err("Windows started the link helper but gave no handle to wait on".into());
-    }
-    let mut code = 1u32;
-    // SAFETY: a process handle ShellExecuteExW opened for this call (NOCLOSEPROCESS); closed once.
-    unsafe {
-        let p = info.process as *mut c_void;
-        WaitForSingleObject(p, u32::MAX);
-        GetExitCodeProcess(p, &mut code);
-        CloseHandle(p);
-    }
-    if code == 0 { Ok(()) } else { Err(format!("the link helper exited with {code}")) }
-}
-
-/// `cs2-manager __links <server folder>`, which links_as_admin starts as admin: makes the links in the folder's job
-/// file and writes how it went beside it. It makes nothing but .vpk links under the folder's game/ to existing .vpk
-/// files outside the folder, through real folders only, and checks every one before making any.
-pub fn admin_links_main(server: Option<&String>) -> i32 {
-    let Some(server) = server.map(PathBuf::from) else { return 2 };
-    let res = admin_links(&server);
-    let answer = match &res { Ok(n) => json!({ "made": n }), Err(e) => json!({ "error": e }) };
-    if server.is_dir() {
-        let _ = std::fs::write(server.join(LINKS_OUT), answer.to_string());
-    }
-    if res.is_ok() { 0 } else { 1 }
-}
-
-fn admin_links(server: &Path) -> Result<usize, String> {
-    if !server.is_absolute() || !server.is_dir() {
-        return Err(format!("{} is not a folder", server.display()));
-    }
-    let job: Value = std::fs::read(server.join(LINKS_JOB)).ok().and_then(|b| serde_json::from_slice(&b).ok()).ok_or("no link list in the server folder")?;
-    let links: Vec<(String, PathBuf)> = job.get("links").cloned().and_then(|l| serde_json::from_value(l).ok()).ok_or("the link list cannot be read")?;
-    for (rel, target) in &links {
-        admin_link_ok(server, rel, target)?;
-    }
-    for (rel, target) in &links {
-        link(target, &under(server, rel))?;
-    }
-    Ok(links.len())
-}
-
-fn admin_link_ok(server: &Path, rel: &str, target: &Path) -> Result<(), String> {
-    use std::path::Component;
-    let r = Path::new(rel);
-    let refuse = || Err(format!("refused to link {rel} to {}", target.display()));
-    let mut parts = r.components();
-    if parts.next() != Some(Component::Normal("game".as_ref())) || !r.components().all(|c| matches!(c, Component::Normal(_))) || !is_vpk(r) {
-        return refuse();
-    }
-    let dst = under(server, rel);
-    let Some(parent) = dst.parent().filter(|p| p.is_dir()) else { return refuse() };
-    no_link_dirs(server, parent)?;
-    if std::fs::symlink_metadata(&dst).is_ok_and(|m| m.is_dir()) {
-        return refuse();
-    }
-    if !target.is_absolute() || !is_vpk(target) || !std::fs::metadata(target).is_ok_and(|m| m.is_file()) || resolved(target).starts_with(resolved(server)) {
-        return refuse();
-    }
-    Ok(())
-}
-
 /// Copies `src` to `dst` through a temporary name, keeping its modification time (how later syncs see it is current).
 fn copy(src: &Path, dst: &Path, modified: Option<std::time::SystemTime>) -> Result<u64, String> {
     let tmp = tmp_of(dst);
@@ -452,34 +272,69 @@ fn copy(src: &Path, dst: &Path, modified: Option<std::time::SystemTime>) -> Resu
     Ok(n)
 }
 
-/// Makes the server folder match the client: links for .vpk files, copies of the rest, and removes the files an
-/// earlier sync made that the client no longer has. Fast when nothing changed (it compares sizes and times).
-/// `progress(done, total)` is called as it goes.
-#[cfg(test)]
-pub fn sync(client: &Client, server: &Path, progress: &dyn Fn(usize, usize)) -> Result<Synced, String> {
-    sync_with(client, server, progress, Refused::Copy)
+/// The client's folder as links should name it.
+fn client_dir(client: &Client) -> PathBuf {
+    plain(&client.dir.canonicalize().unwrap_or_else(|_| client.dir.clone()))
 }
 
-/// `sync`, saying what to do when Windows refuses links.
-pub fn sync_with(client: &Client, server: &Path, progress: &dyn Fn(usize, usize), on_refused: Refused) -> Result<Synced, String> {
+/// Is the server's copy of a client file current (same size and time)? A link never is a copy.
+fn current(have: Option<&std::fs::Metadata>, meta: &std::fs::Metadata) -> bool {
+    have.is_some_and(|m| m.is_file() && m.len() == meta.len() && m.modified().ok() == meta.modified().ok())
+}
+
+/// Will this file be a copy (not a link)? `link`: .vpk files are linked (link_vpks).
+fn copied(rel: &str, links: bool) -> bool {
+    !rel.ends_with(".vpk") || !links
+}
+
+/// How many bytes a sync would copy now: a start that has much to copy runs it as a job with progress instead.
+pub fn pending_bytes(client: &Client, server: &Path) -> u64 {
+    pending(client, server, link_vpks())
+}
+
+fn pending(client: &Client, server: &Path, links: bool) -> u64 {
+    let Ok(files) = client_files(&client_dir(client)) else { return 0 };
+    files.iter()
+        .filter(|(rel, _)| copied(rel, links) && !KEEP_SERVERS.contains(&rel.as_str()))
+        .filter(|(rel, meta)| !current(std::fs::symlink_metadata(under(server, rel)).ok().as_ref(), meta))
+        .map(|(_, meta)| meta.len())
+        .sum()
+}
+
+/// Makes the server folder match the client: links for .vpk files (copies on Windows), copies of the rest, and removes
+/// the files an earlier sync made that the client no longer has. Fast when nothing changed (it compares sizes and
+/// times). `progress(done, total)` is called as it goes, in bytes copied.
+pub fn sync(client: &Client, server: &Path, progress: &dyn Fn(u64, u64)) -> Result<Synced, String> {
+    sync_as(client, server, progress, link_vpks())
+}
+
+fn sync_as(client: &Client, server: &Path, progress: &dyn Fn(u64, u64), links: bool) -> Result<Synced, String> {
     if let Some(p) = &client.problem {
         return Err(format!("CS2 at {}: {p}", client.dir.display()));
     }
-    let cdir = plain(&client.dir.canonicalize().unwrap_or_else(|_| client.dir.clone()));
+    let cdir = client_dir(client);
     let sdir = server.canonicalize().unwrap_or_else(|_| server.to_path_buf());
     if sdir.starts_with(&cdir) || cdir.starts_with(&sdir) {
         return Err("the server folder cannot be inside the CS2 install (or the other way round)".into());
     }
     std::fs::create_dir_all(server).map_err(|e| format!("cannot create {}: {e}", server.display()))?;
     let files = client_files(&cdir)?;
+    let need = pending(client, server, links);
+    if !links {
+        if let Ok(free) = fs2::available_space(server) {
+            if free < need + (1 << 30) {
+                return Err(format!("not enough disk space for the copy of CS2's files: {} GB free, {} GB needed", free >> 30, (need >> 30) + 1));
+            }
+        }
+    }
     let before: Vec<String> = mark(server).and_then(|m| m.get("files").cloned()).and_then(|f| serde_json::from_value(f).ok()).unwrap_or_default();
     let mut s = Synced::default();
-    let total = files.len();
-    let mut no_rights = false;
-    let mut for_admin: Vec<(String, PathBuf)> = Vec::new();
-    for (k, (rel, meta)) in files.iter().enumerate() {
-        if k % 50 == 0 {
-            progress(k, total);
+    let mut last = 0u64;
+    progress(0, need);
+    for (rel, meta) in &files {
+        if s.copied_bytes - last > 64 << 20 {
+            last = s.copied_bytes;
+            progress(last.min(need), need);
         }
         let src = under(&cdir, rel);
         let dst = under(server, rel);
@@ -488,54 +343,31 @@ pub fn sync_with(client: &Client, server: &Path, progress: &dyn Fn(usize, usize)
             std::fs::create_dir_all(parent).map_err(|e| format!("cannot create {}: {e}", parent.display()))?;
         }
         let have = std::fs::symlink_metadata(&dst).ok();
-        if rel.ends_with(".vpk") {
+        if !copied(rel, links) {
             if have.as_ref().is_some_and(|m| m.file_type().is_symlink()) && links_to(&dst, &src) {
                 continue;
             }
-            let was = have.as_ref().filter(|m| m.is_file()).map_or(0, |m| m.len());
-            if !no_rights {
-                match try_link(&src, &dst) {
-                    Ok(()) => {
-                        s.freed_bytes += was;
-                        s.linked += 1;
-                        continue;
-                    }
-                    Err(e) if refused(&e) => no_rights = true,
-                    Err(e) => return Err(format!("could not make a link at {}: {e}", dst.display())),
-                }
-            }
-            match on_refused {
-                Refused::Ask(_) => {
-                    s.freed_bytes += was;
-                    for_admin.push((rel.clone(), src.clone()));
-                }
-                Refused::Copy => {
-                    if have.as_ref().is_some_and(|m| m.is_file() && m.len() == meta.len() && m.modified().ok() == meta.modified().ok()) {
-                        continue;
-                    }
-                    s.copied_bytes += copy(&src, &dst, meta.modified().ok())?;
-                    s.copied_vpks += 1;
-                }
-            }
-        } else {
-            if KEEP_SERVERS.contains(&rel.as_str()) && have.as_ref().is_some_and(|m| m.is_file()) {
-                continue;
-            }
-            let current = have.as_ref().is_some_and(|m| m.is_file() && m.len() == meta.len() && m.modified().ok() == meta.modified().ok());
-            if current {
-                continue;
-            }
-            s.copied_bytes += copy(&src, &dst, meta.modified().ok())?;
-            s.copied += 1;
+            s.freed_bytes += have.as_ref().filter(|m| m.is_file()).map_or(0, |m| m.len());
+            link(&src, &dst)?;
+            s.linked += 1;
+            s.vpks += 1;
+            continue;
         }
+        if KEEP_SERVERS.contains(&rel.as_str()) && have.as_ref().is_some_and(|m| m.is_file()) {
+            continue;
+        }
+        if current(have.as_ref(), meta) {
+            continue;
+        }
+        // a link from before (Windows: an older version linked .vpk files) goes; the copy takes its place
+        if let Some(m) = have.as_ref().filter(|m| m.file_type().is_symlink()) {
+            retry(|| remove(&dst, m)).map_err(|e| format!("could not remove the link {}: {e}", dst.display()))?;
+        }
+        s.copied_bytes += copy(&src, &dst, meta.modified().ok())?;
+        s.copied += 1;
+        s.vpks += rel.ends_with(".vpk") as usize;
     }
-    progress(total, total);
-    if let (Refused::Ask(say), false) = (&on_refused, for_admin.is_empty()) {
-        say(&format!("Windows lets only admins and Developer Mode make links: it asks you once now to allow {} links to CS2's files.", for_admin.len()));
-        links_as_admin(server, &for_admin)?;
-        s.linked += for_admin.len();
-        s.by_admin = for_admin.len();
-    }
+    progress(need, need);
     let now: std::collections::HashSet<&str> = files.iter().map(|(r, _)| r.as_str()).collect();
     for rel in before.iter().filter(|r| !now.contains(r.as_str())) {
         let p = under(server, rel);
@@ -549,7 +381,7 @@ pub fn sync_with(client: &Client, server: &Path, progress: &dyn Fn(usize, usize)
     let m = json!({ "client": cdir, "version": client.version, "build": client.build, "files": list });
     let tmp = server.join(format!("{MARK}.tmp"));
     std::fs::write(&tmp, serde_json::to_vec(&m).unwrap()).and_then(|_| std::fs::rename(&tmp, server.join(MARK))).map_err(|e| e.to_string())?;
-    check(server)?;
+    check_as(server, links)?;
     Ok(s)
 }
 
@@ -565,8 +397,9 @@ fn no_link_dirs(server: &Path, dir: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// The rule that keeps the client safe: under game/, only .vpk files may be links. Run after each sync and before a start.
-pub fn check(server: &Path) -> Result<(), String> {
+/// The rule that keeps the client safe: under game/, only .vpk files may be links (where CS2 cannot read through them,
+/// none: `links` false). Run at the end of every sync, so before every start on the CS2's files.
+fn check_as(server: &Path, links: bool) -> Result<(), String> {
     let mut stack = vec![server.join("game")];
     while let Some(d) = stack.pop() {
         let Ok(rd) = std::fs::read_dir(&d) else { continue };
@@ -574,6 +407,9 @@ pub fn check(server: &Path) -> Result<(), String> {
             let Ok(m) = std::fs::symlink_metadata(e.path()) else { continue };
             let name = e.file_name().to_string_lossy().to_string();
             if m.file_type().is_symlink() {
+                if name.ends_with(".vpk") && !links {
+                    return Err(format!("{} is a link, and CS2 on Windows cannot read its game files through links. Choose Update from CS2 on the Server page: it copies them.", e.path().display()));
+                }
                 // a Workshop folder may be linked on purpose (shared downloads); everything else must not be
                 if name.ends_with(".vpk") && std::fs::metadata(e.path()).is_err() {
                     let to = std::fs::read_link(e.path()).map(|t| t.display().to_string()).unwrap_or_default();
@@ -590,10 +426,13 @@ pub fn check(server: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Can `dir` hold links? FAT and exFAT drives cannot (Windows refusing for want of rights is fine: links_as_admin). Makes `dir` if it is missing
-/// and tries one link inside it, removed again.
+/// Can `dir` hold links? FAT and exFAT drives cannot. Makes `dir` if it is missing and tries one link inside it, removed
+/// again. Where .vpk files are copied (Windows) any folder will do.
 pub fn links_work(dir: &Path) -> Result<(), String> {
     std::fs::create_dir_all(dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
+    if !link_vpks() {
+        return Ok(());
+    }
     let probe = dir.join(".cs2m-linktest");
     let at = dir.join(".cs2m-linktest.link");
     let _ = std::fs::remove_file(&at);
@@ -601,12 +440,7 @@ pub fn links_work(dir: &Path) -> Result<(), String> {
     let r = make_link(&probe, &at);
     let _ = std::fs::remove_file(&at);
     let _ = std::fs::remove_file(&probe);
-    match r {
-        // no right to make links (Windows without Developer Mode): the admin prompt takes care of that
-        Err(e) if refused(&e) => Ok(()),
-        Err(e) => Err(format!("{} is on a drive that cannot hold links ({e}; FAT and exFAT drives cannot). Choose a folder on another drive (NTFS on Windows), or Download a separate copy.", dir.display())),
-        Ok(()) => Ok(()),
-    }
+    r.map_err(|e| format!("{} is on a drive that cannot hold links ({e}; FAT and exFAT drives cannot). Choose a folder on another drive, or Download a separate copy.", dir.display()))
 }
 
 /// `p` with links in the part that exists resolved, for comparing folders that may not exist yet.
@@ -663,11 +497,11 @@ fn tree(dir: &Path) -> Vec<(PathBuf, std::fs::Metadata)> {
 /// Moves the server folder. On the same drive that is a rename. Across drives everything is copied (links stay links
 /// to the same files, times kept so later syncs see the copies are current), then the old folder is removed; a copy
 /// that fails is removed again and the old folder stays. Returns true when it copied. `progress(done, total)` in bytes.
-pub fn move_server(from: &Path, to: &Path, progress: &dyn Fn(u64, u64), say: &dyn Fn(&str)) -> Result<bool, String> {
-    move_tree(from, to, progress, say, true)
+pub fn move_server(from: &Path, to: &Path, progress: &dyn Fn(u64, u64)) -> Result<bool, String> {
+    move_tree(from, to, progress, true)
 }
 
-fn move_tree(from: &Path, to: &Path, progress: &dyn Fn(u64, u64), say: &dyn Fn(&str), rename: bool) -> Result<bool, String> {
+fn move_tree(from: &Path, to: &Path, progress: &dyn Fn(u64, u64), rename: bool) -> Result<bool, String> {
     can_move(from, to)?;
     if let Some(up) = to.parent() {
         std::fs::create_dir_all(up).map_err(|e| format!("cannot create {}: {e}", up.display()))?;
@@ -687,7 +521,6 @@ fn move_tree(from: &Path, to: &Path, progress: &dyn Fn(u64, u64), say: &dyn Fn(&
         std::fs::create_dir_all(to).map_err(|e| format!("cannot create {}: {e}", to.display()))?;
         let mut done = 0u64;
         let mut last = 0u64;
-        let mut for_admin: Vec<(String, PathBuf)> = Vec::new();
         for (p, m) in &all {
             let rel = p.strip_prefix(from).map_err(|e| e.to_string())?;
             let dst = to.join(rel);
@@ -696,16 +529,11 @@ fn move_tree(from: &Path, to: &Path, progress: &dyn Fn(u64, u64), say: &dyn Fn(&
             }
             if m.file_type().is_symlink() {
                 let target = std::fs::read_link(p).map_err(|e| format!("cannot read the link {}: {e}", p.display()))?;
-                let file = !std::fs::metadata(p).is_ok_and(|t| t.is_dir());
                 #[cfg(windows)]
-                let made = if file { try_link(&target, &dst) } else { std::os::windows::fs::symlink_dir(&target, &dst) };
+                let made = if !std::fs::metadata(p).is_ok_and(|t| t.is_dir()) { make_link(&target, &dst) } else { std::os::windows::fs::symlink_dir(&target, &dst) };
                 #[cfg(not(windows))]
-                let made = if file { try_link(&target, &dst) } else { make_link(&target, &dst) };
-                match made {
-                    Ok(()) => {}
-                    Err(e) if refused(&e) && file => for_admin.push((rel.to_string_lossy().replace('\\', "/"), target)),
-                    Err(e) => return Err(format!("could not make a link at {}: {e}", dst.display())),
-                }
+                let made = make_link(&target, &dst);
+                made.map_err(|e| format!("could not make a link at {}: {e}", dst.display()))?;
             } else if m.is_dir() {
                 std::fs::create_dir_all(&dst).map_err(|e| format!("cannot create {}: {e}", dst.display()))?;
             } else if m.is_file() {
@@ -721,10 +549,6 @@ fn move_tree(from: &Path, to: &Path, progress: &dyn Fn(u64, u64), say: &dyn Fn(&
             }
         }
         progress(total, total);
-        if !for_admin.is_empty() {
-            say(&format!("Windows lets only admins and Developer Mode make links: it asks you once now to allow {} links in the new folder.", for_admin.len()));
-            links_as_admin(to, &for_admin)?;
-        }
         Ok(())
     })();
     if let Err(e) = res {
@@ -842,12 +666,12 @@ mod tests {
         assert_eq!((u.linked, u.removed), (1, 1));
         assert!(!server.join("game/csgo/maps/de_dust2.vpk").exists());
         assert_eq!(std::fs::read_to_string(server.join("game/csgo/steam.inf")).unwrap(), "PatchVersion=1.42.0.3\n");
-        check(&server).unwrap();
+        check_as(&server, true).unwrap();
         // a link that is not a .vpk is refused
         #[cfg(unix)]
         {
             std::os::unix::fs::symlink(cdir.join("game/csgo/gameinfo.gi"), server.join("game/csgo/x.cfg")).unwrap();
-            assert!(check(&server).is_err());
+            assert!(check_as(&server, true).is_err());
             std::fs::remove_file(server.join("game/csgo/x.cfg")).unwrap();
         }
         // back to a separate copy: links go, copies stay
@@ -869,13 +693,13 @@ mod tests {
             sync(&c, &from, &|_, _| {}).unwrap();
             std::fs::write(from.join("game/csgo/cfg/server.cfg"), "hostname mine").unwrap();
             assert!(can_move(&from, &from.join("x")).is_err(), "not into itself");
-            assert_eq!(move_tree(&from, &to, &|_, _| {}, &|_| {}, rename).unwrap(), !rename);
+            assert_eq!(move_tree(&from, &to, &|_, _| {}, rename).unwrap(), !rename);
             assert!(!from.exists(), "{name}: old folder gone");
             let vpk = to.join("game/csgo/pak01_dir.vpk");
             assert!(std::fs::symlink_metadata(&vpk).unwrap().file_type().is_symlink(), "{name}: still a link");
             assert_eq!(std::fs::read_link(&vpk).unwrap(), cdir.canonicalize().unwrap().join("game/csgo/pak01_dir.vpk"));
             assert_eq!(std::fs::read_to_string(to.join("game/csgo/cfg/server.cfg")).unwrap(), "hostname mine");
-            check(&to).unwrap();
+            check_as(&to, true).unwrap();
             assert_eq!(sync(&c, &to, &|_, _| {}).unwrap().copied, 0, "{name}: copies kept their times");
             let busy = root.join("busy");
             std::fs::create_dir_all(&busy).unwrap();
@@ -887,38 +711,35 @@ mod tests {
     }
 
     #[test]
-    fn the_admin_helper_makes_only_vpk_links_into_game() {
-        let root = std::env::temp_dir().join(format!("cs2m-admin-{}", std::process::id()));
+    fn copies_everything_where_cs2_cannot_read_links() {
+        // the Windows way: CS2's Windows server reads no data through a linked .vpk
+        let root = std::env::temp_dir().join(format!("cs2m-copyall-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let cdir = fake_client(&root);
+        let c = inspect(&cdir);
+        let before = snapshot(&root.join("lib"));
         let server = root.join("srv");
-        std::fs::create_dir_all(server.join("game/csgo/maps")).unwrap();
-        std::fs::create_dir_all(server.join("game/csgo/sub")).unwrap();
-        std::fs::write(server.join("own.vpk"), "x").unwrap();
-        let vpk = cdir.join("game/csgo/pak01_000.vpk");
-        assert!(admin_link_ok(&server, "game/csgo/pak01_000.vpk", &vpk).is_ok());
-        for (rel, target, why) in [
-            ("game/csgo/gameinfo.gi", vpk.clone(), "only .vpk names"),
-            ("game/csgo/../../x.vpk", vpk.clone(), "no .."),
-            ("cfg/x.vpk", vpk.clone(), "only under game/"),
-            ("game/csgo/new/x.vpk", vpk.clone(), "only into folders that exist"),
-            ("game/csgo/sub", vpk.clone(), "never over a folder"),
-            ("game/csgo/a.vpk", cdir.join("game/csgo/gameinfo.gi"), "only to .vpk files"),
-            ("game/csgo/a.vpk", cdir.join("game/csgo/missing.vpk"), "only to files that exist"),
-            ("game/csgo/a.vpk", server.join("own.vpk"), "never into the server folder itself"),
-        ] {
-            assert!(admin_link_ok(&server, rel, &target).is_err(), "{why}");
+        // an older version's links are replaced by copies
+        sync_as(&c, &server, &|_, _| {}, true).unwrap();
+        assert!(check_as(&server, false).is_err(), "a .vpk link is refused where CS2 cannot read through it");
+        assert!(pending(&c, &server, false) > 0 && pending(&c, &server, true) == 0);
+        let s = sync_as(&c, &server, &|_, _| {}, false).unwrap();
+        assert_eq!(s.linked, 0);
+        assert!(s.copied >= 3, "{s:?}");
+        for p in ["game/csgo/pak01_000.vpk", "game/csgo/pak01_dir.vpk", "game/csgo/maps/de_dust2.vpk", "game/csgo/gameinfo.gi"] {
+            assert!(std::fs::symlink_metadata(server.join(p)).unwrap().is_file(), "{p} must be a copy");
         }
-        #[cfg(unix)]
-        {
-            std::os::unix::fs::symlink(cdir.join("game/csgo"), server.join("game/linked")).unwrap();
-            assert!(admin_link_ok(&server, "game/linked/pak01_000.vpk", &vpk).is_err(), "never through a linked folder");
-        }
-        std::fs::write(server.join(LINKS_JOB), serde_json::to_vec(&json!({ "links": [["game/csgo/pak01_000.vpk", vpk], ["game/csgo/x.cfg", vpk]] })).unwrap()).unwrap();
-        assert!(admin_links(&server).is_err() && !server.join("game/csgo/pak01_000.vpk").exists(), "one bad entry: nothing made");
-        std::fs::write(server.join(LINKS_JOB), serde_json::to_vec(&json!({ "links": [["game/csgo/pak01_000.vpk", vpk]] })).unwrap()).unwrap();
-        assert_eq!(admin_links(&server).unwrap(), 1);
-        assert_eq!(std::fs::read_link(server.join("game/csgo/pak01_000.vpk")).unwrap(), vpk);
+        assert_eq!(std::fs::read_to_string(server.join("game/csgo/pak01_000.vpk")).unwrap(), "PAK0");
+        check_as(&server, false).unwrap();
+        assert_eq!(pending(&c, &server, false), 0);
+        assert_eq!(sync_as(&c, &server, &|_, _| {}, false).unwrap().copied, 0, "nothing changed: nothing copied");
+        // a CS2 update: only the changed file is copied
+        std::fs::write(cdir.join("game/csgo/pak01_001.vpk"), "NEW").unwrap();
+        assert_eq!(pending(&c, &server, false), 3);
+        assert_eq!(sync_as(&c, &server, &|_, _| {}, false).unwrap().copied, 1);
+        assert_eq!(std::fs::read_to_string(server.join("game/csgo/pak01_001.vpk")).unwrap(), "NEW");
+        std::fs::remove_file(cdir.join("game/csgo/pak01_001.vpk")).unwrap();
+        assert_eq!(before, snapshot(&root.join("lib")), "client unchanged");
         let _ = std::fs::remove_dir_all(&root);
     }
 

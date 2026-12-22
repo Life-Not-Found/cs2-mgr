@@ -20,15 +20,13 @@ mod host;
 use std::{net::SocketAddr, sync::Arc};
 
 fn main() {
-    let args: Vec<String> = std::env::args().skip(1).collect();
     // The server host (host.rs) is this binary run as `cs2-manager __host <run dir> -- <server command>`.
     #[cfg(unix)]
-    if args.first().map(String::as_str) == Some("__host") {
-        std::process::exit(host::main(&args[1..]));
-    }
-    // Windows: links to CS2's files made as admin, started through Windows' prompt (gamefiles::links_as_admin).
-    if args.first().map(String::as_str) == Some("__links") {
-        std::process::exit(gamefiles::admin_links_main(args.get(1)));
+    {
+        let args: Vec<String> = std::env::args().skip(1).collect();
+        if args.first().map(String::as_str) == Some("__host") {
+            std::process::exit(host::main(&args[1..]));
+        }
     }
     tokio::runtime::Builder::new_multi_thread().enable_all().build().expect("tokio runtime").block_on(start());
 }

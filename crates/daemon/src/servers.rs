@@ -361,7 +361,10 @@ fn find_in_path(name: &str) -> Option<PathBuf> {
 
 // The setup's steps, as the Server page lists them.
 const CHECK_STEP: &str = "Check your CS2";
-const LINK_STEP: &str = "Link the game files";
+/// Linking on Linux; on Windows the .vpk files are copied too (gamefiles::link_vpks).
+fn link_step() -> &'static str {
+    if crate::gamefiles::link_vpks() { "Link the game files" } else { "Copy the game files" }
+}
 const STEAMCMD_STEP: &str = "Get SteamCMD";
 const DOWNLOAD_STEP: &str = "Download the server";
 const MOVE_STEP: &str = "Move the server files";
@@ -1003,6 +1006,8 @@ impl ServerHub {
                 "version": patch_version(&cfg.install_dir).map(|v| v.0),
                 "cs2": crate::gamefiles::find().map(|c| c.json()),
                 "linkedFrom": crate::gamefiles::mark(&cfg.install_dir).and_then(|m| m.get("client").cloned()),
+                // .vpk files linked (false on Windows: copied, CS2 there reads nothing through links)
+                "links": crate::gamefiles::link_vpks(),
             },
             "running": g.run.is_some(),
             "pid": g.run.as_ref().map(|r| r.pid),
@@ -1160,7 +1165,7 @@ impl ServerHub {
         if move_to.is_some() && !shared {
             steps.push(MOVE_STEP.into());
         }
-        steps.extend(if shared { [CHECK_STEP, LINK_STEP] } else { [STEAMCMD_STEP, DOWNLOAD_STEP] }.map(String::from));
+        steps.extend(if shared { [CHECK_STEP, link_step()] } else { [STEAMCMD_STEP, DOWNLOAD_STEP] }.map(String::from));
         if move_to.is_some() && shared {
             steps.push(MOVE_STEP.into());
         }
@@ -1197,7 +1202,7 @@ impl ServerHub {
             if total > 0 {
                 g.install.percent = Some(done as f32 * 100.0 / total as f32);
             }
-        }, &|m| hub.admin_prompt(m))).await.map_err(|e| e.to_string())??;
+        })).await.map_err(|e| e.to_string())??;
         let mut cfg = self.cfg();
         cfg.install_dir = to.clone();
         self.save_cfg(cfg)?;
@@ -1206,14 +1211,6 @@ impl ServerHub {
             self.push("manager", format!("Some files in {} could not be removed; delete that folder yourself.", from.display()));
         }
         Ok(())
-    }
-
-    /// Windows is about to ask the user for admin (gamefiles::links_as_admin): the log says why, the page shows it.
-    fn admin_prompt(&self, why: &str) {
-        self.push("manager", why);
-        let mut g = self.inner.lock().unwrap();
-        g.install.phase = "admin".into();
-        g.install.percent = None;
     }
 
     /// Marks the step named `step` (one of the job's steps) as the one running.
@@ -1227,7 +1224,8 @@ impl ServerHub {
         g.install.bytes = None;
     }
 
-    /// The server's game files from the CS2 on this PC (gamefiles.rs): links for .vpk files, copies of the rest.
+    /// The server's game files from the CS2 on this PC (gamefiles.rs): links for .vpk files (copies on Windows),
+    /// copies of the rest.
     async fn do_link(self: &Arc<Self>) -> Result<(), String> {
         let cfg = self.cfg();
         self.set_step(CHECK_STEP, "checking CS2");
@@ -1236,7 +1234,8 @@ impl ServerHub {
         if let Some(p) = &client.problem {
             return Err(format!("CS2 at {} cannot be used: {p}", client.dir.display()));
         }
-        if let Some(free) = free_gb(&cfg.install_dir) {
+        // a copy of everything (Windows) checks its own size; links need little
+        if let (true, Some(free)) = (crate::gamefiles::link_vpks(), free_gb(&cfg.install_dir)) {
             if free < 2 {
                 return Err(format!("not enough disk space: {free} GB free, about 2 GB needed"));
             }
@@ -1244,41 +1243,39 @@ impl ServerHub {
         let d = cfg.install_dir.clone();
         tokio::task::spawn_blocking(move || crate::gamefiles::links_work(&d)).await.map_err(|e| e.to_string())??;
         self.push("manager", format!("Using CS2 {} at {}", client.version.as_deref().unwrap_or("?"), client.dir.display()));
-        self.set_step(LINK_STEP, "linking");
-        let n = self.sync_files(&cfg, client, true).await?;
+        self.set_step(link_step(), if crate::gamefiles::link_vpks() { "linking" } else { "copying" });
+        let (n, _) = self.sync_files(&cfg, client).await?;
         self.push("manager", n);
         Ok(())
     }
 
-    /// Runs gamefiles::sync with progress; returns what it did, in words. `ask`: when Windows refuses links, ask for
-    /// admin (setup, Update from CS2); otherwise (a start) copy those .vpk files.
-    async fn sync_files(self: &Arc<Self>, cfg: &ServerConfig, client: crate::gamefiles::Client, ask: bool) -> Result<String, String> {
+    /// Runs gamefiles::sync with progress; returns what it did, in words, and whether it changed anything.
+    async fn sync_files(self: &Arc<Self>, cfg: &ServerConfig, client: crate::gamefiles::Client) -> Result<(String, bool), String> {
         let hub = self.clone();
         let dir = cfg.install_dir.clone();
         let s = tokio::task::spawn_blocking(move || {
-            let say = |m: &str| hub.admin_prompt(m);
-            let on = if ask { crate::gamefiles::Refused::Ask(&say) } else { crate::gamefiles::Refused::Copy };
-            crate::gamefiles::sync_with(&client, &dir, &|done, total| {
+            crate::gamefiles::sync(&client, &dir, &|done, total| {
+                let mut g = hub.inner.lock().unwrap();
                 if total > 0 {
-                    hub.inner.lock().unwrap().install.percent = Some(done as f32 * 100.0 / total as f32);
+                    g.install.percent = Some(done as f32 * 100.0 / total as f32);
                 }
-            }, on)
+                // the page shows GB, speed and time left for a big copy (Windows)
+                g.install.bytes = (total > 256 << 20).then_some((done, total));
+            })
         }).await.map_err(|e| e.to_string())??;
-        if s.copied_vpks > 0 {
-            self.push("manager", format!("{} new .vpk files were copied, not linked: Windows lets only admins make links. Update from CS2 (Server files) links them, with one admin prompt.", s.copied_vpks));
-        }
         let mb = |b: u64| (b as f64 / 1e6).round() as u64;
-        let mut out = format!("Game files: {} linked to CS2, {} copied ({} MB)", s.linked, s.copied, mb(s.copied_bytes));
+        let mut out = if crate::gamefiles::link_vpks() {
+            format!("Game files: {} linked to CS2, {} copied ({} MB)", s.linked, s.copied, mb(s.copied_bytes))
+        } else {
+            format!("Game files: {} copied from CS2 ({} MB)", s.copied, mb(s.copied_bytes))
+        };
         if s.removed > 0 {
             out += &format!(", {} removed", s.removed);
-        }
-        if s.by_admin > 0 {
-            out += &format!(" ({} links made as admin)", s.by_admin);
         }
         if s.freed_bytes > 0 {
             out += &format!(". The separate copy's {} GB of .vpk files are links now (that space is free).", s.freed_bytes / 1_000_000_000);
         }
-        Ok(out)
+        Ok((out, s.vpks + s.removed > 0))
     }
 
     async fn add_plugin(self: &Arc<Self>) -> Result<(), String> {
@@ -1452,7 +1449,7 @@ impl ServerHub {
             return Some("The game port is in use: another CS2 server (perhaps one left running by an earlier run of the manager) holds it. Stop that one, or change the port.".into());
         }
         if t.contains("no space left") || t.contains("0x202") || t.contains("disk write failure") {
-            return Some(if self.cfg().game_files == "cs2" { "The disk looks full. A server on your CS2's files needs about 2 GB free.".into() } else { "The disk looks full. The server needs about 75 GB free.".into() });
+            return Some(if self.cfg().game_files == "cs2" && crate::gamefiles::link_vpks() { "The disk looks full. A server on your CS2's files needs about 2 GB free.".into() } else { "The disk looks full. The server needs about 75 GB free.".into() });
         }
         if t.contains("failed to load module") && t.contains("steamclient") {
             return Some(if cfg!(windows) { "Install the Steam client on this PC; the server loads steamclient64.dll from it.".into() } else { "The server could not load steamclient.so. The manager links it from Steam (~/.local/share/Steam/linux64) or SteamCMD: open Steam once, or set the SteamCMD path under Server files.".into() });
@@ -1518,10 +1515,23 @@ impl ServerHub {
             if let Some(p) = &client.problem {
                 return Err(format!("the server uses the game files of CS2 at {}, which cannot be used right now: {p}", client.dir.display()));
             }
+            // Much to copy (Windows, after a CS2 update): as a job with progress, then the start.
+            if check_update {
+                let (c, d) = (client.clone(), cfg.install_dir.clone());
+                let pending = tokio::task::spawn_blocking(move || crate::gamefiles::pending_bytes(&c, &d)).await.unwrap_or(0);
+                if pending > 1 << 30 {
+                    self.push("manager", format!("{} GB of CS2's files changed since the server last took them: copying them before the start", pending / 1_000_000_000));
+                    self.install(Some(false), None, false, None)?;
+                    tokio::spawn(self.clone().start_after_update(plan, map_override));
+                    return Ok(());
+                }
+            }
             let before = patch_version(&cfg.install_dir).map(|v| v.0);
-            let msg = self.sync_files(&cfg, client.clone(), false).await?;
+            let (msg, changed) = self.sync_files(&cfg, client.clone()).await?;
             if before != client.version {
                 self.push("manager", format!("{msg} (CS2 {} now).", client.version.as_deref().unwrap_or("?")));
+            } else if changed {
+                self.push("manager", msg);
             }
             if check_update && cfg.auto_update {
                 if let Some((label, v)) = patch_version(&cfg.install_dir) {
