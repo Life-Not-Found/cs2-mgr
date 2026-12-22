@@ -7,8 +7,8 @@ namespace CaptureThrows;
 
 /// <summary>
 /// /spawns shows a blue circle on the floor at every spawn a round can start a team on (each team's spawns of the
-/// lowest priority: CS2 fills those first, so a 5v5 starts there; de_dust2 has 5 for CT, 15 for T), with a short line the
-/// way the spawn faces. /spawns all shows every spawn point (the others are used only when more players join). Press E
+/// lowest priority: CS2 fills those first, so a 5v5 starts there; de_dust2 has 5 for CT, 15 for T). A circle is a fan of
+/// wedges (beams that widen from the centre to the edge), so it reads as solid. /spawns all shows every spawn point (the others are used only when more players join). Press E
 /// (use) standing in a circle or looking at one: you are put exactly on that spawn, facing its way, as a round puts you
 /// there (at the spawn's own height, dropping to the floor), for lineups thrown right from spawn. Only players who turned
 /// it on are sent the lines (one set for the map). /spawns again turns it off.
@@ -16,7 +16,7 @@ namespace CaptureThrows;
 public partial class CaptureThrowsPlugin
 {
   private const float SpawnRadius = 16f, SpawnReach = 2000f, SpawnAimSlack = 24f;
-  private const int SpawnSides = 12;
+  private const int SpawnSides = 16;
   private static readonly Color SpawnColor = Color.FromArgb(255, 60, 140, 255);
 
   /// <summary>A spawn point: numbered per team, Match = a round can start someone there.</summary>
@@ -120,13 +120,10 @@ public partial class CaptureThrowsPlugin
   private static Drawn Circles(IEnumerable<Spawn> spawns)
   {
     var d = new Drawn(null!, "spawns", new(), new());
+    // each wedge is as wide at the edge as the gap to the next one, and a little more, so they overlap
+    var edge = 2 * MathF.PI * SpawnRadius / SpawnSides * 1.2f;
     foreach (var s in spawns)
-    {
-      var ring = Trail.Ring(s.Floor, SpawnRadius, SpawnSides);
-      for (var i = 0; i < ring.Count; i++) Line(d, ring[i], ring[(i + 1) % ring.Count], SpawnColor, 1.5f);
-      var yaw = s.Yaw * MathF.PI / 180f;
-      Line(d, s.Floor, new[] { s.Floor[0] + MathF.Cos(yaw) * SpawnRadius * 2, s.Floor[1] + MathF.Sin(yaw) * SpawnRadius * 2, s.Floor[2] }, SpawnColor, 1.5f);
-    }
+      foreach (var p in Trail.Ring(s.Floor, SpawnRadius, SpawnSides)) Line(d, s.Floor, p, SpawnColor, 0.5f, edge);
     return d;
   }
 
