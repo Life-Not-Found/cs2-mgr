@@ -41,7 +41,7 @@ public class CaptureThrowsConfig : BasePluginConfig
 public partial class CaptureThrowsPlugin : BasePlugin, IPluginConfig<CaptureThrowsConfig>
 {
     public override string ModuleName => "CaptureThrows";
-    public override string ModuleVersion => "0.67.0";
+    public override string ModuleVersion => "0.67.1";
     public override string ModuleAuthor => "cs2-manager";
     public override string ModuleDescription => "Records lineups for CS2 Manager";
 
@@ -199,7 +199,7 @@ public partial class CaptureThrowsPlugin : BasePlugin, IPluginConfig<CaptureThro
             if (ConVar.Find("sv_cheats")?.GetPrimitiveValue<bool>() != true) { p!.PrintToChat(Tag + "Rethrow works in the Practice gamemode."); return; }
             // After the command, like /clear: work inside it counts against the client's time budget.
             Server.NextFrame(() => Server.ExecuteCommand("sv_rethrow_last_grenade"));
-            p!.PrintToChat(Tag + "Rethrowing your last grenade.");
+            p!.PrintToChat(Tag + "Rethrowing your last grenade." + (Allowed(p!) ? " It is not recorded: /s keeps the one you threw." : ""));
         }));
         AddCommand("css_rcon", "Run a server command (full admins)", OnRcon);
         AddCommand("css_cs2m_reload_admins", "Reload CS2 Manager's admins (server console only)", OnReloadAdmins);
@@ -417,6 +417,12 @@ public partial class CaptureThrowsPlugin : BasePlugin, IPluginConfig<CaptureThro
         if (!player.IsValid || !player.PlayerPawn.IsValid || player.PlayerPawn.Value == null) return;
         if (player.IsBot && !Config.IncludeBots) return;
         var st = State(player);
+        // Only a grenade that left the hand counts. /rethrow (sv_rethrow_last_grenade) makes one with the same thrower
+        // but nothing in hand: read as a throw it took the player's position, aim and movement at that moment and
+        // replaced the real throw that /s keeps (and counted as a trainer hit). Each hold makes one projectile.
+        var h = st.LastHold != null && Server.CurrentTime - st.LastHold.At < 0.5f ? st.LastHold : null;
+        if (h == null) return;
+        st.LastHold = null;
         var record = Allowed(player);   // kept for /save (sent only then)...
         var train = TrainingLineup(player, type);   // ...or counted for the trainer
         if (!record && train == null) return;
@@ -438,13 +444,12 @@ public partial class CaptureThrowsPlugin : BasePlugin, IPluginConfig<CaptureThro
         var pos = (rel.X == 0 && rel.Y == 0 && rel.Z == 0) ? p.AbsOrigin! : rel;
         var v0 = (launch.X == 0 && launch.Y == 0 && launch.Z == 0) ? p.AbsVelocity : launch;
 
-        // Technique: from the last tick the grenade was held (fresh, under half a second old), else from now.
-        var h = st.LastHold != null && Server.CurrentTime - st.LastHold.At < 0.5f ? st.LastHold : null;
-        var onGround = h?.OnGround ?? ((PlayerFlags)pawn.Flags).HasFlag(PlayerFlags.FL_ONGROUND);
-        var hv = h?.Vel ?? new[] { vel.X, vel.Y, vel.Z };
+        // Technique: from the last tick the grenade was held.
+        var onGround = h.OnGround;
+        var hv = h.Vel;
         // W can also be tapped after the click is let go, just before the grenade leaves the hand: the faster one counts.
         if (vel.X * vel.X + vel.Y * vel.Y > hv[0] * hv[0] + hv[1] * hv[1]) hv = new[] { vel.X, vel.Y, vel.Z };
-        var tech = Technique(h?.Strength, h?.JumpThrow ?? false, onGround, ducked || (h?.Ducked ?? false), hv, st.Run?.Tap(hv, ang.Y));
+        var tech = Technique(h.Strength, h.JumpThrow, onGround, ducked || h.Ducked, hv, st.Run?.Tap(hv, ang.Y));
         // Tap W and running throws: the lineup is where the run-up started, not where the grenade left the hand.
         var from = new[] { origin.X, origin.Y, origin.Z };
         var run = st.Run is { TooFar: false } ru ? ru : null;
@@ -577,7 +582,9 @@ public partial class CaptureThrowsPlugin : BasePlugin, IPluginConfig<CaptureThro
             var d = (l[0] - x) * (l[0] - x) + (l[1] - y) * (l[1] - y) + (l[2] - z) * (l[2] - z);
             if (d < bestDist) { bestDist = d; best = f; }
         }
-        if (best == null) return HookResult.Continue;
+        // A grenade that is not tracked (a /rethrow) can burst while a tracked one of the same player flies: only the
+        // tracked grenade's own burst is near its last point (sampled every 2 ticks, under 40 units apart).
+        if (best == null || bestDist > 200f * 200f) return HookResult.Continue;
         _flights.Remove(best.Index);
         var flight = Server.CurrentTime - best.Start;
         best.Path.Add(new[] { x, y, z, flight });
