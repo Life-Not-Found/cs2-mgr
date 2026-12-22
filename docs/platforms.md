@@ -11,8 +11,10 @@ those parts as a first-run checklist.
     only read: nothing in its folder is written, renamed, deleted or hard-linked, so Steam's file check and VAC see it
     exactly as before. Each start brings over what Steam changed, so the server is always your CS2's version; it cannot
     update on its own, so after a CS2 update open Steam once. Not possible with the Windows version of CS2 run through
-    Proton on Linux (no Linux server program in it). On Windows, making links needs Developer Mode (Settings, System,
-    For developers) unless the manager runs as administrator. Research and tests: docs/server-install-research.md.
+    Proton on Linux (no Linux server program in it). On Windows only admins (or Developer Mode) may make links, so setup asks
+    once for admin (the Windows prompt); a small helper, the manager itself run as admin, makes only those links. With
+    Developer Mode on there is no prompt. A start never prompts: a .vpk Steam added since is copied until the next
+    Update from CS2 links it. Research and tests: docs/server-install-research.md.
   - **Download a separate copy**: about 70 GB through SteamCMD; keep 75 GB free. The page shows the free space.
 - The server folder can be on any drive, also a different one from your CS2 (links work across drives). With your
   CS2's files the drive must allow links: not FAT or exFAT. Server files, Change, with another folder moves an

@@ -1131,7 +1131,7 @@ impl ServerHub {
             if total > 0 {
                 g.install.percent = Some(done as f32 * 100.0 / total as f32);
             }
-        })).await.map_err(|e| e.to_string())??;
+        }, &|m| hub.admin_prompt(m))).await.map_err(|e| e.to_string())??;
         let mut cfg = self.cfg();
         cfg.install_dir = to.clone();
         self.save_cfg(cfg)?;
@@ -1140,6 +1140,14 @@ impl ServerHub {
             self.push("manager", format!("Some files in {} could not be removed; delete that folder yourself.", from.display()));
         }
         Ok(())
+    }
+
+    /// Windows is about to ask the user for admin (gamefiles::links_as_admin): the log says why, the page shows it.
+    fn admin_prompt(&self, why: &str) {
+        self.push("manager", why);
+        let mut g = self.inner.lock().unwrap();
+        g.install.phase = "admin".into();
+        g.install.percent = None;
     }
 
     /// Marks the step named `step` (one of the job's steps) as the one running.
@@ -1171,24 +1179,35 @@ impl ServerHub {
         tokio::task::spawn_blocking(move || crate::gamefiles::links_work(&d)).await.map_err(|e| e.to_string())??;
         self.push("manager", format!("Using CS2 {} at {}", client.version.as_deref().unwrap_or("?"), client.dir.display()));
         self.set_step(LINK_STEP, "linking");
-        let n = self.sync_files(&cfg, client).await?;
+        let n = self.sync_files(&cfg, client, true).await?;
         self.push("manager", n);
         Ok(())
     }
 
-    /// Runs gamefiles::sync with progress; returns what it did, in words.
-    async fn sync_files(self: &Arc<Self>, cfg: &ServerConfig, client: crate::gamefiles::Client) -> Result<String, String> {
+    /// Runs gamefiles::sync with progress; returns what it did, in words. `ask`: when Windows refuses links, ask for
+    /// admin (setup, Update from CS2); otherwise (a start) copy those .vpk files.
+    async fn sync_files(self: &Arc<Self>, cfg: &ServerConfig, client: crate::gamefiles::Client, ask: bool) -> Result<String, String> {
         let hub = self.clone();
         let dir = cfg.install_dir.clone();
-        let s = tokio::task::spawn_blocking(move || crate::gamefiles::sync(&client, &dir, &|done, total| {
-            if total > 0 {
-                hub.inner.lock().unwrap().install.percent = Some(done as f32 * 100.0 / total as f32);
-            }
-        })).await.map_err(|e| e.to_string())??;
+        let s = tokio::task::spawn_blocking(move || {
+            let say = |m: &str| hub.admin_prompt(m);
+            let on = if ask { crate::gamefiles::Refused::Ask(&say) } else { crate::gamefiles::Refused::Copy };
+            crate::gamefiles::sync_with(&client, &dir, &|done, total| {
+                if total > 0 {
+                    hub.inner.lock().unwrap().install.percent = Some(done as f32 * 100.0 / total as f32);
+                }
+            }, on)
+        }).await.map_err(|e| e.to_string())??;
+        if s.copied_vpks > 0 {
+            self.push("manager", format!("{} new .vpk files were copied, not linked: Windows lets only admins make links. Update from CS2 (Server files) links them, with one admin prompt.", s.copied_vpks));
+        }
         let mb = |b: u64| (b as f64 / 1e6).round() as u64;
         let mut out = format!("Game files: {} linked to CS2, {} copied ({} MB)", s.linked, s.copied, mb(s.copied_bytes));
         if s.removed > 0 {
             out += &format!(", {} removed", s.removed);
+        }
+        if s.by_admin > 0 {
+            out += &format!(" ({} links made as admin)", s.by_admin);
         }
         if s.freed_bytes > 0 {
             out += &format!(". The separate copy's {} GB of .vpk files are links now (that space is free).", s.freed_bytes / 1_000_000_000);
@@ -1434,7 +1453,7 @@ impl ServerHub {
                 return Err(format!("the server uses the game files of CS2 at {}, which cannot be used right now: {p}", client.dir.display()));
             }
             let before = patch_version(&cfg.install_dir).map(|v| v.0);
-            let msg = self.sync_files(&cfg, client.clone()).await?;
+            let msg = self.sync_files(&cfg, client.clone(), false).await?;
             if before != client.version {
                 self.push("manager", format!("{msg} (CS2 {} now).", client.version.as_deref().unwrap_or("?")));
             }

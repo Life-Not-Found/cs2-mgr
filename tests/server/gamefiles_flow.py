@@ -138,6 +138,32 @@ try:
     ok(not s["install"]["error"] and s["install"]["steps"] == ["Move the server files", "Get SteamCMD", "Download the server"] and links(s["config"]["installDir"]) == [],
        f"to a separate copy in another folder: moved first, then downloaded there: {s['install']['error']} {s['install']['steps']}")
     ok(snapshot(client) == before, "the client is unchanged after the moves")
+    proc.terminate(); proc.wait(5)
+
+    # Windows without Developer Mode, played on Linux: CS2M_LINKS_ADMIN makes every link the manager tries refused, so
+    # the admin helper (this program as `__links`; on Windows through the admin prompt) has to make them
+    def daemon(mode, d):
+        p = subprocess.Popen([BIN, "--data-dir", d, "--bind", f"127.0.0.1:{port}"], env=dict(env, CS2M_LINKS_ADMIN=mode), stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
+        wait(lambda: call("GET", "/api/health")[0] == 200, 5, "daemon up"); return p
+    data2 = os.path.join(work, "data2"); inst2 = os.path.join(work, "server two")
+    proc = daemon("no", data2)
+    call("PUT", "/api/server/config", {"installDir": inst2, "steamcmd": FAKE, "capture": False, "autoUpdate": False})
+    s = job({"gameFiles": "cs2"})
+    ok("asked for admin" in (s["install"]["error"] or "") and "Developer Mode" in s["install"]["error"], f"admin refused: setup stops and says what to do: {s['install']['error']}")
+    ok("asks you once now to allow" in log_text(), "the log said why Windows would ask")
+    ok(links(inst2) == [], "no links made")
+    proc.terminate(); proc.wait(5)
+    proc = daemon("1", data2)
+    s = job({"gameFiles": "cs2"})
+    ok(not s["install"]["error"] and len(links(inst2)) == 3, f"admin allowed: the helper made the links: {s['install']['error']}, {len(links(inst2))}")
+    ok("links made as admin" in log_text() and not os.path.exists(os.path.join(inst2, "cs2m-links.json")), "the log says so; the job file is gone")
+    put(os.path.join(client, "game/csgo/pak01_009.vpk"), b"NEW")
+    code, _ = call("POST", "/api/server/start"); wait(lambda: status()["running"], 10, "start")
+    p9 = os.path.join(inst2, "game/csgo/pak01_009.vpk")
+    ok(os.path.isfile(p9) and not os.path.islink(p9) and "were copied, not linked" in log_text(), "a start never prompts: a new .vpk is copied, and the log says Update links it")
+    call("POST", "/api/server/stop"); wait(lambda: not status()["running"], 15, "stop")
+    s = job({"gameFiles": "cs2"})
+    ok(not s["install"]["error"] and os.path.islink(p9), f"Update from CS2 links it through the admin helper: {s['install']['error']}")
 finally:
     proc.terminate(); proc.wait(5)
     shutil.rmtree(work, ignore_errors=True)

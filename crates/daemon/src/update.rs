@@ -147,7 +147,7 @@ fn start(exe: &Path, args: &[String]) -> Result<(), String> {
 
 /// One argument of a Windows command line, the way programs read it back.
 #[cfg(any(windows, test))]
-fn quote(a: &str) -> String {
+pub(crate) fn quote(a: &str) -> String {
     if !a.is_empty() && !a.contains([' ', '\t', '"']) {
         return a.into();
     }
