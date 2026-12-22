@@ -93,12 +93,11 @@ public partial class CaptureThrowsPlugin
   }
 
   /// <summary>A line just above the floor.</summary>
-  private static void Line(Drawn d, float[] a, float[] b, Color color, float width, float? endWidth = null)
+  private static void Line(Drawn d, float[] a, float[] b, Color color, float width)
   {
     if (Utilities.CreateEntityByName<CBeam>("beam") is not { IsValid: true } beam) return;
     beam.Render = color;
-    beam.Width = width;
-    beam.EndWidth = endWidth ?? width;
+    beam.Width = beam.EndWidth = width;
     beam.Teleport(new Vector(a[0], a[1], a[2] + 2), new QAngle(0, 0, 0), new Vector(0, 0, 0));
     (beam.EndPos.X, beam.EndPos.Y, beam.EndPos.Z) = (b[0], b[1], b[2] + 2);
     beam.DispatchSpawn();

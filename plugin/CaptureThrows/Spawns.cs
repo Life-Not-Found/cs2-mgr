@@ -7,17 +7,25 @@ namespace CaptureThrows;
 
 /// <summary>
 /// /spawns shows a blue circle on the floor at every spawn a round can start a team on (each team's spawns of the
-/// lowest priority: CS2 fills those first, so a 5v5 starts there; de_dust2 has 5 for CT, 15 for T). A circle is a fan of
-/// wedges (beams that widen from the centre to the edge), so it reads as solid. /spawns all shows every spawn point (the others are used only when more players join). Press E
+/// lowest priority: CS2 fills those first, so a 5v5 starts there; de_dust2 has 5 for CT, 15 for T). A circle is one
+/// point_worldtext showing "●" (U+25CF, in CS2's own Noto Sans) laid flat on the floor: solid, one entity per spawn, no
+/// addon. /spawns all shows every spawn point (the others are used only when more players join). Press E
 /// (use) standing in a circle or looking at one: you are put exactly on that spawn, facing its way, as a round puts you
 /// there (at the spawn's own height, dropping to the floor), for lineups thrown right from spawn. Only players who turned
-/// it on are sent the lines (one set for the map). /spawns again turns it off.
+/// it on are sent the circles (one set for the map). /spawns again turns it off.
 /// </summary>
 public partial class CaptureThrowsPlugin
 {
   private const float SpawnRadius = 16f, SpawnReach = 2000f, SpawnAimSlack = 24f;
-  private const int SpawnSides = 16;
   private static readonly Color SpawnColor = Color.FromArgb(255, 60, 140, 255);
+  // Noto Sans' "●" (measured from game/csgo/panorama/fonts/notosans-regular.ttf): 0.43 em wide, centred in its advance, its
+  // centre 0.282 em above the baseline; the line box (ascent 1.069, descent 0.293 em) centres 0.388 em above it, so with
+  // vertical centring the dot sits 0.106 em below the entity: the entity goes that much the other way (text up = +Y at
+  // angles 0 0 0, which lie flat, facing up).
+  private const float DotEm = 0.43f, DotLow = 0.106f, DotFontPx = 100f;
+
+  /// <summary>The circles drawn: their entities and entity numbers (for CheckTransmit).</summary>
+  private sealed record Discs(List<CHandle<CPointWorldText>> Ents, List<int> Indexes);
 
   /// <summary>A spawn point: numbered per team, Match = a round can start someone there.</summary>
   private sealed record Spawn(int Number, string Team, float[] Pos, float Yaw, float[] Floor, int Priority, bool Match);
@@ -26,7 +34,7 @@ public partial class CaptureThrowsPlugin
   private readonly HashSet<ulong> _usePressed = new();
   private readonly Dictionary<ulong, float> _spawnUsed = new();
   private List<Spawn>? _spawns;
-  private Drawn? _spawnBeams, _extraBeams;   // the match spawns' lines, and the others'
+  private Discs? _spawnDiscs, _extraDiscs;   // the match spawns' circles, and the others'
 
   private void LoadSpawns()
   {
@@ -40,10 +48,10 @@ public partial class CaptureThrowsPlugin
       foreach (var s in Spawns())
         Console.WriteLine($"[CaptureThrows] spawn {s.Team} {s.Number} at {string.Join(" ", s.Pos.Select(v => v.ToString("0.0")))} yaw {s.Yaw:0} floor {s.Floor[2]:0.0} priority {s.Priority}{(s.Match ? " match" : "")}");
       DrawSpawns(true);
-      Console.WriteLine($"[CaptureThrows] spawns: {Spawns().Count} ({Spawns().Count(s => s.Match)} match), lines {(_spawnBeams?.Beams.Count ?? 0) + (_extraBeams?.Beams.Count ?? 0)}");
-      AddTimer(5f, () => { RemoveSpawnBeams(); RedrawSpawns(); Console.WriteLine($"[CaptureThrows] lines left {Utilities.FindAllEntitiesByDesignerName<CBeam>("beam").Count()}"); });
+      Console.WriteLine($"[CaptureThrows] spawns: {Spawns().Count} ({Spawns().Count(s => s.Match)} match), circles {new[] { _spawnDiscs, _extraDiscs }.Sum(d => d?.Ents.Count(e => e.Value is { IsValid: true }) ?? 0)}");
+      AddTimer(5f, () => { RemoveSpawnDiscs(); RedrawSpawns(); Console.WriteLine($"[CaptureThrows] circles left {Utilities.FindAllEntitiesByDesignerName<CPointWorldText>("point_worldtext").Count()}"); });
     });
-    RegisterListener<Listeners.OnMapStart>(_ => { _spawns = null; _spawnBeams = _extraBeams = null; _spawnsOn.Clear(); });
+    RegisterListener<Listeners.OnMapStart>(_ => { _spawns = null; _spawnDiscs = _extraDiscs = null; _spawnsOn.Clear(); });
     RegisterEventHandler<EventPlayerDisconnect>((e, _) =>
     {
       if (e.Userid is { IsValid: true } p && _spawnsOn.Remove(p.SteamID)) RedrawSpawns();
@@ -51,13 +59,13 @@ public partial class CaptureThrowsPlugin
     });
     RegisterListener<Listeners.CheckTransmit>(infos =>
     {
-      if (_spawnBeams == null && _extraBeams == null) return;
+      if (_spawnDiscs == null && _extraDiscs == null) return;
       foreach (var (info, player) in infos)
       {
         var all = false;
         var on = player is { IsValid: true } && _spawnsOn.TryGetValue(player.SteamID, out all);
-        if (!on && _spawnBeams is { } m) foreach (var i in m.Indexes) info.TransmitEntities.Remove(i);
-        if (!all && _extraBeams is { } x) foreach (var i in x.Indexes) info.TransmitEntities.Remove(i);
+        if (!on && _spawnDiscs is { } m) foreach (var i in m.Indexes) info.TransmitEntities.Remove(i);
+        if (!all && _extraDiscs is { } x) foreach (var i in x.Indexes) info.TransmitEntities.Remove(i);
       }
     });
   }
@@ -107,40 +115,56 @@ public partial class CaptureThrowsPlugin
   {
     var want = _spawnsOn.Count > 0;
     var wantAll = _spawnsOn.ContainsValue(true);
-    if (want != (_spawnBeams != null) || wantAll != (_extraBeams != null)) DrawSpawns(wantAll, want);
+    if (want != (_spawnDiscs != null) || wantAll != (_extraDiscs != null)) DrawSpawns(wantAll, want);
   }
 
   private void DrawSpawns(bool all, bool match = true)
   {
-    RemoveSpawnBeams();
-    if (match) _spawnBeams = Circles(Spawns().Where(s => s.Match));
-    if (all) _extraBeams = Circles(Spawns().Where(s => !s.Match));
+    RemoveSpawnDiscs();
+    if (match) _spawnDiscs = Circles(Spawns().Where(s => s.Match));
+    if (all) _extraDiscs = Circles(Spawns().Where(s => !s.Match));
   }
 
-  private static Drawn Circles(IEnumerable<Spawn> spawns)
+  private static Discs Circles(IEnumerable<Spawn> spawns)
   {
-    var d = new Drawn(null!, "spawns", new(), new());
-    // each wedge is as wide at the edge as the gap to the next one, and a little more, so they overlap
-    var edge = 2 * MathF.PI * SpawnRadius / SpawnSides * 1.2f;
+    var d = new Discs(new(), new());
+    var unitsPerPx = SpawnRadius * 2 / (DotEm * DotFontPx);
     foreach (var s in spawns)
-      foreach (var p in Trail.Ring(s.Floor, SpawnRadius, SpawnSides)) Line(d, s.Floor, p, SpawnColor, 0.5f, edge);
+    {
+      if (Utilities.CreateEntityByName<CPointWorldText>("point_worldtext") is not { IsValid: true } t) continue;
+      t.MessageText = "\u25CF";
+      t.FontName = "Noto Sans";
+      t.FontSize = DotFontPx;
+      t.WorldUnitsPerPx = unitsPerPx;
+      t.Color = SpawnColor;
+      t.Fullbright = true;
+      t.Enabled = true;
+      t.DrawBackground = false;
+      t.JustifyHorizontal = PointWorldTextJustifyHorizontal_t.POINT_WORLD_TEXT_JUSTIFY_HORIZONTAL_CENTER;
+      t.JustifyVertical = PointWorldTextJustifyVertical_t.POINT_WORLD_TEXT_JUSTIFY_VERTICAL_CENTER;
+      t.ReorientMode = PointWorldTextReorientMode_t.POINT_WORLD_TEXT_REORIENT_NONE;
+      t.DispatchSpawn();
+      t.Teleport(new Vector(s.Floor[0], s.Floor[1] + DotLow * DotFontPx * unitsPerPx, s.Floor[2] + 1), new QAngle(0, 0, 0), new Vector(0, 0, 0));
+      d.Ents.Add(new CHandle<CPointWorldText>(t.EntityHandle.Raw));
+      d.Indexes.Add((int)t.Index);
+    }
     return d;
   }
 
-  private void RemoveSpawnBeams()
+  private void RemoveSpawnDiscs()
   {
-    foreach (var d in new[] { _spawnBeams, _extraBeams })
-      if (d != null) foreach (var b in d.Beams) if (b.Value is { IsValid: true } beam) beam.Remove();
-    _spawnBeams = _extraBeams = null;
+    foreach (var d in new[] { _spawnDiscs, _extraDiscs })
+      if (d != null) foreach (var e in d.Ents) if (e.Value is { IsValid: true } ent) ent.Remove();
+    _spawnDiscs = _extraDiscs = null;
   }
 
-  /// <summary>Every tick: puts the lines back after a round restart took them, and answers E.</summary>
+  /// <summary>Every tick: puts the circles back after a round restart took them, and answers E.</summary>
   private void SpawnsTick()
   {
     if (_spawnsOn.Count == 0) return;
-    if (new[] { _spawnBeams, _extraBeams }.Any(d => d != null && d.Beams.Any(b => b.Value is not { IsValid: true })))
+    if (new[] { _spawnDiscs, _extraDiscs }.Any(d => d != null && d.Ents.Any(e => e.Value is not { IsValid: true })))
     {
-      RemoveSpawnBeams();
+      RemoveSpawnDiscs();
       RedrawSpawns();
     }
     foreach (var (id, all) in _spawnsOn)
