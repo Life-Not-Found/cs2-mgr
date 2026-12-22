@@ -12,7 +12,7 @@ namespace CaptureThrows;
 /// </summary>
 public partial class CaptureThrowsPlugin
 {
-  public FakeConVar<string> CmdNoclip = new("cs2m_cmd_noclip", "/noclip, /waypoint, /w: 0 nobody, 1 everyone, 2 admins", "1");
+  public FakeConVar<string> CmdNoclip = new("cs2m_cmd_noclip", "/noclip, /waypoint, /w, /spawns: 0 nobody, 1 everyone, 2 admins", "1");
   public FakeConVar<string> CmdClear = new("cs2m_cmd_clear", "/clear: 0 nobody, 1 everyone, 2 admins", "1");
   public FakeConVar<string> CmdRethrow = new("cs2m_cmd_rethrow", "/rethrow, /last: 0 nobody, 1 everyone, 2 admins", "1");
   public FakeConVar<string> CmdBots = new("cs2m_cmd_bots", "/bot, /crouchbot, /boost, /kickbot, /k: 0 nobody, 1 everyone, 2 admins", "1");
@@ -25,7 +25,7 @@ public partial class CaptureThrowsPlugin
   /// <summary>The switch for a command (without css_ or /), or null when it has none.</summary>
   private FakeConVar<string>? CmdSwitch(string cmd) => cmd switch
   {
-    "noclip" or "nc" or "waypoint" or "w" => CmdNoclip,
+    "noclip" or "nc" or "waypoint" or "w" or "spawns" => CmdNoclip,
     "clear" => CmdClear,
     "rethrow" or "last" => CmdRethrow,
     "bot" or "crouchbot" or "boost" or "kickbot" or "k" => CmdBots,

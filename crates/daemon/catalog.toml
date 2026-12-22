@@ -1397,7 +1397,7 @@ group = "Voice"
 # true/false read as 1/0.
 
 [settings.cs2m_cmd_noclip]
-label = "/noclip, /waypoint, /w (get around)"
+label = "/noclip, /waypoint, /w, /spawns (get around)"
 type = "enum"
 default = 1
 apply = "live"

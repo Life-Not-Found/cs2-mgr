@@ -29,6 +29,7 @@ who is connected (`POST /api/server/players`).
 | | A boost that ends crouched (0.5 s or more, typing `/s` may stand you up) only counts crouched; "Ends crouched" in the manager changes that for any jump or boost |
 | `/train [lineups/jumps/boosts] easy/medium/hard`, `/train mode` | difficulty for you, kept for each of the three, over server restarts too (`difficulty.json` beside the plugin's config) (without a name: the one you are training); `mode` shows them. The gamemode's defaults: `cs2m_train_mode`, `cs2m_train_mode_jumps`, `cs2m_train_mode_boosts` |
 | `/waypoint`, `/w` | remember where you stand and look (one spot, until the map changes), and go back to it. During a `/rec`, `/w` starts the try again: a skill jump or boost then starts exactly at the waypoint (so does a `/rec` started on it), and a finished try still counts when no other jump follows |
+| `/spawns [all]` | a blue circle on the floor at every spawn a round can start a team on (each team's lowest `priority`: CS2 fills those first; de_dust2: 5 CT, 15 T), with a short line the way it faces; `all`: every spawn point, also the ones used only when more players join. Press E standing in one or looking at one (up to 2000 units) and you stand exactly on that spawn (its own height, dropping to the floor as at a round start), facing its way, for lineups thrown right from spawn. Only players who turned it on see them; the same command again hides them (Spawns.cs). Test: `css_cs2m_spawns` (server console) lists them and draws them for 5 s |
 | `/noclip`, `/nc` | fly through walls, toggle (no `sv_cheats` needed) |
 | `/bot` | an enemy bot where you stand with the weapon you hold (a knife for the bomb) that takes no damage; with `cs2m_bot_killable 1` it can be killed, god mode or not, and is back on its spot after `cs2m_bot_respawn` seconds (Bots.cs). It cannot fire (its next attack is pushed ten minutes ahead, renewed every half second), frozen, back on that spot at every respawn. Players can walk through it until nobody is inside it (debris collision group, then its own again) |
 | `/kickbot`, `/k [all]` | kick the bot you aim at (any bot, within about 12 degrees); `all`: every bot placed with `/bot` |
@@ -52,7 +53,7 @@ back on), `cs2m_spawn_health` = health and max health at spawn (100 leaves CS2's
 Who may use which commands (plugin 0.35, server settings group "Player commands", per gamemode): `cs2m_cmd_<group>`
 0 = nobody (admins too: "switched off in this gamemode"), 1 = everyone on the server, 2 = admins only (anyone on the
 manager's list with Lineups or Full admin: "for admins in this gamemode"). /menu leaves out what the player may not use.
-Groups: `noclip` (/noclip, /nc, /waypoint, /w), `clear`, `rethrow` (/rethrow, /last), `bots` (/bot, /kickbot, /k, /crouchbot, /boost),
+Groups: `noclip` (/noclip, /nc, /waypoint, /w, /spawns), `clear`, `rethrow` (/rethrow, /last), `bots` (/bot, /kickbot, /k, /crouchbot, /boost),
 `god`, `lineups` (/lineups, /l, /l1-/l99), `trainer` (/train), `record` (/rec, /s's keeping of a throw, /save, /name), `maps`
 (/map). All default to 1; the starter Competitive and Casual gamemodes set all but `maps` to 2. `record` at 1 still
 means admins only when the manager's "Who can record lineups" is "Only admins" (`RequireAdmin`). `/menu`, `/s`, `/c`

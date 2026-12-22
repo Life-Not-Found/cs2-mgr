@@ -41,7 +41,7 @@ public class CaptureThrowsConfig : BasePluginConfig
 public partial class CaptureThrowsPlugin : BasePlugin, IPluginConfig<CaptureThrowsConfig>
 {
     public override string ModuleName => "CaptureThrows";
-    public override string ModuleVersion => "0.65.8";
+    public override string ModuleVersion => "0.66.0";
     public override string ModuleAuthor => "cs2-manager";
     public override string ModuleDescription => "Records lineups for CS2 Manager";
 
@@ -216,6 +216,7 @@ public partial class CaptureThrowsPlugin : BasePlugin, IPluginConfig<CaptureThro
         LoadAccess();
         LoadProphunt();
         LoadVote();
+        LoadSpawns();
         _managedAdmins = ReadManagedAdmins();
         Console.WriteLine($"[CaptureThrows] sending lineups to {Config.ManagerUrl}; recording is {(Config.RequireAdmin ? "for admins" : "open to everyone")}");
         if (hotReload) PostPlayers();
@@ -509,6 +510,7 @@ public partial class CaptureThrowsPlugin : BasePlugin, IPluginConfig<CaptureThro
         BackTick();
         BoostTick();
         JumpTick();
+        SpawnsTick();
         // Sample the grenade in hand: the weapon may be gone once the projectile exists, and any throw may be saved.
         foreach (var (steamId, st) in _players)
         {
