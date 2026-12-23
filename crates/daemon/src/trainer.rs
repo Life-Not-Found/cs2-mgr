@@ -4,7 +4,7 @@
 
 use serde_json::{json, Value};
 
-const TYPES: [&str; 4] = ["smoke", "flash", "molly", "he"];
+const TYPES: [&str; 5] = ["smoke", "flash", "molly", "he", "wallbang"];
 
 fn vec3(v: Option<&Value>) -> Option<[f64; 3]> {
     let a = v?.as_array()?;
@@ -19,7 +19,8 @@ fn vec3(v: Option<&Value>) -> Option<[f64; 3]> {
 }
 
 /// `{ maps: [{ map, lineups: [{ id, name, type, how, pos, ang, land, radius? }] }] }`, maps in playbook order
-/// (alphabetical), lineups in playbook order. Maps without usable lineups are left out.
+/// (alphabetical), lineups in playbook order. Maps without usable lineups are left out. A wallbang also carries
+/// `weapon`, `spray` (where its bullets went through the wall), `normal` (the wall's) and `target` (or null).
 pub fn lineups(db: &Value) -> Value {
     let mut maps = Vec::new();
     if let Some(m) = db.get("maps").and_then(Value::as_object) {
@@ -48,6 +49,14 @@ pub fn lineups(db: &Value) -> Value {
                 // Optional per-lineup hit radius in game units; otherwise the server's cs2m_train_radius applies.
                 if let Some(r) = l.get("radius").and_then(Value::as_f64).filter(|r| *r > 0.0 && *r <= 2000.0) {
                     e["radius"] = json!(r);
+                }
+                if ty == "wallbang" {
+                    let g = g.unwrap();
+                    let spray: Vec<Value> = g.get("spray").and_then(Value::as_array).into_iter().flatten().filter_map(|p| vec3(Some(p))).map(|p| json!(p)).collect();
+                    e["weapon"] = json!(g.get("weapon").and_then(Value::as_str).unwrap_or(""));
+                    e["spray"] = json!(spray);
+                    e["normal"] = json!(vec3(g.get("normal")));
+                    e["target"] = json!(vec3(g.get("target")));
                 }
                 list.push(e);
             }
@@ -167,5 +176,18 @@ mod tests {
         assert_eq!(l[0]["pos"], json!([1.0, 2.0, 3.0]));
         assert!(l[1].get("radius").is_none());
         assert_eq!(lineups(&json!({}))["maps"], json!([]));
+    }
+
+    #[test]
+    fn wallbangs_carry_gun_and_spray() {
+        let db = json!({ "maps": { "de_mirage": { "lineups": [
+            { "id": "w", "name": "Through window", "type": "wallbang", "how": "AK-47, 6 shots",
+              "game": { "pos": [1, 2, 3], "ang": [0, 90, 0], "land": [10, 20, 64], "weapon": "weapon_ak47",
+                        "spray": [[10, 20, 60], [11, 21, 66], "bad"], "normal": [0, -1, 0], "target": null } }
+        ]}}});
+        let l = &lineups(&db)["maps"][0]["lineups"][0];
+        assert_eq!((&l["type"], &l["weapon"], &l["target"]), (&json!("wallbang"), &json!("weapon_ak47"), &Value::Null));
+        assert_eq!(l["spray"], json!([[10.0, 20.0, 60.0], [11.0, 21.0, 66.0]]));
+        assert_eq!(l["normal"], json!([0.0, -1.0, 0.0]));
     }
 }

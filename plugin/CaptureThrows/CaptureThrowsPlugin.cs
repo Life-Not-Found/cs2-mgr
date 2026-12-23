@@ -41,7 +41,7 @@ public class CaptureThrowsConfig : BasePluginConfig
 public partial class CaptureThrowsPlugin : BasePlugin, IPluginConfig<CaptureThrowsConfig>
 {
     public override string ModuleName => "CaptureThrows";
-    public override string ModuleVersion => "0.69.2";
+    public override string ModuleVersion => "0.71.0";
     public override string ModuleAuthor => "cs2-manager";
     public override string ModuleDescription => "Records lineups for CS2 Manager";
 
@@ -56,7 +56,7 @@ public partial class CaptureThrowsPlugin : BasePlugin, IPluginConfig<CaptureThro
         ["hegrenade_projectile"] = "he",
         ["molotov_projectile"] = "molly",
     };
-    private static readonly Dictionary<string, string> Labels = new() { ["smoke"] = "Smoke", ["flash"] = "Flash", ["he"] = "HE", ["molly"] = "Molly" };
+    private static readonly Dictionary<string, string> Labels = new() { ["smoke"] = "Smoke", ["flash"] = "Flash", ["he"] = "HE", ["molly"] = "Molly", ["wallbang"] = "Wallbang" };
 
     // Eye height fallbacks, used only if the pawn's view offset looks wrong.
     private const float EyeStanding = 64.093811f, EyeCrouched = 46.044968f;
@@ -83,6 +83,9 @@ public partial class CaptureThrowsPlugin : BasePlugin, IPluginConfig<CaptureThro
         public Training? Train;                 // the lineup trainer, when on (/train)
         public JumpTraining? Jump;              // the skill jump trainer, when on (/train jumps, /train boosts)
         public (SkillJump Jump, MadeTry Try)? Made;   // the last jump or boost made in the trainer, for /s
+        public bool Shots;                      // /shots: bullet impact boxes for this player
+        public readonly List<Shot> Fired = new();   // shots while recording or training a wallbang (Wallbang.cs)
+        public float BangJudged;                // the trainer judged the spray up to this shot
         public (string Id, string Title)? Replaced;   // the last jump or boost this player's /s replaced, for /undo
         public (float[] Pos, float[] Ang)? Way;  // /waypoint, for /w
         public bool CanSwap;                    // the last /rec could be a jump or a route: /s jump, /s route swap it
@@ -218,6 +221,8 @@ public partial class CaptureThrowsPlugin : BasePlugin, IPluginConfig<CaptureThro
         LoadProphunt();
         LoadVote();
         LoadSpawns();
+        LoadShots();
+        LoadWallbang();
         _managedAdmins = ReadManagedAdmins();
         Console.WriteLine($"[CaptureThrows] sending lineups to {Config.ManagerUrl}; recording is {(Config.RequireAdmin ? "for admins" : "open to everyone")}");
         if (hotReload) PostPlayers();
@@ -517,6 +522,7 @@ public partial class CaptureThrowsPlugin : BasePlugin, IPluginConfig<CaptureThro
         BoostTick();
         JumpTick();
         SpawnsTick();
+        BangTick();
         // Sample the grenade in hand: the weapon may be gone once the projectile exists, and any throw may be saved.
         foreach (var (steamId, st) in _players)
         {

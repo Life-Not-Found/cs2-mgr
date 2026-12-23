@@ -14,7 +14,7 @@ public partial class CaptureThrowsPlugin
 {
   public FakeConVar<string> CmdNoclip = new("cs2m_cmd_noclip", "/noclip, /waypoint, /w, /spawns: 0 nobody, 1 everyone, 2 admins", "1");
   public FakeConVar<string> CmdClear = new("cs2m_cmd_clear", "/clear: 0 nobody, 1 everyone, 2 admins", "1");
-  public FakeConVar<string> CmdRethrow = new("cs2m_cmd_rethrow", "/rethrow, /last: 0 nobody, 1 everyone, 2 admins", "1");
+  public FakeConVar<string> CmdRethrow = new("cs2m_cmd_rethrow", "/rethrow, /last, /shots: 0 nobody, 1 everyone, 2 admins", "1");
   public FakeConVar<string> CmdBots = new("cs2m_cmd_bots", "/bot, /crouchbot, /boost, /kickbot, /k: 0 nobody, 1 everyone, 2 admins", "1");
   public FakeConVar<string> CmdGod = new("cs2m_cmd_god", "/god: 0 nobody, 1 everyone, 2 admins", "1");
   public FakeConVar<string> CmdLineups = new("cs2m_cmd_lineups", "/lineups, /l: 0 nobody, 1 everyone, 2 admins", "1");
@@ -27,7 +27,7 @@ public partial class CaptureThrowsPlugin
   {
     "noclip" or "nc" or "waypoint" or "w" or "spawns" => CmdNoclip,
     "clear" => CmdClear,
-    "rethrow" or "last" => CmdRethrow,
+    "rethrow" or "last" or "shots" => CmdRethrow,
     "bot" or "crouchbot" or "boost" or "kickbot" or "k" => CmdBots,
     "god" => CmdGod,
     "lineups" or "l" => CmdLineups,

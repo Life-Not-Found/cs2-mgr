@@ -719,7 +719,7 @@ public partial class CaptureThrowsPlugin
         if (s.Route != null) { p.PrintToChat(Tag + "Already recording: \u0004/s\u0001 keeps it, \u0004/c\u0001 drops it."); return; }
         var pawn = AlivePawn(p);
         if (pawn?.AbsOrigin == null) { p.PrintToChat(Tag + "Join a team first."); return; }
-        s.Arm = Arm.Off; s.Landed = null; s.Made = null; s.CanSwap = false;
+        s.Arm = Arm.Off; s.Landed = null; s.Made = null; s.CanSwap = false; s.Fired.Clear();
         if (s.Jump != null) StopJumps(p, s);   // it would put them back on its start
         s.Route = new RouteRec
         {
@@ -738,6 +738,8 @@ public partial class CaptureThrowsPlugin
     {
         var o = r.Path[0];
         var throws = r.Throws.Where(f => f.Land != null).ToList();
+        var bangs = Wallbangs(s.Fired.Where(x => x.At >= r.Start));   // sprays through a wall, the last from each spot
+        s.Fired.Clear();
         var limit = throws.Count > 0 && !r.FromRound ? RunUp.MaxUnits : RecMovedUnits;
         var moved = r.As == "route" || r.Path.Any(q => RunUp.Dist(q, o) > limit);
         // A boost or a skill jump? What it could be instead goes along, for /s jump and /s route.
@@ -748,14 +750,14 @@ public partial class CaptureThrowsPlugin
         s.Landed = null;
         PostPlayers();
         var head = why == null ? "" : why + ": ";
-        if (!moved && throws.Count == 0 && jump == null) { p.PrintToChat(Tag + head + "nothing recorded (no throw landed and you did not move)."); return; }
+        if (!moved && throws.Count == 0 && jump == null && bangs.Count == 0) { p.PrintToChat(Tag + head + "nothing recorded (no throw landed, no shot went through a wall, and you did not move)."); return; }
         if (!moved)
         {
             // Tries from one spot: the last one counts. Throws from other spots are lineups of their own.
             throws = throws.Where((f, i) => !throws.Skip(i + 1).Any(g => RunUp.Dist(g.Pos, f.Pos) <= RecMovedUnits)).ToList();
             r.Path.Clear();
         }
-        if (!moved && throws.Count == 1 && jump == null) { SendThrow(p, throws[^1], r.Name, ok => Said(p, head + (ok ? LineupSaved(throws[^1]) : "could not reach CS2 Manager: the lineup was not saved."))); return; }
+        if (!moved && throws.Count == 1 && jump == null && bangs.Count == 0) { SendThrow(p, throws[^1], r.Name, ok => Said(p, head + (ok ? LineupSaved(throws[^1]) : "could not reach CS2 Manager: the lineup was not saved."))); return; }
         TrimIdleEnd(r.Path);   // empty when only the throws count
         var route = r.Path.Count >= 3 ? RouteBody(p, r) : null;
         var asJump = could == null ? null : JumpBody(p, could, r.Name, boost && r.Pose.Crouched(Server.CurrentTime));
@@ -763,10 +765,10 @@ public partial class CaptureThrowsPlugin
         var swap = route != null && asJump != null;
         var main = jump != null ? asJump : route;
         if (swap) main!["alt"] = jump != null ? route : asJump;
-        if (main == null && throws.Count == 0) { p.PrintToChat(Tag + head + "that route is too short to keep."); return; }
-        // The route and every throw go out; one line once all have answered.
-        var parts = (main != null ? 1 : 0) + throws.Count;
-        var (mainOk, lineupsOk, answered) = (false, 0, 0);
+        if (main == null && throws.Count == 0 && bangs.Count == 0) { p.PrintToChat(Tag + head + "that route is too short to keep."); return; }
+        // The route, every throw and every wallbang go out; one line once all have answered.
+        var parts = (main != null ? 1 : 0) + throws.Count + bangs.Count;
+        var (mainOk, lineupsOk, bangsOk, answered) = (false, 0, 0, 0);
         var secs = r.Path.Count > 0 ? r.Path[^1][3] : 0;
         void Done()
         {
@@ -775,11 +777,12 @@ public partial class CaptureThrowsPlugin
             var named = r.Name == null ? "" : $" \u0004{r.Name}\u0001";
             if (mainOk) what.Add(jump == null ? $"route{named} ({secs:0} s)" : (boost ? "boost" : "skill jump") + named + (jump.Hops.Count == 0 ? "" : $" ({jump.Hops.Count} {(jump.Hops.Count == 1 ? "jump" : "jumps")})"));
             if (lineupsOk > 0) what.Add(lineupsOk == 1 ? "lineup" : $"{lineupsOk} lineups");
-            var failed = parts - (mainOk ? 1 : 0) - lineupsOk;
+            if (bangsOk > 0) what.Add((bangsOk == 1 ? "wallbang" : $"{bangsOk} wallbangs") + (main == null && throws.Count == 0 && r.Name != null ? $" \u0004{r.Name}\u0001" : ""));
+            var failed = parts - (mainOk ? 1 : 0) - lineupsOk - bangsOk;
             Said(p, head + (what.Count == 0 ? "could not reach CS2 Manager: nothing was saved."
                 : char.ToUpperInvariant(string.Join(" and ", what)[0]) + string.Join(" and ", what)[1..] + " recorded to CS2 Manager's Captures"
                   + (failed > 0 ? $" ({failed} could not be sent)." : ".")
-                  + (mainOk && r.Name == null ? " Name it: \u0004/name Window jump" : "")));
+                  + ((mainOk || bangsOk > 0) && r.Name == null ? " Name it: \u0004/name Window jump" : "")));
             if (mainOk && jump != null && jump.Bases.Any(b => b.Speed > 20)) p.PrintToChat(Tag + "Your teammate was moving. The trainer's bot stands where they were when you jumped, so this one may not work there.");
             if (mainOk && jump != null && boost && r.Pose.Crouched(ended)) p.PrintToChat(Tag + "It ends crouched. If not: untick \u0004Ends crouched\u0001 in CS2 Manager after the import.");
             if (!mainOk || !swap) return;
@@ -788,6 +791,7 @@ public partial class CaptureThrowsPlugin
         }
         if (main != null) PostCapture(p, main, ok => { mainOk = ok; Done(); });
         foreach (var f in throws) SendThrow(p, f, r.Name, ok => { if (ok) lineupsOk++; Done(); });
+        foreach (var b in bangs) PostCapture(p, WallbangBody(p, b, r.Name), ok => { if (ok) bangsOk++; Done(); });
     }
 
     private void Said(CCSPlayerController p, string text)

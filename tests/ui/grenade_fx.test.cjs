@@ -96,6 +96,21 @@ const CATALOG = { count: 1, maps: { de_dust2: { display_name: "Dust II", radar_p
   E("ui.t = 0; draw()"); $("cone").click();
   ok(!cone() && E("!M().lineups.find(l => l.id === 'fl').cone"), "Remove flash cone takes it away");
 
+  // a wallbang capture: imported like a throw, listed under Wallbangs, its spray dots and target on the map, no effect area
+  const bang = { id: "wb1", type: "wallbang", map: "de_dust2", name: "Door", how: "AK-47, 5 shots",
+    game: { pos: [-1000, 1000, 64], ang: [0, 0, 0], land: [-500, 1000, 64], weapon: "weapon_ak47", spray: [[-500, 990, 60], [-500, 1010, 70], [-500, 1000, 66]],
+            normal: [1, 0, 0], target: [-300, 1000, 0], path: [[-1000, 1000, 64, 0], [-500, 1000, 64, 0.01], [-200, 1000, 40, 0.02]] } };
+  E("pick(null)"); const lb = E(`addThrow(${JSON.stringify(bang)})`);
+  ok(lb.type === "wallbang" && E("ui.lineup") === lb.id, "a wallbang capture imports as a wallbang lineup");
+  ok($("map").querySelectorAll("circle.spray").length === 3 && !!$("map").querySelector("path.target"), "selected: a dot per bullet through the wall and the target");
+  ok($("map").querySelectorAll('circle[fill^="url(#fx-"]').length === 0, "a wallbang has no effect area");
+  ok([...w.document.querySelectorAll("#nades .lgrp")].some(e => e.className === "lgrp" && e.textContent === "Wallbangs (1)"), "listed under Wallbangs");
+  E("ui.lineup = null; ui_()");
+  ok($("map").querySelectorAll("circle.spray").length === 0, "not selected: no spray dots");
+  E(`ui.preview = ${JSON.stringify(bang)}; draw()`);
+  ok($("map").querySelectorAll("circle.spray").length === 3, "a wallbang capture's preview shows its spray too");
+  E("ui.preview = null; draw()");
+
   ok(errs.length === 0, "no script errors" + (errs.length ? ": " + errs.join("; ") : ""));
   console.log(fails ? `\n${fails} FAILED` : "\nall passed");
   process.exit(fails ? 1 : 0);

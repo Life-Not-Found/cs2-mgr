@@ -20,6 +20,11 @@ public sealed class Lineup
     [JsonPropertyName("ang")] public float[] Ang { get; set; } = new float[3];
     [JsonPropertyName("land")] public float[] Land { get; set; } = new float[3];
     [JsonPropertyName("radius")] public float? Radius { get; set; }
+    // Wallbangs: the gun, the recorded spray's wall points, the wall's normal and the player hit behind it.
+    [JsonPropertyName("weapon")] public string Weapon { get; set; } = "";
+    [JsonPropertyName("spray")] public List<float[]> Spray { get; set; } = new();
+    [JsonPropertyName("normal")] public float[]? Normal { get; set; }
+    [JsonPropertyName("target")] public float[]? Target { get; set; }
 }
 
 public sealed class MapLineups
@@ -264,7 +269,7 @@ public partial class CaptureThrowsPlugin
         var pawn = p.PlayerPawn.Value;
         if (pawn == null || !pawn.IsValid || pawn.LifeState != (byte)LifeState_t.LIFE_ALIVE) { p.PrintToChat(Tag + "Join a team first."); return; }
         TeleportLooking(pawn, new Vector(l.Pos[0], l.Pos[1], l.Pos[2]), l.Ang[0], l.Ang[1]);
-        GiveGrenade(p, l.Type);
+        GiveFor(p, l);
         if (say) p.PrintToChat(Tag + $"\u0004{Title(l)}\u0001" + (l.How.Length > 0 ? $": {l.How}" : ""));
     }
 
@@ -387,7 +392,7 @@ public partial class CaptureThrowsPlugin
             var a = (float)(Rng.NextDouble() * Math.PI * 2);
             pawn.Teleport(spot, null, new Vector(MathF.Cos(a) * 230f, MathF.Sin(a) * 230f, 160f));
         }
-        GiveGrenade(p, l.Type);
+        GiveFor(p, l);
     }
 
     /// <summary>Hard's start: how far from the spot in a straight line (units).</summary>
@@ -691,7 +696,7 @@ public partial class CaptureThrowsPlugin
         else p.PrintToChat(Tag + "That grenade never went off. Try again.");
         // No teleport here (a moving throw already went back to the spot): the player gets the next grenade; /train reset goes back too.
         TrainerStatus(p);
-        AddTimer(0.4f, () => { if (p.IsValid && Trainee(p) != null) GiveGrenade(p, l.Type); });
+        AddTimer(0.4f, () => { if (p.IsValid && Trainee(p) != null) GiveFor(p, l); });
     }
 
     private static float Sq(float v) => v * v;

@@ -29,8 +29,8 @@ use tokio::sync::broadcast;
 use tokio_stream::{wrappers::BroadcastStream, Stream, StreamExt};
 
 const UI: &str = include_str!("../ui/index.html");
-/// Capture types: grenades, "route" (a recorded walk) and "jump" (a skill jump from the plugin's /rec).
-const TYPES: [&str; 6] = ["smoke", "flash", "molly", "he", "route", "jump"];
+/// Capture types: grenades, "route" (a recorded walk), "jump" (a skill jump from the plugin's /rec) and "wallbang" (a spray through a wall).
+const TYPES: [&str; 7] = ["smoke", "flash", "molly", "he", "route", "jump", "wallbang"];
 
 pub struct AppState {
     cfg: Config,
@@ -436,7 +436,7 @@ async fn list_inbox(State(s): State<Arc<AppState>>) -> Json<Vec<Value>> {
 async fn post_throw(State(s): State<Arc<AppState>>, Json(mut v): Json<Value>) -> Result<(StatusCode, Json<Value>), (StatusCode, String)> {
     let obj = v.as_object_mut().ok_or_else(|| bad("body must be a JSON object"))?;
     if !obj.get("type").and_then(Value::as_str).is_some_and(|t| TYPES.contains(&t)) {
-        return Err(bad("\"type\" must be smoke, flash, molly, he, route or jump"));
+        return Err(bad("\"type\" must be smoke, flash, molly, he, route, jump or wallbang"));
     }
     obj.insert("id".into(), json!(s.new_id()));
     obj.insert("at".into(), json!(now_ms()));

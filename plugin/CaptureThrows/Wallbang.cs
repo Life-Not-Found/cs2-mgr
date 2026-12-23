@@ -1,0 +1,380 @@
+using System.Drawing;
+using System.Globalization;
+using CounterStrikeSharp.API;
+using CounterStrikeSharp.API.Core;
+using CounterStrikeSharp.API.Modules.Utils;
+
+namespace CaptureThrows;
+
+/// <summary>
+/// Wallbangs. While a player records (/rec) or trains a wallbang lineup, every shot is kept: where they stood and looked
+/// (weapon_fire) and where its bullets hit (bullet_impact, same tick). A bullet went through when it ended up past the
+/// first surface on its way: a trace from the eye towards its last impact finds that surface, the wall point. This works
+/// whether CS2 reports one impact per bullet or one per surface. Shots of one weapon close together from one spot are a
+/// spray; a spray with bullets through a wall is a wallbang, its area the wall points of those bullets. Hits on players
+/// (player_hurt, bullet_damage) are kept too: a /bot behind the wall gives the target.
+/// The trainer draws the recorded area on the wall for the trainee (easy, medium) and judges each spray: hit when at
+/// least half of the bullets that went through are in the area, or one would hit the recorded target.
+/// </summary>
+public partial class CaptureThrowsPlugin
+{
+  private sealed class Shot
+  {
+    public int Tick;
+    public float At;
+    public float[] Pos = null!, Eye = null!, Ang = null!;
+    public bool Crouch, Scoped;
+    public string Weapon = "";
+    public int Walls;   // bullet_damage: walls before a player
+    public readonly List<float[]> Impacts = new();
+    public readonly List<(float[] Pos, int Dmg, int Group)> Hits = new();
+    public List<Bullet>? Bullets;   // worked out once
+  }
+
+  private sealed record Bullet(float[] Wall, float[] End, float[] Normal, bool Through);
+
+  private sealed record Spray(List<Shot> Shots, List<Bullet> Through);
+
+  private const float SprayGap = 0.6f, SprayMove = 48f, AreaMargin = 20f, BangMark = 4f;
+  private const int MaxShots = 400;
+  private static readonly Color AreaColor = Color.FromArgb(255, 60, 255, 110), PointColor = Color.FromArgb(255, 255, 200, 60);
+
+  private sealed record BangDrawn(string Lineup, string Mode, List<CHandle<CBeam>> Beams, List<int> Indexes);
+  private readonly Dictionary<ulong, BangDrawn> _bangDrawn = new();
+
+  private static readonly string[] NotGuns = { "knife", "bayonet", "grenade", "flashbang", "molotov", "decoy", "taser", "c4", "healthshot" };
+
+  private void LoadWallbang()
+  {
+    RegisterEventHandler<EventWeaponFire>((e, _) =>
+    {
+      if (e.Userid is not { IsValid: true, IsBot: false } p || !_players.TryGetValue(p.SteamID, out var s) || !WatchShots(p, s)) return HookResult.Continue;
+      var weapon = e.Weapon ?? "";
+      if (NotGuns.Any(weapon.Contains) || AlivePawn(p) is not { } pawn || pawn.AbsOrigin is not { } o) return HookResult.Continue;
+      var eye = new[] { o.X, o.Y, o.Z + pawn.ViewOffset.Z };
+      s.Fired.Add(new Shot
+      {
+        Tick = Server.TickCount, At = Server.CurrentTime, Pos = Xyz(o), Eye = eye, Ang = Xyz(pawn.EyeAngles),
+        Crouch = IsDucked(pawn), Scoped = pawn.IsScoped, Weapon = weapon.StartsWith("weapon_") ? weapon : "weapon_" + weapon,
+      });
+      if (s.Fired.Count > MaxShots) s.Fired.RemoveRange(0, s.Fired.Count - MaxShots);
+      return HookResult.Continue;
+    });
+    RegisterEventHandler<EventBulletImpact>((e, _) =>
+    {
+      if (ShotNow(e.Userid) is { } shot) shot.Impacts.Add(new[] { e.X, e.Y, e.Z });
+      return HookResult.Continue;
+    });
+    RegisterEventHandler<EventPlayerHurt>((e, _) =>
+    {
+      if (ShotNow(e.Attacker) is { } shot && e.Userid?.PlayerPawn.Value?.AbsOrigin is { } v)
+        shot.Hits.Add((Xyz(v), e.DmgHealth, e.Hitgroup));
+      return HookResult.Continue;
+    });
+    RegisterEventHandler<EventBulletDamage>((e, _) =>
+    {
+      if (ShotNow(e.Attacker) is { } shot) shot.Walls = Math.Max(shot.Walls, e.NumPenetrations);
+      return HookResult.Continue;
+    });
+    RegisterListener<Listeners.OnMapStart>(_ => { _bangDrawn.Clear(); foreach (var s in _players.Values) s.Fired.Clear(); });
+    RegisterListener<Listeners.CheckTransmit>(infos =>
+    {
+      if (_bangDrawn.Count == 0) return;
+      foreach (var (info, player) in infos)
+      {
+        var id = player is { IsValid: true } ? player.SteamID : 0;
+        foreach (var (owner, d) in _bangDrawn)
+          if (owner != id) foreach (var i in d.Indexes) info.TransmitEntities.Remove(i);
+      }
+    });
+  }
+
+  /// <summary>Shots are kept while a /rec runs or a wallbang is trained.</summary>
+  private bool WatchShots(CCSPlayerController p, PlayerState s) => s.Route is { Armed: false } || TrainingBang(p) != null;
+
+  private Shot? ShotNow(CCSPlayerController? p) =>
+    p is { IsValid: true, IsBot: false } && _players.TryGetValue(p.SteamID, out var s) && s.Fired.Count > 0 && s.Fired[^1].Tick >= Server.TickCount - 1 ? s.Fired[^1] : null;
+
+  // ------------------------------------------------------------------ bullets and sprays
+
+  private static TraceOptions ShotWorld() => new() { InteractsAs = Contents.Player, InteractsWith = Masks.ShotBrushOnly, InteractsExclude = Contents.Player | Contents.Npc | Contents.Hitbox };
+
+  private static float Dist(float[] a, float[] b) => MathF.Sqrt((a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]) + (a[2] - b[2]) * (a[2] - b[2]));
+
+  /// <summary>
+  /// The shot's bullets: impacts in one direction from the eye are one bullet (a shotgun has several). Its wall point is
+  /// the first surface a trace from the eye towards its last impact meets; it went through when that impact is further.
+  /// </summary>
+  private static List<Bullet> Bullets(Shot s)
+  {
+    if (s.Bullets != null) return s.Bullets;
+    var groups = new List<List<float[]>>();
+    foreach (var i in s.Impacts.OrderBy(i => Dist(s.Eye, i)))
+    {
+      var d = Dist(s.Eye, i);
+      if (d < 1) continue;
+      var g = groups.FirstOrDefault(g => Dot(Dir(s.Eye, g[0]), Dir(s.Eye, i)) > 0.9995f);
+      if (g != null) g.Add(i); else groups.Add(new List<float[]> { i });
+    }
+    s.Bullets = new();
+    foreach (var g in groups)
+    {
+      var end = g[^1];
+      var tr = Trace.TraceEndShape(new Vector(s.Eye[0], s.Eye[1], s.Eye[2]), new Vector(end[0], end[1], end[2]), null!, ShotWorld());
+      var hit = tr.DidHit() && tr.Fraction < 1 ? Xyz(tr.EndPos) : end;
+      var normal = tr.DidHit() ? Xyz(tr.Normal) : Dir(end, s.Eye);
+      s.Bullets.Add(new Bullet(hit, end, normal, Dist(s.Eye, end) > Dist(s.Eye, hit) + 4f || (s.Walls > 0 && s.Hits.Count > 0)));
+    }
+    return s.Bullets;
+  }
+
+  private static float[] Dir(float[] from, float[] to)
+  {
+    var d = Dist(from, to);
+    return d < 1e-3f ? new[] { 0f, 0f, 0f } : new[] { (to[0] - from[0]) / d, (to[1] - from[1]) / d, (to[2] - from[2]) / d };
+  }
+
+  private static float Dot(float[] a, float[] b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+  /// <summary>Shots of one weapon, each within 0.6 s of the one before, from one spot: sprays, oldest first.</summary>
+  private static List<Spray> Sprays(IEnumerable<Shot> shots)
+  {
+    var out_ = new List<Spray>();
+    List<Shot>? cur = null;
+    foreach (var s in shots)
+    {
+      if (cur == null || s.Weapon != cur[^1].Weapon || s.At - cur[^1].At > SprayGap || Dist(s.Pos, cur[0].Pos) > SprayMove)
+        out_.Add(new Spray(cur = new List<Shot>(), new List<Bullet>()));
+      cur.Add(s);
+    }
+    foreach (var sp in out_) sp.Through.AddRange(sp.Shots.SelectMany(Bullets).Where(b => b.Through));
+    return out_;
+  }
+
+  /// <summary>What /rec keeps: sprays with a bullet through a wall, the last one from each spot.</summary>
+  private static List<Spray> Wallbangs(IEnumerable<Shot> shots)
+  {
+    var bangs = Sprays(shots).Where(sp => sp.Through.Count > 0).ToList();
+    return bangs.Where((sp, i) => !bangs.Skip(i + 1).Any(o => JumpTrack.Flat(o.Shots[0].Pos, sp.Shots[0].Pos) <= RecMovedUnits)).ToList();
+  }
+
+  private static float[] Centre(IReadOnlyList<float[]> pts) =>
+    new[] { pts.Average(q => q[0]), pts.Average(q => q[1]), pts.Average(q => q[2]) };
+
+  private static string GunName(string weapon) =>
+    CultureInfo.InvariantCulture.TextInfo.ToTitleCase(weapon.Replace("weapon_", "").Replace("_silencer", "-S").Replace('_', ' '));
+
+  private Dictionary<string, object?> WallbangBody(CCSPlayerController p, Spray sp, string? name)
+  {
+    var first = sp.Shots[0];
+    var walls = sp.Through.Select(b => b.Wall).ToList();
+    var land = Centre(walls);
+    var far = sp.Through.Select(b => b.End).OrderByDescending(e => Dist(first.Eye, e)).First();
+    var hits = sp.Shots.SelectMany(s => s.Hits.Select(h => (h, s.Walls))).Where(x => x.Walls > 0 || sp.Through.Count > 0).ToList();
+    var normal = Centre(sp.Through.Select(b => b.Normal).ToList());
+    var how = $"{GunName(first.Weapon)}, {sp.Shots.Count} {(sp.Shots.Count == 1 ? "shot" : "shots")}" + (first.Crouch ? ", crouched" : "") + (first.Scoped ? ", scoped" : "");
+    var game = new Dictionary<string, object?>
+    {
+      ["pos"] = R3(first.Pos), ["ang"] = R3(first.Ang), ["eye"] = R3(first.Eye), ["land"] = R3(land),
+      ["crouch"] = first.Crouch, ["scoped"] = first.Scoped, ["weapon"] = first.Weapon, ["shots"] = sp.Shots.Count,
+      ["spray"] = walls.Select(R3).ToArray(), ["ends"] = sp.Through.Select(b => R3(b.End)).ToArray(), ["normal"] = R3(normal),
+      ["walls"] = Math.Max(1, sp.Shots.Max(s => s.Walls)),
+      ["hits"] = hits.Select(x => new Dictionary<string, object?> { ["pos"] = R3(x.h.Pos), ["dmg"] = x.h.Dmg, ["hitgroup"] = x.h.Group, ["walls"] = x.Walls }).ToArray(),
+      ["target"] = hits.Count > 0 ? R3(hits[^1].h.Pos) : null,
+      // The bullet's way for the map and the timeline: eye, wall, where it stopped; a bullet has no flight to speak of.
+      ["path"] = new[] { new[] { R(first.Eye[0]), R(first.Eye[1]), R(first.Eye[2]), 0 }, new[] { R(land[0]), R(land[1]), R(land[2]), 0.01 }, new[] { R(far[0]), R(far[1]), R(far[2]), 0.02 } },
+      ["player"] = p.PlayerName, ["steamid"] = p.SteamID.ToString(CultureInfo.InvariantCulture), ["build"] = _build,
+    };
+    return new Dictionary<string, object?> { ["type"] = "wallbang", ["map"] = Server.MapName, ["name"] = name ?? $"Wallbang {DateTime.Now:HH:mm:ss}", ["how"] = how, ["game"] = game };
+  }
+
+  // ------------------------------------------------------------------ the trainer
+
+  /// <summary>The wallbang lineup a trainee is on, if any.</summary>
+  private Lineup? TrainingBang(CCSPlayerController p)
+  {
+    var t = Trainee(p);
+    var here = LineupsHere();
+    return t == null || t.MapDone || t.Index >= here.Count || t.Map != Server.MapName || here[t.Index].Type != "wallbang" ? null : here[t.Index];
+  }
+
+  /// <summary>The lineup's gun in hand (a wallbang), else its grenade.</summary>
+  private static void GiveFor(CCSPlayerController p, Lineup l)
+  {
+    if (l.Type != "wallbang") { GiveGrenade(p, l.Type); return; }
+    if (l.Weapon.Length == 0 || p.PlayerPawn.Value?.WeaponServices is not { } ws) return;
+    if (!ws.MyWeapons.Any(w => w.Value?.DesignerName == l.Weapon)) p.GiveNamedItem(l.Weapon);
+    Server.NextFrame(() => { if (p.IsValid) p.ExecuteClientCommandFromServer("use " + l.Weapon); });
+  }
+
+  /// <summary>Every tick: a trainee's spray that ended (no shot for 0.6 s) is judged; the area is drawn for whoever needs it.</summary>
+  private void BangTick()
+  {
+    foreach (var (id, s) in _players)
+    {
+      if (s.Fired.Count == 0 || s.Fired[^1].At == s.BangJudged || Server.CurrentTime - s.Fired[^1].At < SprayGap) continue;
+      if (Utilities.GetPlayerFromSteamId(id) is not { IsValid: true } p || TrainingBang(p) is not { } l) continue;
+      s.BangJudged = s.Fired[^1].At;
+      var sp = Sprays(s.Fired).Last();
+      JudgeBang(p, l, sp);
+    }
+    foreach (var (id, d) in _bangDrawn.ToList())
+    {
+      var gone = d.Beams.Any(b => b.Value is not { IsValid: true });
+      if (!gone && Utilities.GetPlayerFromSteamId(id) is { IsValid: true } p && TrainingBang(p) is { } l && l.Id == d.Lineup && ModeFor(p) == d.Mode) continue;
+      foreach (var b in d.Beams) if (b.Value is { IsValid: true } beam) beam.Remove();
+      _bangDrawn.Remove(id);
+    }
+    foreach (var (id, _) in _players)
+    {
+      if (_bangDrawn.ContainsKey(id) || Utilities.GetPlayerFromSteamId(id) is not { IsValid: true } p || TrainingBang(p) is not { } l) continue;
+      var mode = ModeFor(p);
+      if (mode == "hard" || l.Spray.Count == 0) continue;
+      _bangDrawn[id] = DrawArea(l, mode);
+    }
+  }
+
+  private void JudgeBang(CCSPlayerController p, Lineup l, Spray sp)
+  {
+    var t = Trainee(p);
+    if (t == null) return;
+    t.Throws++;
+    var through = sp.Through;
+    var inside = through.Count(b => InArea(l, b.Wall));
+    var onTarget = l.Target is { } tg && through.Any(b => Passes(b.Wall, b.End, tg));
+    if (through.Count > 0 && (inside * 2 >= through.Count || onTarget))
+    {
+      t.Hits++;
+      var what = onTarget ? "on the target" : $"{inside}/{through.Count} through the area";
+      if (t.Hits >= Need) { Next(p, t, $"\u0004Hit {t.Hits}/{Need}\u0001 ({what}), wallbang done."); return; }
+      p.PrintToChat(Tag + $"\u0004Hit\u0001 {t.Hits}/{Need} ({what})");
+    }
+    else
+    {
+      t.Misses++;
+      if (TrainMissResets) t.Hits = 0;
+      p.PrintToChat(Tag + (through.Count == 0 ? "\u0002Miss\u0001: nothing went through the wall. " : $"\u0002Miss\u0001: {inside}/{through.Count} through the area. ") + $"{t.Hits}/{Need}");
+    }
+    TrainerStatus(p);
+    AddTimer(0.4f, () => { if (p.IsValid && Trainee(p) != null) GiveFor(p, l); });
+  }
+
+  /// <summary>Whether the bullet's way on from the wall (wall to where it stopped, a little further) passes a body standing at the target.</summary>
+  private static bool Passes(float[] wall, float[] end, float[] target)
+  {
+    var dir = Dir(wall, end);
+    var len = Dist(wall, end) + 64f;
+    // The point on the bullet's way closest to the body's middle, then is it inside a 32 x 32 x 72 box there.
+    var mid = new[] { target[0], target[1], target[2] + 36f };
+    var k = Math.Clamp(Dot(new[] { mid[0] - wall[0], mid[1] - wall[1], mid[2] - wall[2] }, dir), 0f, len);
+    var q = new[] { wall[0] + dir[0] * k, wall[1] + dir[1] * k, wall[2] + dir[2] * k };
+    return MathF.Abs(q[0] - target[0]) <= 16f && MathF.Abs(q[1] - target[1]) <= 16f && q[2] >= target[2] && q[2] <= target[2] + 72f;
+  }
+
+  /// <summary>
+  /// The recorded area on the wall: its outline (green) and, on easy, a mark at each bullet (amber). Drawn in the wall's
+  /// plane, a unit out from it.
+  /// </summary>
+  private static BangDrawn DrawArea(Lineup l, string mode)
+  {
+    var d = new BangDrawn(l.Id, mode, new(), new());
+    var (u, v, n) = Basis(l);
+    float[] At(float[] c, float a, float b) => new[] { c[0] + u[0] * a + v[0] * b + n[0], c[1] + u[1] * a + v[1] * b + n[1], c[2] + u[2] * a + v[2] * b + n[2] };
+    var flat = l.Spray.Select(q => (q, a: Dot(u, q), b: Dot(v, q))).ToList();
+    var hull = Hull(flat.Select(f => (f.a, f.b)).ToList());
+    var c0 = l.Spray[0];
+    var (a0, b0) = (Dot(u, c0), Dot(v, c0));
+    // The outline, grown by the margin a bullet may be off.
+    var cx = hull.Average(h => h.a);
+    var cy = hull.Average(h => h.b);
+    var grown = hull.Select(h =>
+    {
+      var (dx, dy) = (h.a - cx, h.b - cy);
+      var len = MathF.Max(1f, MathF.Sqrt(dx * dx + dy * dy));
+      return (a: h.a + dx / len * AreaMargin, b: h.b + dy / len * AreaMargin);
+    }).ToList();
+    if (grown.Count == 1) grown = Enumerable.Range(0, 12).Select(i => (a: grown[0].a + AreaMargin * MathF.Cos(i * MathF.PI / 6), b: grown[0].b + AreaMargin * MathF.Sin(i * MathF.PI / 6))).ToList();
+    for (var i = 0; i < grown.Count; i++)
+    {
+      var (p1, p2) = (grown[i], grown[(i + 1) % grown.Count]);
+      WallLine(d, At(c0, p1.a - a0, p1.b - b0), At(c0, p2.a - a0, p2.b - b0), AreaColor, 1.5f);
+    }
+    if (mode == "easy")
+      foreach (var (q, _, _) in flat)
+      {
+        WallLine(d, At(q, -BangMark, 0), At(q, BangMark, 0), PointColor, 1f);
+        WallLine(d, At(q, 0, -BangMark), At(q, 0, BangMark), PointColor, 1f);
+      }
+    return d;
+  }
+
+  /// <summary>The wall's normal and two directions along it: one level, one up it.</summary>
+  private static (float[] U, float[] V, float[] N) Basis(Lineup l)
+  {
+    var n = l.Normal is { Length: 3 } nn && Dot(nn, nn) > 0.5f ? nn : new[] { 1f, 0f, 0f };
+    var u = new[] { -n[1], n[0], 0f };
+    var ul = MathF.Sqrt(Dot(u, u));
+    u = ul < 0.1f ? new[] { 1f, 0f, 0f } : new[] { u[0] / ul, u[1] / ul, 0f };
+    var v = new[] { n[1] * u[2] - n[2] * u[1], n[2] * u[0] - n[0] * u[2], n[0] * u[1] - n[1] * u[0] };
+    return (u, v, n);
+  }
+
+  /// <summary>
+  /// Whether a wall point is in the drawn area: on the recorded wall (within 24 units of its plane) and inside the
+  /// outline of the recorded bullets or at most AreaMargin outside it.
+  /// </summary>
+  private static bool InArea(Lineup l, float[] w)
+  {
+    if (l.Spray.Count == 0) return false;
+    var (u, v, n) = Basis(l);
+    if (l.Spray.Min(q => MathF.Abs(Dot(n, w) - Dot(n, q))) > 24f) return false;
+    var hull = Hull(l.Spray.Select(q => (Dot(u, q), Dot(v, q))).ToList());
+    var (a, b) = (Dot(u, w), Dot(v, w));
+    static float Seg((float a, float b) p, (float a, float b) q, float a, float b)
+    {
+      var (dx, dy) = (q.a - p.a, q.b - p.b);
+      var len2 = dx * dx + dy * dy;
+      var k = len2 < 1e-6f ? 0f : Math.Clamp(((a - p.a) * dx + (b - p.b) * dy) / len2, 0f, 1f);
+      var (ex, ey) = (p.a + dx * k - a, p.b + dy * k - b);
+      return MathF.Sqrt(ex * ex + ey * ey);
+    }
+    if (hull.Count >= 3 && Enumerable.Range(0, hull.Count).All(i =>
+    {
+      var (p, q) = (hull[i], hull[(i + 1) % hull.Count]);
+      return (q.a - p.a) * (b - p.b) - (q.b - p.b) * (a - p.a) >= 0;   // counterclockwise: left of every edge
+    })) return true;
+    return Enumerable.Range(0, hull.Count).Any(i => Seg(hull[i], hull[(i + 1) % hull.Count], a, b) <= AreaMargin);
+  }
+
+  /// <summary>Convex hull of points in the wall's plane (monotone chain).</summary>
+  private static List<(float a, float b)> Hull(List<(float a, float b)> pts)
+  {
+    var p = pts.Distinct().OrderBy(x => x.a).ThenBy(x => x.b).ToList();
+    if (p.Count < 3) return p;
+    static float Cross((float a, float b) o, (float a, float b) a, (float a, float b) b) => (a.a - o.a) * (b.b - o.b) - (a.b - o.b) * (b.a - o.a);
+    var h = new List<(float a, float b)>();
+    foreach (var pass in new[] { p, Enumerable.Reverse(p).ToList() })
+    {
+      var start = h.Count;
+      foreach (var x in pass)
+      {
+        while (h.Count >= start + 2 && Cross(h[^2], h[^1], x) <= 0) h.RemoveAt(h.Count - 1);
+        h.Add(x);
+      }
+      h.RemoveAt(h.Count - 1);
+    }
+    return h;
+  }
+
+  private static void WallLine(BangDrawn d, float[] a, float[] b, Color color, float width)
+  {
+    if (Utilities.CreateEntityByName<CBeam>("beam") is not { IsValid: true } beam) return;
+    beam.Render = color;
+    beam.Width = beam.EndWidth = width;
+    beam.Teleport(new Vector(a[0], a[1], a[2]), new QAngle(0, 0, 0), new Vector(0, 0, 0));
+    (beam.EndPos.X, beam.EndPos.Y, beam.EndPos.Z) = (b[0], b[1], b[2]);
+    beam.DispatchSpawn();
+    d.Beams.Add(new CHandle<CBeam>(beam.EntityHandle.Raw));
+    d.Indexes.Add((int)beam.Index);
+  }
+}
