@@ -16,6 +16,7 @@ public partial class CaptureThrowsPlugin
 
   private static readonly HelpCmd[] HelpCmds =
   {
+    new("General", "help", "[command]", "this list; /help <command>: how to use it and the commands that go with it", "While training it lists the trainer's commands; /help all lists every one.", Alias: "menu"),
     new("General", "s", "[name]", "stop and keep what you're doing", "Keeps your /rec recording or your last throw. Training jumps or boosts: the last try you made replaces the recording (admins; /undo brings the old one back). Stops the lineup trainer.", Alias: "save"),
     new("General", "undo", "", "back to the recording your /s replaced", "The jump, boost or wallbang you train, else the last one you replaced (admins). Again: the newer one."),
     new("General", "c", "", "cancel what's running", "A round restart countdown, your map vote, your recording, the trainer.", Alias: "cancel"),
@@ -27,7 +28,7 @@ public partial class CaptureThrowsPlugin
     new("Practice", "god", "", "take no damage, on/off"),
     new("Practice", "bot", "", "an enemy bot on your spot, with your weapon", "It stands there every round and does not shoot. If this gamemode lets you kill it, it comes back on the same spot. /kickbot all removes them."),
     new("Practice", "kickbot", "[all]", "kick the bot you aim at", "/kickbot all kicks every bot you placed.", Alias: "k"),
-    new("Practice", "crouchbot", "[all]", "crouch or stand the bot you aim at", "/crouchbot all does every placed bot."),
+    new("Practice", "crouch", "[all]", "crouch or stand the bot you aim at", "/crouch all does every placed bot."),
     new("Practice", "boost", "[stand|crouch]", "a bot to stand on, where you look", "It crouches there. Get on its head and jump: it stands up under you. Look down: it is right under you. On its head, /boost again: it crouches or stands up. /boost stand: it stands and stays standing; /boost crouch: it stays crouched. /rec records what you do from there, /train boosts trains it."),
     new("Practice", "flashbot", "[off]", "flash trainer: a bot where you stand this flash must blind (admins)", "While training a flash: /flashbot puts a bot where you stand, looking where you look (crouched if you are). From then on that flash counts when it blinds the bot long enough, wherever it pops; /flashbot off goes back to where it lands. Saved in the playbook."),
     new("Practice", "clear", "", "remove smokes and fires"),
@@ -56,13 +57,50 @@ public partial class CaptureThrowsPlugin
     new("Trainer", "boosts", "", "this map's boosts, numbered", "/train boosts trains them."),
     new("Maps", "map", "[number|name|next] [-f]", "the maps; /map 2 or /map mirage starts a vote to change", "Everyone votes !yes or !no for 20 s. Alone on the server it changes at once.",
       "Admins: -f changes at once."),
+    new("Maps", "round", "[-f]", "a round with normal times (15 s freeze, 1:55), to time things", "Everyone is told and it restarts in 10 s (anyone's /c stops the countdown). When the time is up you are back in this gamemode's round; /c (yours, or an admin's) ends it early.",
+      "Admins: -f starts it at once."),
     new("Admin", "rcon", "<command>", "run a server command"),
   };
 
   private static readonly string[] HelpGroups = { "General", "Practice", "Lineups", "Trainer", "Maps", "Admin" };
 
-  /// <summary>Only in the trainer's /menu, where they apply (/menu next etc. still explains them).</summary>
-  private static readonly HashSet<string> TrainerOnly = new() { "next", "hint", "adjust" };
+  /// <summary>
+  /// Whether a command is of use right now, for the lists (/menu, /menu all, a group); /menu &lt;command&gt; explains any.
+  /// /next, /hint and /adjust are in the trainer's own /menu.
+  /// </summary>
+  private bool Applies(CCSPlayerController p, HelpCmd c)
+  {
+    var s = State(p);
+    var training = s.Train != null || s.Jump != null;
+    var lineups = LineupsHere();
+    return c.Name switch
+    {
+      "next" or "hint" or "adjust" => false,
+      "noclip" or "god" or "spawns" => !training,
+      "walls" => !training || s.Train?.Bangs == true,
+      "undo" => MaySave(p) && (s.Jump != null || s.Train?.Bangs == true || s.Replaced != null),
+      "lineups" or "l" => lineups.Count > 0,
+      "train smokes" or "train flashes" or "train mollies" or "train he" => lineups.Any(l => !IsBang(l) && l.Type == NadeOf(c.Name[6..])),
+      "train wall" => lineups.Any(IsBang),
+      "train jumps" or "jumps" => JumpsHere(false).Count > 0,
+      "train boosts" or "boosts" => JumpsHere(true).Count > 0,
+      _ => true,
+    };
+  }
+
+  /// <summary>Commands that go together: /help &lt;command&gt; lists the others of every set it is in.</summary>
+  private static readonly string[][] Related =
+  {
+    new[] { "bot", "kickbot", "crouch", "boost", "flashbot" },
+    new[] { "rec", "s", "c", "name", "undo", "waypoint", "w" },
+    new[] { "lineups", "l", "last", "rethrow", "clear" },
+    new[] { "noclip", "waypoint", "w", "spawns", "walls", "god" },
+    new[] { "train", "train smokes", "train flashes", "train mollies", "train he", "train wall", "train jumps", "train boosts", "next", "hint", "flashbot", "adjust", "undo" },
+    new[] { "train wall", "adjust", "walls", "shots" },
+    new[] { "train jumps", "train boosts", "jumps", "boosts", "boost", "waypoint", "w" },
+    new[] { "map", "round" },
+    new[] { "rec", "round" },
+  };
 
   /// <summary>Commands this player can use right now: allowed for them in the gamemode, /rcon for full admins.</summary>
   private IEnumerable<HelpCmd> HelpFor(CCSPlayerController p) => HelpCmds.Where(c =>
@@ -97,8 +135,8 @@ public partial class CaptureThrowsPlugin
     if (a is "" or "all")
     {
       // Every command this gamemode allows, one line each with what it does.
-      p.PrintToChat(Tag + $"Commands  {ChatColors.Grey}/menu <command> for how to use one{ChatColors.Default}");
-      foreach (var c in cmds.Where(c => !TrainerOnly.Contains(c.Name))) p.PrintToChat($" {Names(c)}  {Extra(p, c)}{AdminTag(c)}");
+      p.PrintToChat(Tag + $"Commands  {ChatColors.Grey}/help <command>: how to use it and what goes with it{ChatColors.Default}");
+      foreach (var c in cmds.Where(c => Applies(p, c))) p.PrintToChat($" {Names(c)}  {Extra(p, c)}{AdminTag(c)}");
       if (cmds.Count == 0) p.PrintToChat(" No commands in this gamemode.");
       return;
     }
@@ -106,7 +144,7 @@ public partial class CaptureThrowsPlugin
     var group = HelpGroups.FirstOrDefault(g => g.ToLowerInvariant() == a || (a == "lineup" && g == "Lineups"));
     if (group != null)
     {
-      var rows = cmds.Where(c => c.Group == group && !TrainerOnly.Contains(c.Name)).ToList();
+      var rows = cmds.Where(c => c.Group == group && Applies(p, c)).ToList();
       p.PrintToChat(Tag + $"{ChatColors.Gold}{group.ToUpperInvariant()}{ChatColors.Default}");
       if (rows.Count == 0) p.PrintToChat(" Switched off in this gamemode.");
       foreach (var c in rows) p.PrintToChat($" {Use(c, admin)}  {ChatColors.Grey}-{ChatColors.Default} {Extra(p, c)}{AdminTag(c)}");
@@ -127,6 +165,11 @@ public partial class CaptureThrowsPlugin
     var more = MoreFor(cmd, admin);
     p.PrintToChat($" {Extra(p, cmd)}" + (more == "" ? "" : $" {ChatColors.Grey}{more}{ChatColors.Default}"));
     p.PrintToChat($" {ChatColors.Grey}Key: bind <key> \"css_{cmd.Name}\"{ChatColors.Default}");
+    var related = Related.Where(set => set.Contains(cmd.Name)).SelectMany(set => set).Where(n => n != cmd.Name).Distinct()
+      .Select(n => cmds.FirstOrDefault(c => c.Name == n)).OfType<HelpCmd>().ToList();
+    if (related.Count == 0) return;
+    p.PrintToChat($" {ChatColors.Gold}Goes with{ChatColors.Default}");
+    foreach (var c in related) p.PrintToChat($" {Use(c, admin)}  {ChatColors.Grey}-{ChatColors.Default} {Extra(p, c)}{AdminTag(c)}");
   }
 
   /// <summary>While training, /menu only shows what is of use there; /menu all shows the rest. False when not training.</summary>
@@ -146,7 +189,9 @@ public partial class CaptureThrowsPlugin
     if (s.Train is { Bangs: false } t)
     {
       if (t.Only != null) Row("/train lineups", "every grenade again");
-      Row("/train smokes|flashes|mollies|he", t.Only == null ? "only one grenade" : "another grenade (the same one again stops)");
+      var nades = new[] { "smokes", "flashes", "mollies", "he" }
+        .Where(w => NadeOf(w) != t.Only && LineupsHere().Any(l => !IsBang(l) && l.Type == NadeOf(w))).ToList();
+      if (nades.Count > 0) Row("/train " + string.Join("|", nades), t.Only == null ? "only one grenade" : "another grenade");
       var here = TrainList(t);
       if (MaySave(p) && !t.MapDone && t.Index < here.Count && here[t.Index].Type == "flash")
       {

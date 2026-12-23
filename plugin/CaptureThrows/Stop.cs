@@ -10,7 +10,7 @@ namespace CaptureThrows;
 /// /s (or /save) [name] stops and keeps: the /rec recording, the last throw that landed, the last jump or boost made in the trainer (it replaces
 /// the recording), else it stops the lineup trainer.
 /// /s jump and /s route say what a /rec was, while it runs or right after it was saved as the other one.
-/// /c (or /cancel) cancels: a round restart countdown (anyone's), a map vote you started, your recording, the trainer.
+/// /c (or /cancel) cancels: a round restart countdown (anyone's), a map vote you started, your recording, the trainer, a /round you started.
 /// </summary>
 public partial class CaptureThrowsPlugin
 {
@@ -70,12 +70,14 @@ public partial class CaptureThrowsPlugin
   {
     var s = State(p);
     if (_routeRestart != null) { CancelRouteRestart(p); return; }
+    if (CancelRound(p, true)) return;
     if (_mapVote != null && (_mapVote.By == p.SteamID || IsAdmin(p))) { CancelMapVote(p); return; }
     if (s.Route != null) { s.Route = null; p.PrintToChat(Tag + "Recording dropped."); PostPlayers(); return; }
     if (s.Arm != Arm.Off) { ArmPlayer(p, Arm.Off, null); return; }
     if (s.Adjust != null) { s.Adjust = null; p.PrintToChat(Tag + "Adjusting stopped, nothing changed."); WallsTick(true); return; }
     if (s.Jump != null) { StopJumps(p, s); return; }
     if (s.Train != null) { ToggleTraining(p, s.Train.Bangs, s.Train.Only); return; }
+    if (CancelRound(p, false)) return;
     p.PrintToChat(Tag + "Nothing to cancel.");
   }
 }

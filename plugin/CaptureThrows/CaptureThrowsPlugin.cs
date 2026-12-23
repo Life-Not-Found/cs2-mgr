@@ -41,7 +41,7 @@ public class CaptureThrowsConfig : BasePluginConfig
 public partial class CaptureThrowsPlugin : BasePlugin, IPluginConfig<CaptureThrowsConfig>
 {
     public override string ModuleName => "CaptureThrows";
-    public override string ModuleVersion => "0.80.0";
+    public override string ModuleVersion => "0.81.0";
     public override string ModuleAuthor => "cs2-manager";
     public override string ModuleDescription => "Records lineups for CS2 Manager";
 
@@ -193,6 +193,7 @@ public partial class CaptureThrowsPlugin : BasePlugin, IPluginConfig<CaptureThro
         AddCommand("css_c", "Cancel what is running: a round restart countdown, your route, the /rec reminder, the trainer", (p, i) => Cmd(p, i, () => CancelAny(p!)));
         AddCommand("css_s", "Stop and keep: your recording, your last throw, the trainer (optional name, e.g. /s A site smoke)", (p, i) => Cmd(p, i, () => StopAny(p!, Arg(i))));
         AddCommand("css_menu", "The commands this gamemode allows; /menu <group or command> for more", (p, i) => Cmd(p, i, () => Menu(p!, Arg(i))));
+        AddCommand("css_help", "Same as /menu; /help <command>: how to use it and the commands that go with it", (p, i) => Cmd(p, i, () => Menu(p!, Arg(i))));
         RegisterEventHandler<EventPlayerTeam>((e, _) =>
         {
             // Once per visit, after joining a side: where the commands are.
@@ -216,6 +217,7 @@ public partial class CaptureThrowsPlugin : BasePlugin, IPluginConfig<CaptureThro
         LoadJumps();
         LoadMaps();
         LoadGoto();
+        LoadRound();
         LoadHud();
         LoadMovement();
         LoadOneGrenade();

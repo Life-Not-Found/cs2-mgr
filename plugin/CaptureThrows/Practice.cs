@@ -14,7 +14,7 @@ namespace CaptureThrows;
 
 /// <summary>
 /// Practice helpers, all bindable (`bind n css_noclip`): /noclip without sv_cheats, /bot puts a frozen enemy bot with
-/// your weapon, which it cannot fire, where you stand (players can walk out of it), /crouchbot crouches or stands the placed bot you aim at (all: every one), /boost puts a bot
+/// your weapon, which it cannot fire, where you stand (players can walk out of it), /crouch crouches or stands the placed bot you aim at (all: every one), /boost puts a bot
 /// to stand on where you look (Boost.cs), /kickbot [all] kicks the one you aim at (or all you placed),
 /// /clear removes smokes and fires, /rec records a lineup, a route or both and sends it to CS2 Manager's Captures.
 /// </summary>
@@ -67,7 +67,7 @@ public partial class CaptureThrowsPlugin
 
     public override void OnAllPluginsLoaded(bool hotReload) => TakeNoclip();
 
-    /// SharpTimer (loaded with every gamemode) has its own css_noclip / css_nc: for admins it toggles too, undoing ours,
+    /// SharpTimer (loaded with every gamemode) has its own css_noclip / css_nc (and css_help, its command list: ours is /menu): for admins it toggles too, undoing ours,
     /// and before that it says "Stop your timer using !timer first!". A Pre command listener does not stop it (tried in
     /// 0.14), so its definitions are taken out of CounterStrikeSharp's command manager. Internal fields: on failure
     /// it only logs, and both handlers run as before.
@@ -87,12 +87,12 @@ public partial class CaptureThrowsPlugin
             var foreign = new List<CounterStrikeSharp.API.Core.Commands.CommandDefinition>();
             foreach (System.Collections.DictionaryEntry e in defs)
             {
-                if (e.Key is not ("css_noclip" or "css_nc") || e.Value is not System.Collections.IEnumerable list) continue;
+                if (e.Key is not ("css_noclip" or "css_nc" or "css_help") || e.Value is not System.Collections.IEnumerable list) continue;
                 foreach (var d in list.OfType<CounterStrikeSharp.API.Core.Commands.CommandDefinition>())
                     if (d.Callback?.Method.DeclaringType?.Assembly != GetType().Assembly) foreign.Add(d);
             }
             foreach (var d in foreign) cm.RemoveCommand(d);
-            Logger.LogInformation("[CaptureThrows] took {Count} noclip command(s) from other plugins", foreign.Count);
+            Logger.LogInformation("[CaptureThrows] took {Count} noclip/help command(s) from other plugins", foreign.Count);
         }
         catch (Exception ex)
         {
@@ -105,7 +105,7 @@ public partial class CaptureThrowsPlugin
         AddCommand("css_noclip", "Fly through walls (on/off)", (p, i) => Cmd(p, i, () => Noclip(p!)));
         AddCommand("css_nc", "Same as /noclip", (p, i) => Cmd(p, i, () => Noclip(p!)));
         AddCommand("css_bot", "Put an enemy bot with your weapon where you stand", (p, i) => Cmd(p, i, () => PlaceBot(p!)));
-        AddCommand("css_crouchbot", "Crouch or stand the bot you aim at (/crouchbot all: every bot)", (p, i) => Cmd(p, i, () => CrouchBot(p!, Arg(i))));
+        AddCommand("css_crouch", "Crouch or stand the bot you aim at (/crouch all: every bot)", (p, i) => Cmd(p, i, () => CrouchBot(p!, Arg(i))));
         LoadBots();
         LoadBoost();
         LoadWaypoint();
@@ -221,7 +221,7 @@ public partial class CaptureThrowsPlugin
         if (AlivePawn(p) is not { } pawn) { p.PrintToChat(Tag + "Join a team first."); return; }
         var o = pawn.AbsOrigin!;
         if (!AddBot(p, new Placed { Pos = new[] { o.X, o.Y, o.Z }, Yaw = pawn.EyeAngles.Y, Team = Enemy(p), Weapon = WeaponInHand(pawn) })) return;
-        p.PrintToChat(Tag + "Bot with your weapon where you stand: step away. " + (BotsKillable ? "Kill it and it comes back there. " : "") + "Aim at it and \u0004/crouchbot\u0001 to crouch it; \u0004/kickbot all\u0001 removes them.");
+        p.PrintToChat(Tag + "Bot with your weapon where you stand: step away. " + (BotsKillable ? "Kill it and it comes back there. " : "") + "Aim at it and \u0004/crouch\u0001 to crouch it; \u0004/kickbot all\u0001 removes them.");
     }
 
     /// <summary>A placed bot goes back to its spot at every spawn; a new bot takes the oldest waiting spot of its team.</summary>
@@ -414,7 +414,7 @@ public partial class CaptureThrowsPlugin
             p.PrintToChat(Tag + (down ? "All placed bots crouch." : "All placed bots stand."));
             return;
         }
-        if (AimedBot(p, pawn) is not { } hit) { p.PrintToChat(Tag + "Aim at a placed bot (or \u0004/crouchbot all\u0001)."); return; }
+        if (AimedBot(p, pawn) is not { } hit) { p.PrintToChat(Tag + "Aim at a placed bot (or \u0004/crouch all\u0001)."); return; }
         ApplyCrouch(hit.Id, hit.Spot, !hit.Spot.Crouch);
         p.PrintToChat(Tag + (hit.Spot.Crouch ? "Crouching." : "Standing."));
     }
