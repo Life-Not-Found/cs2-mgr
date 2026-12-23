@@ -37,7 +37,7 @@ public partial class CaptureThrowsPlugin
     new("Practice", "clear", "", "remove smokes and fires"),
     new("Practice", "rethrow", "", "throw your last grenade again", "Needs cheats on (the Practice gamemode)."),
     new("Practice", "shots", "", "show where your bullets hit (on/off)", "A box where each bullet hits, and lines where one goes through a wall. Only you see them."),
-    new("Practice", "bomb", "", "show the bomb's blast radius at each bomb site", "CS2's own map_showbombradius: outside the circle you survive the bomb, also around a planted one. Needs cheats on. Nothing shows? In your console: cl_debug_overlays_broadcast 1; r_showdebugoverlays 1 (CS2 forgets them when it closes)."),
+    new("Practice", "bomb", "a|b|off", "a planted bomb on site A or B that never explodes", "Your health bar shows the damage it would do where you stand. Its damage area: cl_bake_bomb_damage_debug 1 (A) or 2 (B) in your console, 0 hides it. /bomb off removes the bomb."),
     new("Practice", "last", "", "back to where you threw your last grenade"),
     new("Lineups", "rec", "[round [-f]] [name]", "record a lineup, route, boost, skill jump or wallbang; /s keeps it",
       "Throw, run-up included: a lineup (the last throw from a spot). Walk without throwing: a route. Walk far (1200 units) and throw: both. Stand still, jump on someone's head and go on from there: a boost, up to where you stand when you /s. Stand still, jump somewhere and stop there: a skill jump. Spray through a wall into a /bot behind it: a wallbang (the last spray from a spot; only the bullets that hit make it). Missed? Try again, the last try counts. Saved as the wrong one? /s jump or /s route changes it. /rec round starts it with the round (10 s restart, at once when you are alone; 3 s freeze). /c drops it.",
@@ -110,7 +110,7 @@ public partial class CaptureThrowsPlugin
   private IEnumerable<HelpCmd> HelpFor(CCSPlayerController p) => HelpCmds.Where(c =>
     (c.Group == "Admin" ? IsRoot(p) : CanUse(p, c.Name))
     && (c.Name is not ("flashbot" or "undo" or "adjust") || MaySave(p))
-    && (c.Name is not ("rethrow" or "bomb") || ConVar.Find("sv_cheats")?.GetPrimitiveValue<bool>() == true));
+    && (c.Name != "rethrow" || ConVar.Find("sv_cheats")?.GetPrimitiveValue<bool>() == true));
 
   /// <summary>Admin parts of a command (the -f force) are left out for everyone else.</summary>
   private static string Use(HelpCmd c, bool admin)
@@ -175,7 +175,7 @@ public partial class CaptureThrowsPlugin
     if (!cmds.Contains(cmd))
     {
       say(Tag + $"{ChatColors.Green}/{cmd.Name}{ChatColors.Default} is not available here"
-        + (cmd.Name is "rethrow" or "bomb" && CanUse(p, cmd.Name) ? " (needs cheats on)."
+        + (cmd.Name == "rethrow" && CanUse(p, cmd.Name) ? " (needs cheats on)."
           : cmd.Name is "flashbot" or "undo" or "adjust" && CanUse(p, cmd.Name) ? ": for admins who record."
           : CmdLevel(cmd.Name) == 2 ? ": for admins in this gamemode." : ": switched off in this gamemode."));
       return;
