@@ -710,7 +710,7 @@ public partial class CaptureThrowsPlugin
                 : new JumpRecording(Xyz(pawn.AbsOrigin), Xyz(pawn.EyeAngles), Server.CurrentTime),
         };
         AddRoutePoint(s.Route, pawn);
-        p.PrintToChat(Tag + "Recording: a lineup, a route, a boost or a skill jump. \u0004/s\u0001 keeps it, \u0004/c\u0001 drops it." + (s.Way != null ? " \u0004/w\u0001: try again from your waypoint." : ""));
+        p.PrintToChat(Tag + (s.Route.Name is { } named ? $"Recording \u0004{named}\u0001" : "Recording") + ": a lineup, a route, a boost or a skill jump. \u0004/s\u0001 keeps it, \u0004/c\u0001 drops it." + (s.Way != null ? " \u0004/w\u0001: try again from your waypoint." : ""));
         PostPlayers();
     }
 
@@ -753,12 +753,14 @@ public partial class CaptureThrowsPlugin
         {
             if (++answered < parts) return;
             var what = new List<string>();
-            if (mainOk) what.Add(jump == null ? $"route ({secs:0} s)" : (boost ? "boost" : "skill jump") + (jump.Hops.Count == 0 ? "" : $" ({jump.Hops.Count} {(jump.Hops.Count == 1 ? "jump" : "jumps")})"));
+            var named = r.Name == null ? "" : $" \u0004{r.Name}\u0001";
+            if (mainOk) what.Add(jump == null ? $"route{named} ({secs:0} s)" : (boost ? "boost" : "skill jump") + named + (jump.Hops.Count == 0 ? "" : $" ({jump.Hops.Count} {(jump.Hops.Count == 1 ? "jump" : "jumps")})"));
             if (lineupsOk > 0) what.Add(lineupsOk == 1 ? "lineup" : $"{lineupsOk} lineups");
             var failed = parts - (mainOk ? 1 : 0) - lineupsOk;
             Said(p, head + (what.Count == 0 ? "could not reach CS2 Manager: nothing was saved."
                 : char.ToUpperInvariant(string.Join(" and ", what)[0]) + string.Join(" and ", what)[1..] + " recorded to CS2 Manager's Captures"
-                  + (failed > 0 ? $" ({failed} could not be sent)." : ".")));
+                  + (failed > 0 ? $" ({failed} could not be sent)." : ".")
+                  + (mainOk && r.Name == null ? " Name it: \u0004/name Window jump" : "")));
             if (mainOk && jump != null && jump.Bases.Any(b => b.Speed > 20)) p.PrintToChat(Tag + "Your teammate was moving. The trainer's bot stands where they were when you jumped, so this one may not work there.");
             if (mainOk && jump != null && boost && r.Pose.Crouched(ended)) p.PrintToChat(Tag + "It ends crouched. If not: untick \u0004Ends crouched\u0001 in CS2 Manager after the import.");
             if (!mainOk || !swap) return;
