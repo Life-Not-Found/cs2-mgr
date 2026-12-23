@@ -26,11 +26,11 @@ public partial class CaptureThrowsPlugin
     new("Practice", "spawns", "[all]", "circles where a round can start you", "Press E in a circle, or looking at one, to stand exactly on that spawn, facing its way: for lineups thrown right from spawn. all: every spawn point, also the ones used only when more players join. The same command again hides them."),
     new("Practice", "walls", "", "see players and bots through walls (on/off)", "They glow through walls, for you only."),
     new("Practice", "god", "", "take no damage, on/off"),
-    new("Practice", "bot", "", "an enemy bot on your spot, with your weapon", "It stands there every round and does not shoot. If this gamemode lets you kill it, it comes back on the same spot. /kickbot all removes them."),
-    new("Practice", "kickbot", "[all]", "kick the bot you aim at", "/kickbot all kicks every bot you placed.", Alias: "k"),
-    new("Practice", "crouch", "[all]", "crouch or stand the bot you aim at", "/crouch all does every placed bot."),
-    new("Practice", "boost", "[stand|crouch]", "a bot to stand on, where you look", "It crouches there. Get on its head and jump: it stands up under you. Look down: it is right under you. On its head, /boost again: it crouches or stands up. /boost stand: it stands and stays standing; /boost crouch: it stays crouched. /rec records what you do from there, /train boosts trains it."),
-    new("Practice", "flashbot", "[off]", "flash trainer: a bot where you stand this flash must blind (admins)", "While training a flash: /flashbot puts a bot where you stand, looking where you look (crouched if you are). From then on that flash counts when it blinds the bot long enough, wherever it pops; /flashbot off goes back to where it lands. Saved in the playbook."),
+    new("Bots", "bot", "", "an enemy bot on your spot, with your weapon", "It stands there every round and does not shoot. If this gamemode lets you kill it, it comes back on the same spot. /kickbot all removes them."),
+    new("Bots", "kickbot", "[all]", "kick the bot you aim at", "/kickbot all kicks every bot you placed.", Alias: "k"),
+    new("Bots", "crouch", "[all]", "crouch or stand the bot you aim at", "/crouch all does every placed bot."),
+    new("Bots", "boost", "[stand|crouch]", "a bot to stand on, where you look", "It crouches there. Get on its head and jump: it stands up under you. Look down: it is right under you. On its head, /boost again: it crouches or stands up. /boost stand: it stands and stays standing; /boost crouch: it stays crouched. /rec records what you do from there, /train boosts trains it."),
+    new("Bots", "flashbot", "[off]", "a bot here that your flash must blind (flash trainer)", "While training a flash: /flashbot puts a bot where you stand, looking where you look (crouched if you are). From then on that flash counts when it blinds the bot long enough, wherever it pops; /flashbot off goes back to where it lands. Saved in the playbook."),
     new("Practice", "clear", "", "remove smokes and fires"),
     new("Practice", "rethrow", "", "throw your last grenade again", "Needs cheats on (the Practice gamemode)."),
     new("Practice", "shots", "", "show where your bullets hit (on/off)", "A box where each bullet hits, and lines where one goes through a wall. Only you see them."),
@@ -62,7 +62,7 @@ public partial class CaptureThrowsPlugin
     new("Admin", "rcon", "<command>", "run a server command"),
   };
 
-  private static readonly string[] HelpGroups = { "General", "Practice", "Lineups", "Trainer", "Maps", "Admin" };
+  private static readonly string[] HelpGroups = { "General", "Practice", "Bots", "Lineups", "Trainer", "Maps", "Admin" };
 
   /// <summary>
   /// Whether a command is of use right now, for the lists (/menu, /menu all, a group); /menu &lt;command&gt; explains any.
@@ -134,9 +134,15 @@ public partial class CaptureThrowsPlugin
     if (a == "" && TrainingMenu(p)) return;
     if (a is "" or "all")
     {
-      // Every command this gamemode allows, one line each with what it does.
+      // Every command of use here, one line each with what it does, under its group's name.
       p.PrintToChat(Tag + $"Commands  {ChatColors.Grey}/help <command>: how to use it and what goes with it{ChatColors.Default}");
-      foreach (var c in cmds.Where(c => Applies(p, c))) p.PrintToChat($" {Names(c)}  {Extra(p, c)}{AdminTag(c)}");
+      foreach (var g in HelpGroups)
+      {
+        var rows = cmds.Where(c => c.Group == g && Applies(p, c)).ToList();
+        if (rows.Count == 0) continue;
+        p.PrintToChat($" {ChatColors.Gold}{g.ToUpperInvariant()}{ChatColors.Default}");
+        foreach (var c in rows) p.PrintToChat($"  {Names(c)}  {Extra(p, c)}{AdminTag(c)}");
+      }
       if (cmds.Count == 0) p.PrintToChat(" No commands in this gamemode.");
       return;
     }
@@ -147,13 +153,13 @@ public partial class CaptureThrowsPlugin
       var rows = cmds.Where(c => c.Group == group && Applies(p, c)).ToList();
       p.PrintToChat(Tag + $"{ChatColors.Gold}{group.ToUpperInvariant()}{ChatColors.Default}");
       if (rows.Count == 0) p.PrintToChat(" Switched off in this gamemode.");
-      foreach (var c in rows) p.PrintToChat($" {Use(c, admin)}  {ChatColors.Grey}-{ChatColors.Default} {Extra(p, c)}{AdminTag(c)}");
+      foreach (var c in rows) p.PrintToChat($" {Use(c, admin)}  {Extra(p, c)}{AdminTag(c)}");
       return;
     }
 
     // Admin commands do not exist for everyone else, not even as "admins only".
     var cmd = HelpCmds.FirstOrDefault(c => (c.Name == a || c.Alias == a) && (c.Group != "Admin" || IsRoot(p)));
-    if (cmd == null) { p.PrintToChat(Tag + $"No command {ChatColors.Green}/{a}{ChatColors.Default}. {ChatColors.Green}/menu{ChatColors.Default} lists them."); return; }
+    if (cmd == null) { p.PrintToChat(Tag + $"No command {ChatColors.Green}/{a}{ChatColors.Default}. {ChatColors.Green}/help{ChatColors.Default} lists them."); return; }
     if (!cmds.Contains(cmd))
     {
       p.PrintToChat(Tag + $"{ChatColors.Green}/{cmd.Name}{ChatColors.Default} is not available here"
@@ -161,15 +167,15 @@ public partial class CaptureThrowsPlugin
           : CmdLevel(cmd.Name) == 2 ? ": for admins in this gamemode." : ": switched off in this gamemode."));
       return;
     }
-    p.PrintToChat(Tag + $"Usage: {Use(cmd, admin)}{AdminTag(cmd)}");
+    p.PrintToChat(Tag + $"{Use(cmd, admin)}  {Extra(p, cmd)}{AdminTag(cmd)}");
     var more = MoreFor(cmd, admin);
-    p.PrintToChat($" {Extra(p, cmd)}" + (more == "" ? "" : $" {ChatColors.Grey}{more}{ChatColors.Default}"));
+    if (more != "") p.PrintToChat($" {ChatColors.Grey}{more}{ChatColors.Default}");
     p.PrintToChat($" {ChatColors.Grey}Key: bind <key> \"css_{cmd.Name}\"{ChatColors.Default}");
     var related = Related.Where(set => set.Contains(cmd.Name)).SelectMany(set => set).Where(n => n != cmd.Name).Distinct()
       .Select(n => cmds.FirstOrDefault(c => c.Name == n)).OfType<HelpCmd>().ToList();
     if (related.Count == 0) return;
     p.PrintToChat($" {ChatColors.Gold}Goes with{ChatColors.Default}");
-    foreach (var c in related) p.PrintToChat($" {Use(c, admin)}  {ChatColors.Grey}-{ChatColors.Default} {Extra(p, c)}{AdminTag(c)}");
+    foreach (var c in related) p.PrintToChat($"  {Use(c, admin)}  {Extra(p, c)}{AdminTag(c)}");
   }
 
   /// <summary>While training, /menu only shows what is of use there; /menu all shows the rest. False when not training.</summary>
@@ -180,7 +186,7 @@ public partial class CaptureThrowsPlugin
     var one = s.Jump != null ? Things(s.Jump.Boosts, 1) : s.Train?.Bangs == true ? "wallbang" : NadeName(s.Train?.Only);
     var mode = s.Jump == null ? ModeFor(p) : JumpMode(p, s.Jump);
     void Row(string cmd, string what) => p.PrintToChat($" {ChatColors.Green}{cmd}{ChatColors.Default}  {what}");
-    p.PrintToChat(Tag + $"Training {(s.Jump != null ? Things(s.Jump.Boosts) : s.Train?.Bangs == true ? "wallbangs" : NadeName(s.Train?.Only, true))}  {ChatColors.Grey}/menu all for every command{ChatColors.Default}");
+    p.PrintToChat(Tag + $"Training {(s.Jump != null ? Things(s.Jump.Boosts) : s.Train?.Bangs == true ? "wallbangs" : NadeName(s.Train?.Only, true))}  {ChatColors.Grey}/help all for every command{ChatColors.Default}");
     Row("/n, /next", $"next {one}");
     Row("/train reset", s.Jump == null ? "back on the spot and aim" : "back to the start");
     if (mode != "easy") Row("/hint", s.Jump == null ? "help with this lineup" : mode == "hard" ? "show where it ends" : "show the trail");
@@ -195,7 +201,7 @@ public partial class CaptureThrowsPlugin
       var here = TrainList(t);
       if (MaySave(p) && !t.MapDone && t.Index < here.Count && here[t.Index].Type == "flash")
       {
-        Row("/flashbot", here[t.Index].Target == null ? "a bot where you stand: this flash must blind it" : "move this flash's bot to where you stand");
+        Row("/flashbot", here[t.Index].Target == null ? "a bot here that this flash must blind" : "move this flash's bot here");
         if (here[t.Index].Target != null) Row("/flashbot off", "no bot: it counts by where it lands");
       }
     }
