@@ -13,8 +13,9 @@ namespace CaptureThrows;
 /// 2 (B), the damage area. It never explodes: its blow time is kept an hour ahead. /bomb off (or /bomb with one
 /// planted) removes it. One at a time; /bomb b with A planted moves it. The client setting cannot be set by the server
 /// (CS2 refuses client cvars without FCVAR_SERVER_CAN_EXECUTE: "missing required FCVAR flag"), so chat says what to type.
-/// /explode sets it off: god mode is off for everyone for BlastSeconds (Rules.cs GodFor), so the blast does its real
-/// damage, then back as it was; each player it hurt is told how much (player_hurt with weapon planted_c4).
+/// /explode sets it off: the god mode of the player who typed it is off for BlastSeconds (Rules.cs GodFor), so the blast
+/// does its real damage to them, then back as it was; everyone else keeps theirs. Each player it hurt is told how much
+/// (player_hurt with weapon planted_c4).
 /// Switch: cs2m_cmd_rethrow, like /rethrow.
 /// </summary>
 public partial class CaptureThrowsPlugin
@@ -23,15 +24,21 @@ public partial class CaptureThrowsPlugin
   private uint? _bomb;   // entity index of the bomb /bomb planted
   private Timer? _bombHold;
   private const float BlastSeconds = 5f;   // god mode stays off this long after /explode
-  private float _blastUntil;   // server time; until then god mode is off for everyone (Rules.cs GodFor)
+  private float _blastUntil;   // server time the last /explode's blast is over
+  private ulong _blastFor;   // SteamID of whoever typed /explode: their god mode is off until _blastUntil (Rules.cs GodFor); 0 = nobody's
   private bool Blasting => Server.CurrentTime < _blastUntil;
+  private bool BlastingFor(CCSPlayerController p) => Blasting && _blastFor != 0 && !p.IsBot && p.SteamID == _blastFor;
   private readonly Dictionary<int, int> _blastHp = new();   // health by slot as the blast went off: the log's "lost"
 
   private void LoadBomb()
   {
     AddCommand("css_bomb", "/bomb a or b: a planted bomb on that site that never explodes (health bar shows its damage); /bomb off removes it", (p, i) => Cmd(p, i, () => BombCmd(p!, Arg(i))));
-    AddCommand("css_explode", "/explode: the bomb /bomb planted goes off; god mode is off for 5 s", (p, i) => Cmd(p, i, () => p!.PrintToChat(Tag + (ExplodeBomb() ?? $"Bomb going off: god mode off for {BlastSeconds:0} s."))));
-    RegisterListener<Listeners.OnMapEnd>(() => { _bomb = null; _bombHold?.Kill(); _bombHold = null; _blastUntil = 0; });
+    AddCommand("css_explode", "/explode: the bomb /bomb planted goes off; your god mode is off for 5 s", (p, i) => Cmd(p, i, () =>
+    {
+      var god = GodOutsideBlast(p!);
+      p!.PrintToChat(Tag + (ExplodeBomb(p) ?? (god ? $"Bomb going off: your god mode is off for {BlastSeconds:0} s." : "Bomb going off.")));
+    }));
+    RegisterListener<Listeners.OnMapEnd>(() => { _bomb = null; _bombHold?.Kill(); _bombHold = null; _blastUntil = 0; _blastFor = 0; });
     RegisterEventHandler<EventPlayerHurt>((e, _) =>
     {
       if (Blasting && e.Userid is { IsValid: true } h && h.PlayerPawn.Value is { IsValid: true } hp && hp.AbsOrigin is { } at)
@@ -77,7 +84,7 @@ public partial class CaptureThrowsPlugin
         if (OurBomb() is { } at) Console.WriteLine($"[CaptureThrows] bomb at {at.AbsOrigin}");
         return;
       }
-      if (a == "explode") { Console.WriteLine("[CaptureThrows] bomb: " + (ExplodeBomb() ?? "going off")); return; }
+      if (a == "explode") { Console.WriteLine("[CaptureThrows] bomb: " + (ExplodeBomb(null) ?? "going off")); return; }
       Console.WriteLine("[CaptureThrows] bomb: " + (a == "off" ? (RemoveBomb() ? "removed" : "none") : PlantBomb(a == "b", null) ?? "planted"));
       if (OurBomb() is { } b)
         Console.WriteLine($"[CaptureThrows] bomb at {b.AbsOrigin} site {b.BombSite} ticking {b.BombTicking} blows in {b.C4Blow - Server.CurrentTime:0} s exploded {b.HasExploded} rules planted {(Rules() && _rules!.BombPlanted)}");
@@ -133,19 +140,20 @@ public partial class CaptureThrowsPlugin
     Utilities.SetStateChanged(b, "CPlantedC4", "m_flC4Blow");
   }
 
-  /// <summary>Sets the bomb off at once with god mode off for everyone for BlastSeconds; null when done, else why not.</summary>
-  private string? ExplodeBomb()
+  /// <summary>Sets the bomb off at once, with by's god mode off for BlastSeconds (none from the console); null when done, else why not.</summary>
+  private string? ExplodeBomb(CCSPlayerController? by)
   {
     if (OurBomb() is not { } b || b.HasExploded) return "No bomb planted: \u0004/bomb a\u0001 or \u0004/bomb b\u0001 first.";
     _bombHold?.Kill(); _bombHold = null;
     _blastUntil = Server.CurrentTime + BlastSeconds;
+    _blastFor = by?.SteamID ?? 0;
     _blastHp.Clear();
     foreach (var p in Utilities.GetPlayers())
     {
       if (!p.IsValid) continue;
       ApplyRules(p, false);
       if (p.PlayerPawn.Value is { IsValid: true } pw) _blastHp[p.Slot] = pw.Health;
-    }   // god off now, not at the next half second
+    }   // by's god off now, not at the next half second
     b.C4Blow = Server.CurrentTime;
     Utilities.SetStateChanged(b, "CPlantedC4", "m_flC4Blow");
     AddTimer(BlastSeconds + 0.05f, () =>
@@ -155,7 +163,7 @@ public partial class CaptureThrowsPlugin
       {
         if (!p.IsValid) continue;
         ApplyRules(p, false);
-        if (!p.IsBot && GodFor(p)) p.PrintToChat(Tag + "God mode back on.");
+        if (by != null && p == by && GodFor(p)) p.PrintToChat(Tag + "Your god mode is back on.");
       }
     }, TimerFlags.STOP_ON_MAPCHANGE);
     return null;

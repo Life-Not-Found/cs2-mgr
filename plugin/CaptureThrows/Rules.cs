@@ -50,8 +50,8 @@ public partial class CaptureThrowsPlugin
         _godOn = god;
     }
 
-    /// <summary>The player's own /god choice when they made one, else the gamemode's god mode for everyone. A placed bot: see Killable. Off for everyone while an /explode blast lasts (Bomb.cs).</summary>
-    private bool GodFor(CCSPlayerController p) => !Blasting && GodOutsideBlast(p);
+    /// <summary>The player's own /god choice when they made one, else the gamemode's god mode for everyone. A placed bot: see Killable. Off for whoever typed /explode while its blast lasts (Bomb.cs).</summary>
+    private bool GodFor(CCSPlayerController p) => !BlastingFor(p) && GodOutsideBlast(p);
 
     private bool GodOutsideBlast(CCSPlayerController p) => p.IsBot && p.UserId is { } id && _placed.TryGetValue(id, out var spot) ? !Killable(spot) : (!p.IsBot && _players.TryGetValue(p.SteamID, out var st) ? st.God : null) ?? GodMode;
 
