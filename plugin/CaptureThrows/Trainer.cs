@@ -98,6 +98,7 @@ public partial class CaptureThrowsPlugin
         public int Index, Hits, Throws, Misses;
         public bool MapDone;
         public bool Bangs;     // /train wall: the wallbangs; else the grenade lineups
+        public string? Only;   // /train smokes, flashes, mollies, he: only that grenade (smoke, flash, molly, he); null = all of them
         public bool Announce;  // the current lineup is still to be said (map just changed, not spawned yet)
         public CsTeam Team;    // to rejoin after a map change
         public int Hints;      // /hint, for the current lineup
@@ -140,7 +141,7 @@ public partial class CaptureThrowsPlugin
                 Console.WriteLine("[CaptureThrows] near: " + (g != null ? $"{g[0]:0} {g[1]:0} {g[2]:0} ({MathF.Sqrt(Sq(g[0] - at[0]) + Sq(g[1] - at[1])):0} units, {g[2] - at[2]:0} up)" : "none") + $" {sw.Elapsed.TotalMilliseconds:0.0} ms");
             }
         });
-        AddCommand("css_train", "Lineup trainer on/off; /train wall: the wallbangs; /train jumps, /train boosts [number]: the skill jump and boost trainers; /train reset (back to the spot), /train easy|medium|hard", (p, i) => Cmd(p, i, () =>
+        AddCommand("css_train", "Lineup trainer on/off; /train smokes|flashes|mollies|he: only those; /train wall: the wallbangs; /train jumps, /train boosts [number]: the skill jump and boost trainers; /train reset (back to the spot), /train easy|medium|hard", (p, i) => Cmd(p, i, () =>
         {
             var a = Arg(i).ToLowerInvariant();
             var s = State(p!);
@@ -148,17 +149,19 @@ public partial class CaptureThrowsPlugin
             var what = words.Length > 0 ? words[0] : "";
             var level = words.Length > 1 ? words[1].Trim() : what;   // /train hard: of the trainer that runs; /train jumps hard
             var walls = what is "wall" or "walls" or "wallbang" or "wallbangs";
-            Kind? kind = what switch { "jumps" or "jump" => Kind.Jumps, "boosts" or "boost" => Kind.Boosts, "lineups" or "lineup" => Kind.Lineups, _ when walls => Kind.Wallbangs,
+            var only = NadeOf(what);
+            Kind? kind = what switch { "jumps" or "jump" => Kind.Jumps, "boosts" or "boost" => Kind.Boosts, "lineups" or "lineup" => Kind.Lineups, _ when walls => Kind.Wallbangs, _ when only != null => Kind.Lineups,
                 _ => s.Jump != null ? (s.Jump.Boosts ? Kind.Boosts : Kind.Jumps) : s.Train != null ? (s.Train.Bangs ? Kind.Wallbangs : Kind.Lineups) : null };
             if (level == "mode" || Modes.Contains(level)) SetMode(p!, s, kind, level);
             else if (what is "jumps" or "jump" or "boosts" or "boost") TrainJumps(p!, what[0] == 'b', words.Length > 1 ? words[1].Trim() : "");
             else if (a == "" && s.Jump != null) StopJumps(p!, s);
-            else if (a == "") ToggleTraining(p!, s.Train?.Bangs ?? false);
+            else if (a == "") ToggleTraining(p!, s.Train?.Bangs ?? false, s.Train?.Only);
             else if (walls) { if (s.Jump != null) StopJumps(p!, s); ToggleTraining(p!, true); }
-            else if (a is "lineups" or "lineup") { if (s.Jump != null) StopJumps(p!, s); if (s.Train is not { Bangs: false }) ToggleTraining(p!, false); }
+            else if (only != null) { if (s.Jump != null) StopJumps(p!, s); ToggleTraining(p!, false, only); }
+            else if (a is "lineups" or "lineup") { if (s.Jump != null) StopJumps(p!, s); if (s.Train is not { Bangs: false, Only: null }) ToggleTraining(p!, false); }
             else if (a == "reset" && s.Jump != null) JumpReset(p!);   // whichever trainer runs
             else if (a == "reset") ResetSpot(p!);
-            else p!.PrintToChat(Tag + "\u0004/train\u0001 on/off, \u0004/train wall\u0001, \u0004/train jumps\u0001, \u0004/train boosts\u0001, \u0004/train reset\u0001, \u0004/n\u0001 (next one), \u0004/hint\u0001, \u0004/train [lineups|wall|jumps|boosts] easy|medium|hard\u0001.");
+            else p!.PrintToChat(Tag + "\u0004/train\u0001 on/off, \u0004/train smokes|flashes|mollies|he\u0001, \u0004/train wall\u0001, \u0004/train jumps\u0001, \u0004/train boosts\u0001, \u0004/train reset\u0001, \u0004/n\u0001 (next one), \u0004/hint\u0001, \u0004/train [lineups|wall|jumps|boosts] easy|medium|hard\u0001.");
         }));
         AddCommand("css_lineups", "This map's lineups (/l <number> takes you to one)", (p, i) => Cmd(p, i, () => Fetch(() => { if (p!.IsValid) ListLineups(p, Arg(i)); })));
         AddCommand("css_l", "Go to a lineup from /lineups, e.g. /l 3 (or /l3)", (p, i) => Cmd(p, i, () => GoNumber(p!, Arg(i))));
@@ -201,24 +204,47 @@ public partial class CaptureThrowsPlugin
     /// <summary>Whether a map has something for what the player trains.</summary>
     private bool Has(CCSPlayerController p, string map) => State(p).Jump is { } j
         ? _data.Jumps.Any(m => m.Map == map && m.Jumps.Any(x => x.Bases.Count > 0 == j.Boosts))
-        : _data.Maps.Any(m => m.Map == map && m.Lineups.Any(l => IsBang(l) == (Trainee(p)?.Bangs ?? false)));
+        : _data.Maps.Any(m => m.Map == map && m.Lineups.Any(l => Trains(Trainee(p), l)));
 
     /// <summary>...and they have not done it yet.</summary>
     private bool WorkOn(CCSPlayerController p, string map) => !DoneMapsOf(p).Contains(map) && Has(p, map);
 
     /// <summary>What a player trains, for chat: "lineup", "skill jump" or "boost".</summary>
-    private string WhatOf(CCSPlayerController p) => State(p).Jump is { } j ? Things(j.Boosts, 1) : Trainee(p)?.Bangs == true ? "wallbang" : "lineup";
+    private string WhatOf(CCSPlayerController p) => State(p).Jump is { } j ? Things(j.Boosts, 1) : Trainee(p)?.Bangs == true ? "wallbang" : NadeName(Trainee(p)?.Only);
 
     private List<Lineup> LineupsHere() => _data.Maps.FirstOrDefault(m => m.Map == Server.MapName)?.Lineups ?? new();
 
     private static bool IsBang(Lineup l) => l.Type == "wallbang";
 
-    /// <summary>What a trainee goes through on this map: the wallbangs (/train wall) or the grenade lineups (/train).</summary>
-    private List<Lineup> TrainList(Training? t)
+    /// <summary>Whether a lineup is one the trainer goes through: a wallbang (/train wall), that grenade (/train smokes) or any grenade (/train).</summary>
+    private static bool Trains(Training? t, Lineup l) => t?.Bangs == true ? IsBang(l) : !IsBang(l) && (t?.Only == null || l.Type == t.Only);
+
+    private static bool Trains(bool bangs, string? only, Lineup l) => bangs ? IsBang(l) : !IsBang(l) && (only == null || l.Type == only);
+
+    /// <summary>The grenade a /train word names: smokes, flashes, mollies (molotovs, incs), he; null for anything else.</summary>
+    private static string? NadeOf(string w) => w switch
     {
-        var bangs = t?.Bangs ?? false;
-        return LineupsHere().Where(l => IsBang(l) == bangs).ToList();
-    }
+        "smoke" or "smokes" => "smoke",
+        "flash" or "flashes" or "flashbang" or "flashbangs" => "flash",
+        "molly" or "mollies" or "mollys" or "molotov" or "molotovs" or "inc" or "incs" or "incendiary" or "incendiaries" or "fire" or "fires" => "molly",
+        "he" or "hes" or "hegrenade" or "hegrenades" => "he",
+        _ => null,
+    };
+
+    /// <summary>A lineup of that grenade, for chat (plural with an s; "molly" -> "mollies").</summary>
+    private static string NadeName(string? only, bool many = false) => (only, many) switch
+    {
+        ("smoke", _) => many ? "smokes" : "smoke",
+        ("flash", _) => many ? "flashes" : "flash",
+        ("molly", _) => many ? "mollies" : "molly",
+        ("he", _) => many ? "HE grenades" : "HE grenade",
+        _ => many ? "lineups" : "lineup",
+    };
+
+    private static string TrainWord(string? only) => only switch { "smoke" => "smokes", "flash" => "flashes", "molly" => "mollies", "he" => "he", _ => "" };
+
+    /// <summary>What a trainee goes through on this map: the wallbangs (/train wall), one grenade (/train smokes) or the grenade lineups (/train).</summary>
+    private List<Lineup> TrainList(Training? t) => LineupsHere().Where(l => Trains(t, l)).ToList();
 
     /// <summary>Get the playbook's lineups from the manager, then run <paramref name="then"/> on the game thread.</summary>
     private void Fetch(Action? then)
@@ -314,13 +340,14 @@ public partial class CaptureThrowsPlugin
     // ------------------------------------------------------------------ the trainer
 
     /// <summary>
-    /// /train (grenade lineups) or /train wall (wallbangs): on, or off when that one runs. The other one running is
-    /// swapped for it.
+    /// /train (grenade lineups), /train smokes (one grenade) or /train wall (wallbangs): on, or off when that one runs.
+    /// Another one running is swapped for it.
     /// </summary>
-    private void ToggleTraining(CCSPlayerController p, bool bangs)
+    private void ToggleTraining(CCSPlayerController p, bool bangs, string? only = null)
     {
         var s = State(p);
-        if (s.Train is { } on && on.Bangs == bangs)
+        if (bangs) only = null;
+        if (s.Train is { } on && on.Bangs == bangs && on.Only == only)
         {
             s.Train = null;
             p.PrintToChat(Tag + "Trainer stopped.");
@@ -331,20 +358,21 @@ public partial class CaptureThrowsPlugin
         Fetch(() =>
         {
             if (!p.IsValid) return;
-            var what = bangs ? "wallbang" : "lineup";
-            if (!_data.Maps.Any(m => m.Lineups.Any(l => IsBang(l) == bangs)))
+            var what = bangs ? "wallbang" : NadeName(only);
+            var whats = bangs ? "wallbangs" : NadeName(only, true);
+            if (!_data.Maps.Any(m => m.Lineups.Any(l => Trains(bangs, only, l))))
             {
-                p.PrintToChat(Tag + $"No {what}s recorded in game yet. Record one with /rec and import it in CS2 Manager first.");
+                p.PrintToChat(Tag + $"No {whats} recorded in game yet. Record one with /rec and import it in CS2 Manager first.");
                 return;
             }
             s.Jump = null;   // one trainer at a time
-            s.Train = new Training { Map = Server.MapName, Bangs = bangs };
+            s.Train = new Training { Map = Server.MapName, Bangs = bangs, Only = only };
             var kind = bangs ? Kind.Wallbangs : Kind.Lineups;
             var task = bangs ? $"kill the bot through the wall \u0004{Need}\u0001 times{(TrainMissResets ? " in a row" : "")}"
-                : $"land each lineup \u0004{Need}\u0001 times{(TrainMissResets ? " in a row" : "")} (within {TrainRadius} units)";
-            var cmd = bangs ? "/train wall" : "/train";
-            p.PrintToChat(Tag + $"{(bangs ? "Wallbang trainer" : "Trainer")} on ({ModeFor(p)}): {task}. {(OwnMode(p, kind) == "easy" ? "" : "/hint for help, ")}/train reset back to the spot and aim, /n next {what}, {cmd} easy|medium|hard, {cmd} stops.");
-            if (TrainList(s.Train).Count == 0) { s.Train.MapDone = true; p.PrintToChat(Tag + $"No {what}s on this map."); CheckMapDone(); return; }
+                : $"land each {what} \u0004{Need}\u0001 times{(TrainMissResets ? " in a row" : "")} (within {TrainRadius} units)";
+            var cmd = bangs ? "/train wall" : only != null ? "/train " + TrainWord(only) : "/train";
+            p.PrintToChat(Tag + $"{(bangs ? "Wallbang trainer" : only != null ? char.ToUpperInvariant(whats[0]) + whats[1..] + " trainer" : "Trainer")} on ({ModeFor(p)}): {task}. {(OwnMode(p, kind) == "easy" ? "" : "/hint for help, ")}/train reset back to the spot and aim, /n next {what}, {cmd} easy|medium|hard, {cmd} stops.");
+            if (TrainList(s.Train).Count == 0) { s.Train.MapDone = true; p.PrintToChat(Tag + $"No {whats} on this map."); CheckMapDone(); return; }
             PutOnLineup(p, true);
         });
     }
@@ -609,7 +637,7 @@ public partial class CaptureThrowsPlugin
         if (t.Index < here.Count) { p.PrintToChat(Tag + why); PutOnLineup(p, true); return; }
         t.MapDone = true;
         t.DoneMaps.Add(Server.MapName);
-        p.PrintToChat(Tag + $"{why} That was the last {(t.Bangs ? "wallbang" : "lineup")} on {Server.MapName}.");
+        p.PrintToChat(Tag + $"{why} That was the last {(t.Bangs ? "wallbang" : NadeName(t.Only))} on {Server.MapName}.");
         CheckMapDone();
         TrainerStatus(p);
     }
