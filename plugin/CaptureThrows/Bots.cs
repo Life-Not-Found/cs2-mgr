@@ -2,6 +2,8 @@ using System.Globalization;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Modules.Cvars;
+using CounterStrikeSharp.API.Modules.Memory;
+using CounterStrikeSharp.API.Modules.Memory.DynamicFunctions;
 using CounterStrikeSharp.API.Modules.Utils;
 
 namespace CaptureThrows;
@@ -30,9 +32,14 @@ public partial class CaptureThrowsPlugin
   private void HoldGaze()
   {
     var now = Server.CurrentTime;
+    _gaze.Clear();
+    if (_placed.Count > 0) GazeHook();
     foreach (var (id, spot) in _placed)
     {
       if (spot.Parked || Utilities.GetPlayerFromUserid(id) is not { IsValid: true, IsBot: true } b || AlivePawn(b) is not { } pawn) continue;
+      _gaze[pawn.Handle] = spot.Yaw;
+      SetEyes(pawn, spot.Yaw);
+      SetBody(pawn, spot.Yaw);
       CCSBot? bot;
       try { bot = pawn.Bot; } catch { continue; }
       if (bot == null || bot.Handle == IntPtr.Zero) continue;
@@ -50,8 +57,79 @@ public partial class CaptureThrowsPlugin
     }
   }
 
+  // The AI still turned them (0.77.1 alone did not do it): their eye angles are also set after each of their commands
+  // (PostThink), from this map of pawn -> placed yaw, refilled every tick; and after the entities' think the eyes and the
+  // body (its rotation swung toward the player while the eyes held: seen with css_cs2m_gaze) are put back.
+  private readonly Dictionary<nint, float> _gaze = new();
+  private bool _gazeHooked, _gazeTried;
+
+  private void GazeHook()
+  {
+    if (_gazeTried) return;
+    _gazeTried = true;
+    try
+    {
+      VirtualFunctions.CCSPlayerPawnBase_PostThinkFunc.Hook(GazePost, HookMode.Post);
+      _gazeHooked = true;
+    }
+    catch (Exception e) { Console.WriteLine($"[CaptureThrows] no PostThink hook for placed bots' view: {e.Message}"); }
+    // Looked up again here, never from the saved pointers: a map change frees those pawns before the next tick.
+    RegisterListener<Listeners.OnServerPostEntityThink>(() =>
+    {
+      if (_gaze.Count == 0) return;
+      foreach (var (id, spot) in _placed)
+        if (!spot.Parked && Utilities.GetPlayerFromUserid(id) is { IsValid: true, IsBot: true } b && AlivePawn(b) is { } pawn) { SetEyes(pawn, spot.Yaw); SetBody(pawn, spot.Yaw); }
+    });
+    RegisterListener<Listeners.OnMapEnd>(() => _gaze.Clear());
+  }
+
+  private static string SafeDesc(CCSBot bot) { try { var d = bot.LookAtDesc; return d.All(c => c >= ' ' && c < 127) ? d : "?"; } catch { return "?"; } }
+
+  private HookResult GazePost(DynamicHook h)
+  {
+    if (_gaze.Count == 0) return HookResult.Continue;
+    var pawn = h.GetParam<CCSPlayerPawn>(0);
+    if (pawn != null && _gaze.TryGetValue(pawn.Handle, out var yaw)) SetEyes(pawn, yaw);
+    return HookResult.Continue;
+  }
+
+  /// <summary>The body turned back to the yaw when it is off by more than a hair (a teleport with only angles).</summary>
+  private static void SetBody(CCSPlayerPawn pawn, float yaw)
+  {
+    if (pawn.AbsRotation is not { } r) return;
+    var off = MathF.Abs(((r.Y - yaw) % 360 + 540) % 360 - 180);
+    if (off > 2f || MathF.Abs(r.X) > 2f || MathF.Abs(r.Z) > 2f) pawn.Teleport(null, new System.Numerics.Vector3(0, yaw, 0), null);
+  }
+
+  private static void SetEyes(CCSPlayerPawn pawn, float yaw)
+  {
+    if (!pawn.IsValid) return;
+    // v_angle too: the view its commands carry, which the body slowly turned to (it kept the old aim at the player).
+    var v = pawn.V_angle;
+    if (v.X != 0 || v.Y != yaw || v.Z != 0) (v.X, v.Y, v.Z) = (0, yaw, 0);
+    var a = pawn.EyeAngles;
+    if (a.X == 0 && a.Y == yaw && a.Z == 0) return;
+    (a.X, a.Y, a.Z) = (0, yaw, 0);
+    Utilities.SetStateChanged(pawn, "CCSPlayerPawn", "m_angEyeAngles");
+  }
+
   private void LoadBots()
   {
+    // Server console: where each placed bot looks, and where it should.
+    AddCommand("css_cs2m_gaze", "", (p, _) =>
+    {
+      if (p != null) return;
+      Console.WriteLine($"[CaptureThrows] gaze hook={_gazeHooked} tried={_gazeTried} bots={_gaze.Count}");
+      foreach (var (id, spot) in _placed)
+        if (Utilities.GetPlayerFromUserid(id) is { IsValid: true } b && AlivePawn(b) is { } pawn)
+        {
+          CCSBot? bot = null;
+          try { bot = pawn.Bot; } catch { }
+          var ok = bot != null && bot.Handle != IntPtr.Zero;
+          Console.WriteLine($"[CaptureThrows] {b.PlayerName}: placed yaw {spot.Yaw:0.#}, eyes {pawn.EyeAngles.X:0.#} {pawn.EyeAngles.Y:0.#}, v_angle {pawn.V_angle.X:0.#} {pawn.V_angle.Y:0.#}, abs {pawn.AbsRotation?.Y:0.#}"
+            + (ok ? $", look {bot!.LookYaw:0.#}/{bot.LookPitch:0.#}, enemy seen {bot.IsEnemyVisible}, aiming {bot.IsAimingAtEnemy}, doing '{SafeDesc(bot)}'" : ", no bot AI"));
+        }
+    });
     RegisterEventHandler<EventPlayerDeath>((e, _) =>
     {
       if (e.Userid is not { IsValid: true, IsBot: true, UserId: { } id } b || !_placed.TryGetValue(id, out var spot)) return HookResult.Continue;
