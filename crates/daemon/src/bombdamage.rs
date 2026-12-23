@@ -6,11 +6,9 @@
 //! server's own (libserver.so, the function that reads these values): see `damage`. The other 16 bits are two angles
 //! (the blast's direction), not used here.
 //!
-//! GET /api/bombdamage/{map} serves the damage of every point and the outline of the area where the blast kills a
-//! player with full health and no armor (damage 100 or more), as polylines over the floor.
+//! GET /api/bombdamage/{map} serves the points and the damage of each per site; the plugin draws it (BombView.cs).
 
 use serde_json::{json, Value};
-use std::collections::HashMap;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -27,8 +25,6 @@ pub struct Data {
     pub points: Vec<[i16; 3]>,
     /// Per site, the damage at each point (0-255, the game clamps it to a byte).
     pub damage: Vec<Vec<u8>>,
-    /// Per site, the same before it is cut to a whole number: the outline follows it between points.
-    pub exact: Vec<Vec<f32>>,
 }
 
 /// The server's formula (libserver.so): 0 = right by the bomb, exactly 100; up to 1800 the damage is 100 * at100 / v;
@@ -47,7 +43,6 @@ fn byte(x: f32) -> u8 {
     x.clamp(0.0, 255.0) as u8
 }
 
-#[cfg(test)]
 fn damage(v: u16, at100: f32) -> u8 {
     byte(damage_exact(v, at100))
 }
@@ -146,11 +141,8 @@ pub fn parse(file: &[u8]) -> Result<Data, String> {
             [c(0), c(1), c(2)]
         })
         .collect();
-    let exact: Vec<Vec<f32>> = (0..k)
-        .map(|s| (0..n).map(|i| damage_exact(u16_at(values, (s * n + i) * 4).unwrap_or(0), sites[s].at100)).collect())
-        .collect();
-    let damage = exact.iter().map(|d| d.iter().map(|&x| byte(x)).collect()).collect();
-    Ok(Data { sites, points, damage, exact })
+    let damage = (0..k).map(|s| (0..n).map(|i| damage(u16_at(values, (s * n + i) * 4).unwrap_or(0), sites[s].at100)).collect()).collect();
+    Ok(Data { sites, points, damage })
 }
 
 // ------------------------------------------------------------------ vpk
@@ -273,162 +265,6 @@ pub fn for_map(install_dir: &Path, map: &str) -> Result<Value, (u16, String)> {
     Ok(v)
 }
 
-// ------------------------------------------------------------------ the outline of the lethal area
-
-/// The grid: points by column (x and y over 10), so neighbours on the same floor can be found.
-struct Grid<'a> {
-    points: &'a [[i16; 3]],
-    cols: HashMap<(i32, i32), Vec<usize>>,
-}
-
-const STEP: i32 = 10;
-/// How far up or down a neighbouring point may be and still be the same floor (stairs climb 18 in a step).
-const SAME_FLOOR: i32 = 24;
-
-impl<'a> Grid<'a> {
-    fn new(points: &'a [[i16; 3]]) -> Self {
-        let mut cols: HashMap<(i32, i32), Vec<usize>> = HashMap::new();
-        for (i, p) in points.iter().enumerate() {
-            cols.entry(((p[0] as i32).div_euclid(STEP), (p[1] as i32).div_euclid(STEP))).or_default().push(i);
-        }
-        Grid { points, cols }
-    }
-
-    fn col(&self, p: &[i16; 3]) -> (i32, i32) {
-        ((p[0] as i32).div_euclid(STEP), (p[1] as i32).div_euclid(STEP))
-    }
-
-    /// The point next to i in direction (dx, dy) on the same floor.
-    fn next(&self, i: usize, dx: i32, dy: i32) -> Option<usize> {
-        let p = &self.points[i];
-        let (cx, cy) = self.col(p);
-        self.cols
-            .get(&(cx + dx, cy + dy))?
-            .iter()
-            .copied()
-            .filter(|&j| (self.points[j][2] as i32 - p[2] as i32).abs() <= SAME_FLOOR)
-            .min_by_key(|&j| (self.points[j][2] as i32 - p[2] as i32).abs())
-    }
-}
-
-/// Polylines along damage == limit (marching squares over the grid, one floor at a time). Ends where the floor ends.
-pub fn outline(points: &[[i16; 3]], dmg: &[f32], limit: f32) -> Vec<Vec<[f32; 3]>> {
-    let g = Grid::new(points);
-    let pos = |i: usize| [points[i][0] as f32, points[i][1] as f32, points[i][2] as f32];
-    let cross = |a: usize, b: usize| -> [f32; 3] {
-        let (da, db) = (dmg[a], dmg[b]);
-        let t = if (db - da).abs() < 1e-6 { 0.5 } else { ((limit - da) / (db - da)).clamp(0.0, 1.0) };
-        let (pa, pb) = (pos(a), pos(b));
-        [pa[0] + (pb[0] - pa[0]) * t, pa[1] + (pb[1] - pa[1]) * t, pa[2] + (pb[2] - pa[2]) * t]
-    };
-    let key = |a: usize, b: usize| if a < b { (a, b) } else { (b, a) };
-    // Segments between edge crossings, an edge named by its two points.
-    let mut segs: Vec<((usize, usize), (usize, usize))> = Vec::new();
-    for i in 0..points.len() {
-        let (Some(r), Some(u)) = (g.next(i, 1, 0), g.next(i, 0, 1)) else { continue };
-        let (Some(ru), Some(ur)) = (g.next(r, 0, 1), g.next(u, 1, 0)) else { continue };
-        if ru != ur {
-            continue;
-        }
-        // Corners counterclockwise: i, r, ru, u; edges between them.
-        let c = [i, r, ru, u];
-        let inside: Vec<bool> = c.iter().map(|&k| dmg[k] >= limit).collect();
-        let edges: Vec<(usize, usize)> = (0..4).filter(|&e| inside[e] != inside[(e + 1) % 4]).map(|e| key(c[e], c[(e + 1) % 4])).collect();
-        match edges.len() {
-            2 => segs.push((edges[0], edges[1])),
-            4 => {
-                // A saddle: the middle decides which corners join.
-                let mid = c.iter().map(|&k| dmg[k]).sum::<f32>() / 4.0 >= limit;
-                if mid == inside[0] {
-                    segs.push((edges[0], edges[3]));
-                    segs.push((edges[1], edges[2]));
-                } else {
-                    segs.push((edges[0], edges[1]));
-                    segs.push((edges[2], edges[3]));
-                }
-            }
-            _ => {}
-        }
-    }
-    // Join segments that share an edge crossing into polylines.
-    let mut by_edge: HashMap<(usize, usize), Vec<usize>> = HashMap::new();
-    for (k, (a, b)) in segs.iter().enumerate() {
-        by_edge.entry(*a).or_default().push(k);
-        by_edge.entry(*b).or_default().push(k);
-    }
-    let mut used = vec![false; segs.len()];
-    let mut lines = Vec::new();
-    let other = |k: usize, e: (usize, usize)| if segs[k].0 == e { segs[k].1 } else { segs[k].0 };
-    for start in 0..segs.len() {
-        if used[start] {
-            continue;
-        }
-        used[start] = true;
-        let mut chain = std::collections::VecDeque::from([segs[start].0, segs[start].1]);
-        for front in [false, true] {
-            loop {
-                let end = if front { *chain.front().unwrap() } else { *chain.back().unwrap() };
-                let Some(&k) = by_edge.get(&end).and_then(|v| v.iter().find(|&&k| !used[k])) else { break };
-                used[k] = true;
-                let next = other(k, end);
-                if front { chain.push_front(next) } else { chain.push_back(next) }
-            }
-        }
-        lines.push(chain.into_iter().map(|(a, b)| cross(a, b)).collect::<Vec<_>>());
-    }
-    lines
-}
-
-fn length(line: &[[f32; 3]]) -> f32 {
-    line.windows(2).map(|w| dist(w[0], w[1])).sum()
-}
-
-fn dist(a: [f32; 3], b: [f32; 3]) -> f32 {
-    ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt()
-}
-
-/// Douglas-Peucker: the fewest points that stay within `tol` of the line.
-fn simplify(line: &[[f32; 3]], tol: f32) -> Vec<[f32; 3]> {
-    if line.len() < 3 {
-        return line.to_vec();
-    }
-    let (a, b) = (line[0], line[line.len() - 1]);
-    let ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-    let len2 = ab[0] * ab[0] + ab[1] * ab[1] + ab[2] * ab[2];
-    let off = |p: [f32; 3]| {
-        if len2 < 1e-6 {
-            return dist(p, a);
-        }
-        let t = (((p[0] - a[0]) * ab[0] + (p[1] - a[1]) * ab[1] + (p[2] - a[2]) * ab[2]) / len2).clamp(0.0, 1.0);
-        dist(p, [a[0] + ab[0] * t, a[1] + ab[1] * t, a[2] + ab[2] * t])
-    };
-    let (k, d) = line[1..line.len() - 1].iter().enumerate().map(|(k, &p)| (k + 1, off(p))).fold((0, 0.0), |m, x| if x.1 > m.1 { x } else { m });
-    if d <= tol {
-        return vec![a, b];
-    }
-    let mut left = simplify(&line[..=k], tol);
-    left.pop();
-    left.extend(simplify(&line[k..], tol));
-    left
-}
-
-/// Most beams the outline may take in game (each is an entity).
-pub const MAX_LINES: usize = 400;
-
-/// The outline as few straight lines as stay within a few units of it: islands under 60 units are left out, and the
-/// tolerance grows until it fits in MAX_LINES lines.
-pub fn lethal_lines(points: &[[i16; 3]], dmg: &[f32]) -> Vec<Vec<[f32; 3]>> {
-    let raw: Vec<_> = outline(points, dmg, 100.0).into_iter().filter(|l| length(l) >= 60.0).collect();
-    let mut tol = 4.0;
-    loop {
-        let out: Vec<_> = raw.iter().map(|l| simplify(l, tol)).collect();
-        if out.iter().map(|l| l.len().saturating_sub(1)).sum::<usize>() <= MAX_LINES || tol > 200.0 {
-            return out;
-        }
-        tol *= 1.5;
-    }
-}
-
 const B64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
 fn base64(b: &[u8]) -> String {
@@ -442,19 +278,10 @@ fn base64(b: &[u8]) -> String {
     s
 }
 
-/// `{ map, sites: [{ mins, maxs, at100, lethal: [[[x, y, z], ...], ...] }], points: base64 of int16 x y z per point,
-/// damage: [base64 of one byte per point, per site] }`. Site 0 is A, 1 is B (the order of the file, as the game's).
+/// `{ map, sites: [{ mins, maxs, at100 }], points: base64 of int16 x y z per point, damage: [base64 of one byte per
+/// point, per site] }`. Site 0 is A, 1 is B (the order of the file, as the game's).
 pub fn to_json(map: &str, d: &Data) -> Value {
-    let round = |p: &[f32; 3]| json!([(p[0] * 10.0).round() / 10.0, (p[1] * 10.0).round() / 10.0, (p[2] * 10.0).round() / 10.0]);
-    let sites: Vec<Value> = d
-        .sites
-        .iter()
-        .enumerate()
-        .map(|(s, site)| {
-            let lines: Vec<Value> = lethal_lines(&d.points, &d.exact[s]).iter().map(|l| Value::Array(l.iter().map(round).collect())).collect();
-            json!({ "mins": site.mins, "maxs": site.maxs, "at100": site.at100, "lethal": lines })
-        })
-        .collect();
+    let sites: Vec<Value> = d.sites.iter().map(|site| json!({ "mins": site.mins, "maxs": site.maxs, "at100": site.at100 })).collect();
     let pts: Vec<u8> = d.points.iter().flat_map(|p| p.iter().flat_map(|c| c.to_le_bytes())).collect();
     json!({
         "map": map,
@@ -489,44 +316,6 @@ mod tests {
         assert_eq!(base64(b"foobar"), "Zm9vYmFy");
     }
 
-    #[test]
-    fn outline_of_a_round_area() {
-        // A flat 41 x 41 grid with damage falling from 200 in the middle: the 100 line is a ring of radius 100.
-        let mut points = Vec::new();
-        let mut dmg = Vec::new();
-        for x in -20..=20 {
-            for y in -20..=20 {
-                points.push([(x * 10 + 5) as i16, (y * 10 + 5) as i16, 0]);
-                let r = (((x * 10 + 5) as f32).powi(2) + ((y * 10 + 5) as f32).powi(2)).sqrt();
-                dmg.push(200.0 - r);
-            }
-        }
-        let lines = outline(&points, &dmg, 100.0);
-        assert_eq!(lines.len(), 1, "one closed ring");
-        for p in &lines[0] {
-            let r = (p[0] * p[0] + p[1] * p[1]).sqrt();
-            assert!((r - 100.0).abs() < 1.0, "{p:?} is {r} from the middle");
-        }
-        let short = simplify(&lines[0], 4.0);
-        assert!(short.len() < lines[0].len() / 2 && short.len() > 8, "{} of {}", short.len(), lines[0].len());
-    }
-
-    #[test]
-    fn floors_stay_apart() {
-        // Two floors 128 apart over the same columns: the upper one all lethal, the lower one nowhere: no line at all.
-        let mut points = Vec::new();
-        let mut dmg = Vec::new();
-        for x in 0..10 {
-            for y in 0..10 {
-                points.push([(x * 10 + 5) as i16, (y * 10 + 5) as i16, 0]);
-                dmg.push(20.0);
-                points.push([(x * 10 + 5) as i16, (y * 10 + 5) as i16, 128]);
-                dmg.push(180.0);
-            }
-        }
-        assert!(outline(&points, &dmg, 100.0).is_empty());
-    }
-
     /// The real file, when this machine has a server with de_inferno (read only).
     #[test]
     fn inferno_from_the_server_install() {
@@ -544,8 +333,5 @@ mod tests {
         // Measured with bots: 166 at 1425 705 135 from A (lookup point 36 over the feet picks the same point there).
         let i = d.points.iter().position(|p| *p == [1425, 705, 135]).unwrap();
         assert_eq!(d.damage[0][i], 166);
-        let lines = lethal_lines(&d.points, &d.exact[0]);
-        let n: usize = lines.iter().map(|l| l.len() - 1).sum();
-        assert!(n > 10 && n <= MAX_LINES, "{n} lines");
     }
 }

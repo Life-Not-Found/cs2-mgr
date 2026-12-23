@@ -10,22 +10,39 @@ namespace CaptureThrows;
 
 /// <summary>
 /// The bomb damage display while /bomb's bomb is planted: everyone sees in the middle of the screen how much the blast
-/// would do where they stand, and red lines on the floor mark where it kills from full health (100 or more). The numbers
-/// are CS2's own: the manager reads the map's baked bomb damage (GET /api/bombdamage/{map}, bombdamage.rs: a grid of
-/// points 10 units apart with the damage of each site, the game's formula). Like the game, the damage is that of the
-/// grid point nearest to the middle of the body (36 over the feet; measured with bots: within 2 of the real blast).
-/// Maps without baked damage (most Workshop maps) get no display.
+/// would do where they stand, and dots on the floor (like /spawns': "●" point_worldtext laid flat, a dot every 30 units,
+/// each the damage of the grid point under it) show it everywhere: red where it kills from full health (100 or more), then
+/// by the health needed to live through it (orange 76-100, yellow 51-75, green 26-50, blue 25 or less), none where it does
+/// nothing. A row of same-coloured dots on one floor is one entity ("●●●●"); each player is sent the dots within
+/// DotReach of them. The numbers are CS2's own: the manager reads the map's baked bomb damage (GET /api/bombdamage/{map},
+/// bombdamage.rs: a grid of points 10 units apart with the damage of each site, the game's formula). Like the game, the
+/// damage where you stand is that of the grid point nearest to the middle of the body (36 over the feet; measured with
+/// bots: within 2 of the real blast). Maps without baked damage (most Workshop maps) get no display.
 /// </summary>
 public partial class CaptureThrowsPlugin
 {
   private const float BodyMiddle = 36f;
-  private static readonly Color LethalColor = Color.FromArgb(255, 255, 60, 60);
+  private const int DotStep = 3;   // grid points between dots: 30 units
+  private const float DotCell = DotStep * 10f, DotReach = 2000f, DotAdvanceEm = 0.604f;   // Noto Sans "●" advance (notosans-regular.ttf)
+  private const int DotsPerTick = 64;
+
+  /// <summary>Colour bands by damage: 0 none, 1 under 25 ... 5 kills from full health.</summary>
+  private static int Band(int dmg) => dmg <= 0 ? 0 : dmg >= 100 ? 5 : dmg >= 75 ? 4 : dmg >= 50 ? 3 : dmg >= 25 ? 2 : 1;
+  private static readonly Color[] BandColors =
+  {
+    Color.Empty, Color.FromArgb(255, 70, 160, 255), Color.FromArgb(255, 80, 220, 80), Color.FromArgb(255, 255, 220, 40),
+    Color.FromArgb(255, 255, 140, 20), Color.FromArgb(255, 255, 40, 40),
+  };
+  private static readonly string[] BandHtml = { "#aaaaaa", "#46a0ff", "#50dc50", "#ffdc28", "#ff8c14", "#ff2828" };
+
+  /// <summary>A row of dots of one colour on one floor: from x0 to the east, count dots, DotCell apart.</summary>
+  private sealed record DotRun(float X0, float Y, float Z, int Count, int Band);
+  private sealed record DotEnt(CHandle<CPointWorldText> Ent, int Index, float X, float Y, float Z);
 
   private sealed class BombSiteData
   {
     [JsonPropertyName("mins")] public float[] Mins { get; set; } = [];
     [JsonPropertyName("maxs")] public float[] Maxs { get; set; } = [];
-    [JsonPropertyName("lethal")] public List<List<float[]>> Lethal { get; set; } = [];
   }
 
   private sealed class BombDamageData
@@ -72,13 +89,22 @@ public partial class CaptureThrowsPlugin
   private DamageGrid? _grid;
   private string? _gridMissing;   // the map whose damage the manager does not have
   private bool _gridFetching;
-  private readonly List<CHandle<CBeam>> _lethalBeams = new();
-  private CPlantedC4? _lethalFor;   // the bomb the lines are drawn for
+  private readonly List<DotEnt> _dots = new();
+  private readonly Queue<DotRun> _dotsToMake = new();
+  private uint? _dotsFor;   // entity index of the bomb the dots are for (OurBomb() is a new wrapper every call)
+  private readonly Dictionary<int, HashSet<int>> _dotsHidden = new();   // by player slot: dots too far to send
   private int _bombViewTicks;
 
   private void LoadBombView()
   {
-    RegisterListener<Listeners.OnMapStart>(_ => { _grid = null; _gridMissing = null; _lethalBeams.Clear(); _lethalFor = null; });
+    RegisterListener<Listeners.OnMapStart>(_ => { _grid = null; _gridMissing = null; _dots.Clear(); _dotsToMake.Clear(); _dotsFor = null; _dotsHidden.Clear(); });
+    RegisterListener<Listeners.CheckTransmit>(infos =>
+    {
+      if (_dotsHidden.Count == 0) return;
+      foreach (var (info, player) in infos)
+        if (player is { IsValid: true } && _dotsHidden.TryGetValue(player.Slot, out var hide))
+          foreach (var i in hide) info.TransmitEntities.Remove(i);
+    });
   }
 
   /// <summary>Gets the map's damage grid from the manager (once per map), then runs then on the game thread.</summary>
@@ -147,18 +173,29 @@ public partial class CaptureThrowsPlugin
     return best;
   }
 
-  /// <summary>Every tick: the numbers 8 times a second, the lines while the bomb is there.</summary>
+  /// <summary>Every tick: the dots while the bomb is there (a few each tick), the numbers 8 times a second.</summary>
   private void BombViewTick()
   {
-    if (++_bombViewTicks % 8 != 0) return;
     var bomb = OurBomb() is { HasExploded: false } b ? b : null;
     if (bomb == null || _grid == null || _grid.Map != Server.MapName || bomb.AbsOrigin is not { } at)
     {
-      if (_lethalBeams.Count > 0) ClearLethal();
+      if (_dotsFor != null) ClearDots();
       return;
     }
     var site = SiteOf(_grid, at);
-    if (!ReferenceEquals(_lethalFor, bomb) || _lethalBeams.Any(h => h.Value is not { IsValid: true })) DrawLethal(bomb, site);
+    if (_dotsFor != bomb.Index || _dots.Any(d => d.Ent.Value is not { IsValid: true }))
+    {
+      ClearDots();   // a new bomb, or a round restart took them
+      _dotsFor = bomb.Index;
+      foreach (var r in DotRuns(_grid, site)) _dotsToMake.Enqueue(r);
+    }
+    if (_dotsToMake.Count > 0)
+    {
+      for (var k = 0; k < DotsPerTick && _dotsToMake.Count > 0; k++) MakeDots(_dotsToMake.Dequeue());
+      if (_dotsToMake.Count == 0) Console.WriteLine($"[CaptureThrows] bomb damage dots: {_dots.Count} rows on {_grid.Map} site {site}");
+    }
+    if (++_bombViewTicks % 8 != 0) return;
+    if (_bombViewTicks % 32 == 0) HideFarDots();
     var name = site == 0 ? "A" : site == 1 ? "B" : (site + 1).ToString();
     foreach (var p in Humans())
     {
@@ -170,41 +207,95 @@ public partial class CaptureThrowsPlugin
       else
       {
         var hp = pawn.Health;
-        var color = dm >= 100 ? "#ff4040" : dm >= hp ? "#ff8040" : dm >= 50 ? "#ffc040" : dm > 0 ? "#80e080" : "#aaa";
         var what = dm == 0 ? "safe here" : dm >= hp ? "kills you" : $"{hp - dm} health left";
-        html = $"Bomb on {name}: <font color='{color}'>{dm} damage</font> <font color='#aaa'>({what}, no armor)</font>";
+        html = $"Bomb on {name}: <font color='{BandHtml[Band(dm)]}'>{dm} damage</font> <font color='#aaa'>({what}, no armor)</font>";
       }
       p.PrintToCenterHtml(html, 1);
     }
   }
 
-  private void DrawLethal(CPlantedC4 bomb, int site)
+  /// <summary>The dots of a site: every third grid point both ways that the blast hurts, joined into rows of one colour on one floor.</summary>
+  private static List<DotRun> DotRuns(DamageGrid g, int site)
   {
-    ClearLethal();
-    _lethalFor = bomb;
-    foreach (var line in _grid!.Sites[site].Lethal)
-      for (var i = 1; i < line.Count; i++)
-      {
-        if (Utilities.CreateEntityByName<CBeam>("beam") is not { IsValid: true } beam) continue;
-        var (a, c) = (line[i - 1], line[i]);
-        beam.Render = LethalColor;
-        beam.Width = beam.EndWidth = 1.5f;
-        beam.Teleport(new Vector(a[0], a[1], a[2]), new QAngle(0, 0, 0), new Vector(0, 0, 0));
-        (beam.EndPos.X, beam.EndPos.Y, beam.EndPos.Z) = (c[0], c[1], c[2]);
-        beam.DispatchSpawn();
-        _lethalBeams.Add(new CHandle<CBeam>(beam.EntityHandle.Raw));
-      }
+    var dots = new List<(int Gy, int Gx, short Z, int Band)>();
+    for (var i = 0; i < g.Points.Length / 3; i++)
+    {
+      var (gx, gy) = ((int)Math.Floor(g.Points[i * 3] / 10.0), (int)Math.Floor(g.Points[i * 3 + 1] / 10.0));
+      if (((gx % DotStep) + DotStep) % DotStep != 0 || ((gy % DotStep) + DotStep) % DotStep != 0) continue;
+      var band = Band(g.Damage[site][i]);
+      if (band > 0) dots.Add((gy, gx, g.Points[i * 3 + 2], band));
+    }
+    dots.Sort();
+    var runs = new List<DotRun>();
+    var open = new List<(int LastGx, int Band, short Z, int First, int Count, int Gy)>();
+    void Close(int k) { var o = open[k]; runs.Add(new DotRun(o.First * 10 + 5, o.Gy * 10 + 5, o.Z, o.Count, o.Band)); }
+    var row = int.MinValue;
+    foreach (var d in dots)
+    {
+      if (d.Gy != row) { for (var k = 0; k < open.Count; k++) Close(k); open.Clear(); row = d.Gy; }
+      var at = open.FindIndex(o => o.LastGx == d.Gx - DotStep && o.Band == d.Band && Math.Abs(o.Z - d.Z) <= 6);
+      if (at >= 0) open[at] = open[at] with { LastGx = d.Gx, Count = open[at].Count + 1 };
+      else open.Add((d.Gx, d.Band, d.Z, d.Gx, 1, d.Gy));
+    }
+    for (var k = 0; k < open.Count; k++) Close(k);
+    return runs;
   }
 
-  private void ClearLethal()
+  /// <summary>One row of dots: "●" repeated, flat on the floor (found under the first dot), its first dot at X0.</summary>
+  private void MakeDots(DotRun r)
   {
-    foreach (var h in _lethalBeams) if (h.Value is { IsValid: true } beam) beam.Remove();
-    _lethalBeams.Clear();
-    _lethalFor = null;
+    if (Utilities.CreateEntityByName<CPointWorldText>("point_worldtext") is not { IsValid: true } t) return;
+    var unitsPerPx = DotCell / (DotAdvanceEm * DotFontPx);
+    var floor = GroundAt(r.X0, r.Y, r.Z + 16, 48)?[2] ?? r.Z - 4;
+    t.MessageText = new string('\u25CF', r.Count);
+    t.FontName = "Noto Sans";
+    t.FontSize = DotFontPx;
+    t.WorldUnitsPerPx = unitsPerPx;
+    t.Color = BandColors[r.Band];
+    t.Fullbright = true;
+    t.Enabled = true;
+    t.DrawBackground = false;
+    t.JustifyHorizontal = PointWorldTextJustifyHorizontal_t.POINT_WORLD_TEXT_JUSTIFY_HORIZONTAL_LEFT;
+    t.JustifyVertical = PointWorldTextJustifyVertical_t.POINT_WORLD_TEXT_JUSTIFY_VERTICAL_CENTER;
+    t.ReorientMode = PointWorldTextReorientMode_t.POINT_WORLD_TEXT_REORIENT_NONE;
+    t.DispatchSpawn();
+    // Each "●" is centred in its advance (one DotCell): the text starts half a cell before the first dot.
+    t.Teleport(new Vector(r.X0 - DotCell / 2, r.Y + DotLow * DotFontPx * unitsPerPx, floor + 1), new QAngle(0, 0, 0), new Vector(0, 0, 0));
+    _dots.Add(new DotEnt(new CHandle<CPointWorldText>(t.EntityHandle.Raw), (int)t.Index, r.X0 + (r.Count - 1) * DotCell / 2, r.Y, floor));
+  }
+
+  /// <summary>Which rows each player is not sent: those whose middle is more than DotReach away (plus half the row).</summary>
+  private void HideFarDots()
+  {
+    _dotsHidden.Clear();
+    if (_dots.Count == 0) return;
+    foreach (var p in Utilities.GetPlayers())
+    {
+      if (!p.IsValid || p.IsBot) continue;
+      var eye = p.PlayerPawn.Value?.AbsOrigin ?? p.Pawn.Value?.AbsOrigin;
+      if (eye == null) continue;
+      var hide = new HashSet<int>();
+      foreach (var d in _dots)
+      {
+        float dx = d.X - eye.X, dy = d.Y - eye.Y, dz = d.Z - eye.Z;
+        if (dx * dx + dy * dy + dz * dz > DotReach * DotReach) hide.Add(d.Index);
+      }
+      _dotsHidden[p.Slot] = hide;
+    }
+  }
+
+  private void ClearDots()
+  {
+    foreach (var d in _dots) if (d.Ent.Value is { IsValid: true } e) e.Remove();
+    _dots.Clear();
+    _dotsToMake.Clear();
+    _dotsHidden.Clear();
+    _dotsFor = null;
   }
 
   /// <summary>What /bomb says about the display once it knows whether the map has the damage.</summary>
   private string BombViewNote() => _grid?.Map == Server.MapName
-    ? "Red lines on the floor: where it kills from full health."
-    : "This map has no bomb damage data, so there are no numbers or lines.";
+    ? $"Dots on the floor: {ChatColors.Red}red{ChatColors.Default} kills from full health; to live through it you need {ChatColors.Orange}76-100{ChatColors.Default}, "
+      + $"{ChatColors.Yellow}51-75{ChatColors.Default}, {ChatColors.Green}26-50{ChatColors.Default} or {ChatColors.Blue}25 or less{ChatColors.Default} health; no dot, no damage."
+    : "This map has no bomb damage data, so there are no numbers or dots.";
 }
