@@ -197,6 +197,20 @@ try:
     code, r = call(base, "POST", "/api/trainer/jump/swap", {"id": "jj"}, token="sekret")
     j = call(base, "GET", "/api/db", token="sekret")[1]["maps"]["de_mirage"]["jumps"][0]
     ok(code == 200 and r["earlier"] is False and j == {"id": "jj", "name": "Window", "game": new, "prev": old}, "and again to the newer one: " + str((code, j)))
+    # /adjust + /s in the wallbang trainer: the same for a lineup, marked for the UI to move its markers
+    wb_old = {"pos": [0, 0, 64], "ang": [0, 90, 0], "land": [0, 100, 64], "weapon": "weapon_ak47", "spray": [[0, 100, 64]]}
+    wb_new = {**wb_old, "pos": [30, 0, 64]}
+    call(base, "PUT", "/api/db", {"maps": {"de_mirage": {"lineups": [{"id": "wb", "type": "wallbang", "name": "Door", "throw": [0.1, 0.1], "land": [0.2, 0.2], "game": wb_old}]}}}, token="sekret")
+    code, r = call(base, "POST", "/api/trainer/lineup", {"id": "wb", "game": wb_new}, token="sekret")
+    l = call(base, "GET", "/api/db", token="sekret")[1]["maps"]["de_mirage"]["lineups"][0]
+    codes = [call(base, "POST", "/api/trainer/lineup", b, token="sekret")[0] for b in ({"id": "no", "game": wb_new}, {"id": "wb", "game": {"pos": [1, 2, 3]}})]
+    ok(code == 200 and l["game"] == wb_new and l["prev"] == wb_old and l["resync"] is True and l["throw"] == [0.1, 0.1] and codes == [404, 400],
+       "/s after /adjust replaces a wallbang's recording, keeps the old one, marks it for the UI: " + str((code, codes)))
+    code, r = call(base, "POST", "/api/trainer/lineup/swap", {"id": "wb"}, token="sekret")
+    l = call(base, "GET", "/api/db", token="sekret")[1]["maps"]["de_mirage"]["lineups"][0]
+    ok(code == 200 and r["earlier"] is True and l["game"] == wb_old and l["prev"] == wb_new, "/undo swaps a wallbang back: " + str(code))
+    code, _ = call(base, "POST", "/api/trainer/jump/swap", {"id": "wb"}, token="sekret")
+    ok(code == 404, "a lineup is not a jump")
     call(base, "PUT", "/api/db", {"maps": {"de_mirage": {"jumps": [{"id": "jj", "name": "Window", "game": old}]}}}, token="sekret")
     codes = [call(base, "POST", "/api/trainer/jump/swap", b, token="sekret")[0] for b in ({"id": "jj"}, {"id": "no"}, {})]
     ok(codes == [409, 404, 400], "nothing earlier, no such jump, no id: refused: " + str(codes))

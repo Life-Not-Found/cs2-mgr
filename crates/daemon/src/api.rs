@@ -128,6 +128,8 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/trainer", get(trainer_lineups))
         .route("/trainer/jump", post(replace_jump).layer(DefaultBodyLimit::max(256 * 1024)))
         .route("/trainer/jump/swap", post(swap_jump))
+        .route("/trainer/lineup", post(replace_lineup).layer(DefaultBodyLimit::max(256 * 1024)))
+        .route("/trainer/lineup/swap", post(swap_lineup))
         .route("/modes", get(list_modes).post(create_mode))
         .route("/modes/{id}", put(update_mode).delete(delete_mode))
         .route("/modes/{id}/toml", get(mode_toml).put(put_mode_toml).layer(DefaultBodyLimit::max(512 * 1024)))
@@ -363,53 +365,82 @@ async fn trainer_lineups(State(s): State<Arc<AppState>>) -> Response {
 
 /// The plugin's /s in the jump trainer: a better try replaces a skill jump's or boost's recording. The one before stays in `prev`.
 async fn replace_jump(State(s): State<Arc<AppState>>, Json(b): Json<Value>) -> Result<Json<Value>, (StatusCode, String)> {
+    replace_recording(&s, "jumps", b).await
+}
+
+/// The plugin's /s after /adjust in the wallbang trainer: the same for a lineup. `resync` tells the UI to move its
+/// markers to the new spot (map coordinates need the radar, which only the UI has).
+async fn replace_lineup(State(s): State<Arc<AppState>>, Json(b): Json<Value>) -> Result<Json<Value>, (StatusCode, String)> {
+    replace_recording(&s, "lineups", b).await
+}
+
+/// /undo: a recording and the one it replaced (`prev`) change places, as the manager's "Earlier recording" button
+/// does; `earlier` marks that the older one is in use. Again swaps them back.
+async fn swap_jump(State(s): State<Arc<AppState>>, Json(b): Json<Value>) -> Result<Json<Value>, (StatusCode, String)> {
+    swap_recording(&s, "jumps", b).await
+}
+
+async fn swap_lineup(State(s): State<Arc<AppState>>, Json(b): Json<Value>) -> Result<Json<Value>, (StatusCode, String)> {
+    swap_recording(&s, "lineups", b).await
+}
+
+/// "jumps" or "lineups": the SSE event and the words for errors.
+fn rec_kind(list: &str) -> (&'static str, &'static str) {
+    if list == "jumps" { ("jump", "jump") } else { ("lineup", "lineup") }
+}
+
+/// Changes one recording of the playbook (db.json) under the write lock; `f` gets the jump or lineup and gives the answer.
+async fn change_recording(s: &AppState, list: &str, id: &str, f: impl FnOnce(&mut Value) -> Result<Value, (StatusCode, String)>) -> Result<Json<Value>, (StatusCode, String)> {
     let err = |e: std::io::Error| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string());
-    let id = b.get("id").and_then(Value::as_str).unwrap_or("");
-    let game = b.get("game").cloned().unwrap_or(Value::Null);
-    if id.is_empty() || !crate::trainer::jump_ok(&game) {
-        return Err(bad("\"id\" and a \"game\" with pos, ang, land and hops are required"));
-    }
+    let (event, what) = rec_kind(list);
     let changed = {
         let _g = s.write_lock.lock().await;
         let mut db: Value = s.store.read("db.json").await.map_err(err)?.and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(Value::Null);
         let Some(j) = db.get_mut("maps").and_then(Value::as_object_mut).into_iter().flatten()
-            .filter_map(|(_, m)| m.get_mut("jumps")?.as_array_mut()).flatten().find(|j| j["id"] == id)
+            .filter_map(|(_, m)| m.get_mut(list)?.as_array_mut()).flatten().find(|j| j["id"] == id)
         else {
-            return Err((StatusCode::NOT_FOUND, "that jump is not in the playbook".into()));
+            return Err((StatusCode::NOT_FOUND, format!("that {what} is not in the playbook")));
         };
-        j["prev"] = j["game"].take();
-        j["game"] = game;
-        if let Some(o) = j.as_object_mut() {
-            o.remove("earlier"); // the UI's mark that the older of the two is in use
+        let out = f(j)?;
+        if list == "lineups" {
+            j["resync"] = json!(true);
         }
-        let out = json!({ "id": id, "game": j["game"], "prev": j["prev"] });
         let bytes = serde_json::to_vec(&db).map_err(|e| bad(&e.to_string()))?;
         s.store.backup("db.json", Duration::from_secs(600)).await;
         s.store.write("db.json", &bytes).await.map_err(err)?;
         out
     };
-    let _ = s.tx.send(("jump".into(), changed.to_string()));
+    let _ = s.tx.send((event.into(), changed.to_string()));
     Ok(Json(changed))
 }
 
-/// The plugin's /undo: a skill jump's or boost's recording and the one it replaced (`prev`) change places, as the
-/// manager's "Earlier recording" button does; `earlier` marks that the older one is in use. Again swaps them back.
-async fn swap_jump(State(s): State<Arc<AppState>>, Json(b): Json<Value>) -> Result<Json<Value>, (StatusCode, String)> {
-    let err = |e: std::io::Error| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string());
-    let id = b.get("id").and_then(Value::as_str).unwrap_or("");
+async fn replace_recording(s: &AppState, list: &str, b: Value) -> Result<Json<Value>, (StatusCode, String)> {
+    let id = b.get("id").and_then(Value::as_str).unwrap_or("").to_string();
+    let game = b.get("game").cloned().unwrap_or(Value::Null);
+    let ok = if list == "jumps" { crate::trainer::jump_ok(&game) } else { crate::trainer::lineup_ok(&game) };
+    if id.is_empty() || !ok {
+        return Err(bad(if list == "jumps" { "\"id\" and a \"game\" with pos, ang, land and hops are required" } else { "\"id\" and a \"game\" with pos, ang and land are required" }));
+    }
+    change_recording(s, list, &id.clone(), move |j| {
+        j["prev"] = j["game"].take();
+        j["game"] = game;
+        if let Some(o) = j.as_object_mut() {
+            o.remove("earlier"); // the UI's mark that the older of the two is in use
+        }
+        Ok(json!({ "id": id, "game": j["game"], "prev": j["prev"] }))
+    })
+    .await
+}
+
+async fn swap_recording(s: &AppState, list: &str, b: Value) -> Result<Json<Value>, (StatusCode, String)> {
+    let id = b.get("id").and_then(Value::as_str).unwrap_or("").to_string();
     if id.is_empty() {
         return Err(bad("\"id\" is required"));
     }
-    let changed = {
-        let _g = s.write_lock.lock().await;
-        let mut db: Value = s.store.read("db.json").await.map_err(err)?.and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(Value::Null);
-        let Some(j) = db.get_mut("maps").and_then(Value::as_object_mut).into_iter().flatten()
-            .filter_map(|(_, m)| m.get_mut("jumps")?.as_array_mut()).flatten().find(|j| j["id"] == id)
-        else {
-            return Err((StatusCode::NOT_FOUND, "that jump is not in the playbook".into()));
-        };
+    let what = rec_kind(list).1;
+    change_recording(s, list, &id.clone(), move |j| {
         if j["prev"].is_null() {
-            return Err((StatusCode::CONFLICT, "that jump has no earlier recording".into()));
+            return Err((StatusCode::CONFLICT, format!("that {what} has no earlier recording")));
         }
         let game = j["game"].take();
         j["game"] = j["prev"].take();
@@ -418,14 +449,9 @@ async fn swap_jump(State(s): State<Arc<AppState>>, Json(b): Json<Value>) -> Resu
         if let Some(o) = j.as_object_mut() {
             if earlier { o.insert("earlier".into(), json!(true)); } else { o.remove("earlier"); }
         }
-        let out = json!({ "id": id, "game": j["game"], "prev": j["prev"], "earlier": earlier, "swapped": true });
-        let bytes = serde_json::to_vec(&db).map_err(|e| bad(&e.to_string()))?;
-        s.store.backup("db.json", Duration::from_secs(600)).await;
-        s.store.write("db.json", &bytes).await.map_err(err)?;
-        out
-    };
-    let _ = s.tx.send(("jump".into(), changed.to_string()));
-    Ok(Json(changed))
+        Ok(json!({ "id": id, "game": j["game"], "prev": j["prev"], "earlier": earlier, "swapped": true }))
+    })
+    .await
 }
 
 async fn list_inbox(State(s): State<Arc<AppState>>) -> Json<Vec<Value>> {

@@ -12,20 +12,20 @@ namespace CaptureThrows;
 /// </summary>
 public partial class CaptureThrowsPlugin
 {
-  public FakeConVar<string> CmdNoclip = new("cs2m_cmd_noclip", "/noclip, /waypoint, /w, /spawns: 0 nobody, 1 everyone, 2 admins", "1");
+  public FakeConVar<string> CmdNoclip = new("cs2m_cmd_noclip", "/noclip, /waypoint, /w, /spawns, /walls: 0 nobody, 1 everyone, 2 admins", "1");
   public FakeConVar<string> CmdClear = new("cs2m_cmd_clear", "/clear: 0 nobody, 1 everyone, 2 admins", "1");
   public FakeConVar<string> CmdRethrow = new("cs2m_cmd_rethrow", "/rethrow, /last, /shots: 0 nobody, 1 everyone, 2 admins", "1");
   public FakeConVar<string> CmdBots = new("cs2m_cmd_bots", "/bot, /crouchbot, /boost, /kickbot, /k: 0 nobody, 1 everyone, 2 admins", "1");
   public FakeConVar<string> CmdGod = new("cs2m_cmd_god", "/god: 0 nobody, 1 everyone, 2 admins", "1");
   public FakeConVar<string> CmdLineups = new("cs2m_cmd_lineups", "/lineups, /l: 0 nobody, 1 everyone, 2 admins", "1");
   public FakeConVar<string> CmdTrainer = new("cs2m_cmd_trainer", "/train (lineups, jumps, boosts): 0 nobody, 1 everyone, 2 admins", "1");
-  public FakeConVar<string> CmdRecord = new("cs2m_cmd_record", "/rec, /save, /name, /undo: 0 nobody, 1 everyone, 2 admins", "1");
+  public FakeConVar<string> CmdRecord = new("cs2m_cmd_record", "/rec, /save, /name, /undo, /adjust: 0 nobody, 1 everyone, 2 admins", "1");
   public FakeConVar<string> CmdMaps = new("cs2m_cmd_maps", "/map: 0 nobody, 1 everyone (a vote), 2 admins", "1");
 
   /// <summary>The switch for a command (without css_ or /), or null when it has none.</summary>
   private FakeConVar<string>? CmdSwitch(string cmd) => cmd switch
   {
-    "noclip" or "nc" or "waypoint" or "w" or "spawns" => CmdNoclip,
+    "noclip" or "nc" or "waypoint" or "w" or "spawns" or "walls" => CmdNoclip,
     "clear" => CmdClear,
     "rethrow" or "last" or "shots" => CmdRethrow,
     "bot" or "crouchbot" or "boost" or "kickbot" or "k" => CmdBots,
@@ -33,7 +33,7 @@ public partial class CaptureThrowsPlugin
     "lineups" or "l" => CmdLineups,
     _ when cmd.Length > 1 && cmd[0] == 'l' && cmd[1..].All(char.IsAsciiDigit) => CmdLineups,   // /l3
     "train" or "next" or "n" or "hint" or "jumps" or "boosts" => CmdTrainer,
-    "save" or "rec" or "name" or "undo" => CmdRecord,
+    "save" or "rec" or "name" or "undo" or "adjust" => CmdRecord,
     "map" => CmdMaps,
     _ => null,
   };

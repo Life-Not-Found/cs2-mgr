@@ -247,6 +247,7 @@ public partial class CaptureThrowsPlugin
       if (Utilities.GetPlayerFromSteamId(steamId) is not { IsValid: true } who) return;
       if (status is < 200 or >= 300) { if (status != 404) State(who).Made ??= last; who.PrintToChat(Tag + (status == 404 ? $"{title} is not in the playbook any more." : "Could not reach CS2 Manager: the recording was not replaced.")); return; }
       State(who).Replaced = (j.Id, title);
+      State(who).ReplacedBang = false;
       who.PrintToChat(Tag + $"\u0004{title}\u0001 now uses your last try. \u0004/undo\u0001 brings the old recording back.");
       Fetch(() => { if (who.IsValid && State(who).Jump is { } t && JumpsHere(t.Boosts).ElementAtOrDefault(t.Index)?.Id == j.Id) BackToStart(t, 0.1f); });
     }));
@@ -258,10 +259,12 @@ public partial class CaptureThrowsPlugin
     if (!MaySave(p)) { p.PrintToChat(Tag + "Only admins who may record can change a recording."); return; }
     var s = State(p);
     var training = s.Jump is { } t ? JumpsHere(t.Boosts).ElementAtOrDefault(t.Index) : null;
-    var (id, title) = training != null ? (training.Id, JumpTitle(training)) : s.Replaced ?? default;
-    if (id == null) { p.PrintToChat(Tag + "Nothing to undo: train a jump or boost (\u0004/train jumps\u0001), or replace one with \u0004/s\u0001 first."); return; }
+    var bang = training == null ? TrainingBang(p) : null;
+    var (id, title) = training != null ? (training.Id, JumpTitle(training)) : bang != null ? (bang.Id, Title(bang)) : s.Replaced ?? default;
+    var lineup = bang != null || (training == null && s.ReplacedBang);
+    if (id == null) { p.PrintToChat(Tag + "Nothing to undo: train a jump, boost or wallbang, or replace one with \u0004/s\u0001 first."); return; }
     var steamId = p.SteamID;
-    Post("/api/trainer/jump/swap", JsonSerializer.Serialize(new Dictionary<string, object?> { ["id"] = id }), (status, body) => Server.NextFrame(() =>
+    Post(lineup ? "/api/trainer/lineup/swap" : "/api/trainer/jump/swap", JsonSerializer.Serialize(new Dictionary<string, object?> { ["id"] = id }), (status, body) => Server.NextFrame(() =>
     {
       if (Utilities.GetPlayerFromSteamId(steamId) is not { IsValid: true } who) return;
       if (status is < 200 or >= 300)
@@ -277,6 +280,8 @@ public partial class CaptureThrowsPlugin
       var earlier = body.Contains("\"earlier\":true");
       who.PrintToChat(Tag + $"\u0004{title}\u0001 uses the {(earlier ? "earlier" : "newer")} recording again. \u0004/undo\u0001 swaps back.");
       State(who).Replaced = (id, title);
+      State(who).ReplacedBang = lineup;
+      if (lineup) { Fetch(() => _bangDrawn.Remove(steamId)); return; }
       Fetch(() => { if (who.IsValid && State(who).Jump is { } t2 && JumpsHere(t2.Boosts).ElementAtOrDefault(t2.Index)?.Id == id) BackToStart(t2, 0.1f); });
     }));
   }

@@ -41,7 +41,7 @@ public class CaptureThrowsConfig : BasePluginConfig
 public partial class CaptureThrowsPlugin : BasePlugin, IPluginConfig<CaptureThrowsConfig>
 {
     public override string ModuleName => "CaptureThrows";
-    public override string ModuleVersion => "0.73.0";
+    public override string ModuleVersion => "0.74.0";
     public override string ModuleAuthor => "cs2-manager";
     public override string ModuleDescription => "Records lineups for CS2 Manager";
 
@@ -84,6 +84,9 @@ public partial class CaptureThrowsPlugin : BasePlugin, IPluginConfig<CaptureThro
         public JumpTraining? Jump;              // the skill jump trainer, when on (/train jumps, /train boosts)
         public (SkillJump Jump, MadeTry Try)? Made;   // the last jump or boost made in the trainer, for /s
         public bool Shots;                      // /shots: bullet impact boxes for this player
+        public bool Walls;                      // /walls: players and bots glow through walls (Walls.cs)
+        public (string Id, float From)? Adjust; // /adjust: changing this wallbang's recording, shots from then on (Wallbang.cs)
+        public bool ReplacedBang;               // Replaced is a wallbang (lineup), not a jump
         public readonly List<Shot> Fired = new();   // shots while recording or training a wallbang (Wallbang.cs)
         public float BangJudged;                // the trainer judged the spray up to this shot
         public (string Id, string Title)? Replaced;   // the last jump or boost this player's /s replaced, for /undo
@@ -223,6 +226,7 @@ public partial class CaptureThrowsPlugin : BasePlugin, IPluginConfig<CaptureThro
         LoadSpawns();
         LoadShots();
         LoadWallbang();
+        LoadWalls();
         _managedAdmins = ReadManagedAdmins();
         Console.WriteLine($"[CaptureThrows] sending lineups to {Config.ManagerUrl}; recording is {(Config.RequireAdmin ? "for admins" : "open to everyone")}");
         if (hotReload) PostPlayers();
@@ -523,6 +527,7 @@ public partial class CaptureThrowsPlugin : BasePlugin, IPluginConfig<CaptureThro
         JumpTick();
         SpawnsTick();
         BangTick();
+        WallsTick();
         // Sample the grenade in hand: the weapon may be gone once the projectile exists, and any throw may be saved.
         foreach (var (steamId, st) in _players)
         {

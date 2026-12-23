@@ -104,6 +104,11 @@ pub fn jumps(db: &Value) -> Value {
     json!(maps)
 }
 
+/// A lineup's in-game recording as the plugin sends it (POST /api/trainer/lineup): stand spot, aim and landing spot.
+pub fn lineup_ok(game: &Value) -> bool {
+    ["pos", "ang", "land"].iter().all(|k| vec3(game.get(*k)).is_some())
+}
+
 /// A recording the trainer can use: start, view, landing and at least one jump, all with coordinates.
 pub fn jump_ok(game: &Value) -> bool {
     ["pos", "ang", "land"].iter().all(|k| vec3(game.get(*k)).is_some())

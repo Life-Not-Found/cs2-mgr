@@ -58,7 +58,7 @@ public partial class CaptureThrowsPlugin
     public FakeConVar<string> TrainModeCvar = new("cs2m_train_mode", "Lineup trainer: easy (spot and aim), medium (spot), hard (near the spot)", "easy");
     public FakeConVar<string> TrainModeJumpsCvar = new("cs2m_train_mode_jumps", "Skill jump trainer: easy (trail and end circle), medium (end circle), hard (nothing)", "easy");
     public FakeConVar<string> TrainModeBoostsCvar = new("cs2m_train_mode_boosts", "Boost trainer: easy (trail and end circle), medium (end circle), hard (nothing)", "easy");
-    public FakeConVar<string> TrainModeWallbangsCvar = new("cs2m_train_mode_wallbangs", "Wallbang trainer: easy (spot, aim, area and bullets drawn), medium (spot, area), hard (near the spot, nothing drawn)", "easy");
+    public FakeConVar<string> TrainModeWallbangsCvar = new("cs2m_train_mode_wallbangs", "Wallbang trainer: easy (spot, aim, circle, walls), medium (spot, circle), hard (near the spot, nothing)", "easy");
 
     private static readonly string[] Modes = Levels.Modes;
 
@@ -183,7 +183,7 @@ public partial class CaptureThrowsPlugin
         RegisterEventHandler<EventPlayerSpawn>((e, _) =>
         {
             // A respawn puts the trainee back the way a new lineup does (their difficulty).
-            if (e.Userid is { IsValid: true } p && Trainee(p) != null) AddTimer(0.3f, () => { if (p.IsValid) PutOnLineup(p, false); });
+            if (e.Userid is { IsValid: true } p && Trainee(p) != null && State(p).Adjust == null) AddTimer(0.3f, () => { if (p.IsValid) PutOnLineup(p, false); });
             return HookResult.Continue;
         });
         Fetch(null);
@@ -550,7 +550,7 @@ public partial class CaptureThrowsPlugin
             var mine = s.Train is { } t0 && t0.Bangs == bangs;
             if (mine) s.Train!.Hints = 0;
             p.PrintToChat(Tag + $"{(bangs ? "Wallbangs" : "Lineups")} on \u0004{mode}\u0001: " + (bangs
-                    ? mode switch { "easy" => "on the spot, aimed, the area and its bullets drawn on the wall.", "medium" => "on the spot, the area's outline drawn.", _ => "near the spot, nothing drawn." }
+                    ? mode switch { "easy" => "on the spot, aimed, the circle on the wall, players seen through walls.", "medium" => "on the spot, the circle on the wall.", _ => "near the spot, nothing drawn." }
                     : mode switch { "easy" => "on the spot, aimed.", "medium" => "on the spot, you find the aim.", _ => "near the spot, you find both." })
                 + (mine ? $" From the next {(bangs ? "wallbang" : "lineup")}; \u0004/train reset\u0001 puts you on the exact spot." : ""));
             return;

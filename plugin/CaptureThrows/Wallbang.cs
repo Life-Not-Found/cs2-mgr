@@ -1,5 +1,6 @@
 using System.Drawing;
 using System.Globalization;
+using System.Text.Json;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Modules.Utils;
@@ -40,9 +41,9 @@ public partial class CaptureThrowsPlugin
 
   private sealed record Spray(List<Shot> Shots, List<Bullet> Through);
 
-  private const float SprayGap = 0.6f, SprayMove = 48f, AreaMargin = 6f, BangMark = 3f;
+  private const float SprayGap = 0.6f, SprayMove = 48f, AreaMargin = 6f;
   private const int MaxShots = 400;
-  private static readonly Color AreaColor = Color.FromArgb(255, 60, 255, 110), PointColor = Color.FromArgb(255, 255, 200, 60);
+  private static readonly Color AreaColor = Color.FromArgb(255, 60, 255, 110);
 
   private sealed record BangDrawn(string Lineup, string Mode, List<CHandle<CBeam>> Beams, List<int> Indexes);
   private readonly Dictionary<ulong, BangDrawn> _bangDrawn = new();
@@ -83,7 +84,8 @@ public partial class CaptureThrowsPlugin
       if (ShotNow(e.Attacker) is { } shot) shot.Walls = Math.Max(shot.Walls, e.NumPenetrations);
       return HookResult.Continue;
     });
-    RegisterListener<Listeners.OnMapStart>(_ => { _bangDrawn.Clear(); foreach (var s in _players.Values) s.Fired.Clear(); });
+    RegisterListener<Listeners.OnMapStart>(_ => { _bangDrawn.Clear(); foreach (var s in _players.Values) { s.Fired.Clear(); s.Adjust = null; } });
+    AddCommand("css_adjust", "Wallbang trainer: change where you stand and how you spray; /s keeps it", (p, i) => Cmd(p, i, () => Adjust(p!)));
     RegisterListener<Listeners.CheckTransmit>(infos =>
     {
       if (_bangDrawn.Count == 0) return;
@@ -258,6 +260,7 @@ public partial class CaptureThrowsPlugin
       if (s.Fired.Count == 0 || s.Fired[^1].At == s.BangJudged || Server.CurrentTime - s.Fired[^1].At < SprayGap) continue;
       if (Utilities.GetPlayerFromSteamId(id) is not { IsValid: true } p || TrainingBang(p) is not { } l) continue;
       s.BangJudged = s.Fired[^1].At;
+      if (s.Adjust != null) continue;   // adjusting: nothing is judged
       var sp = Sprays(s.Fired).Last();
       JudgeBang(p, l, sp);
     }
@@ -275,6 +278,46 @@ public partial class CaptureThrowsPlugin
       if (mode == "hard" || l.Spray.Count == 0) continue;
       _bangDrawn[id] = DrawArea(l, mode);
     }
+  }
+
+  /// <summary>
+  /// /adjust in the wallbang trainer (admins who may record): walls on, nothing judged, the trainer leaves you where you
+  /// go. Spray the bot from wherever you like; /s keeps the last spray that hit it through the wall as the wallbang's
+  /// recording (the manager keeps the old one: /undo). /adjust again or /c stops without changing anything.
+  /// </summary>
+  private void Adjust(CCSPlayerController p)
+  {
+    var s = State(p);
+    if (s.Adjust != null) { s.Adjust = null; p.PrintToChat(Tag + "Adjusting stopped, nothing changed."); WallsTick(true); return; }
+    if (TrainingBang(p) is not { } l) { p.PrintToChat(Tag + "\u0004/adjust\u0001 is for the wallbang trainer: \u0004/train wall\u0001 first."); return; }
+    if (!MaySave(p)) { p.PrintToChat(Tag + "Only admins who may record can change a recording."); return; }
+    s.Adjust = (l.Id, Server.CurrentTime);
+    WallsTick(true);
+    p.PrintToChat(Tag + $"Adjusting \u0004{Title(l)}\u0001: walls on, nothing counts. Stand where you like and spray the bot; \u0004/s\u0001 keeps your last spray that hit it, \u0004/adjust\u0001 stops.");
+  }
+
+  /// <summary>/s while adjusting: the last spray since /adjust that went through the wall into someone replaces the recording.</summary>
+  private void SaveAdjust(CCSPlayerController p)
+  {
+    var s = State(p);
+    if (s.Adjust is not { } a || TrainingBang(p) is not { } l || l.Id != a.Id) { s.Adjust = null; return; }
+    var sprays = Sprays(s.Fired.Where(x => x.At >= a.From)).Where(sp => sp.Through.Any(b => b.Hit != null)).ToList();
+    if (sprays.Count == 0) { p.PrintToChat(Tag + "None of your sprays since \u0004/adjust\u0001 went through the wall into the bot yet. Spray it, then \u0004/s\u0001."); return; }
+    var last = sprays[^1];
+    var sp = last with { Through = last.Through.Where(b => b.Hit != null).ToList() };
+    var game = WallbangBody(p, sp, l.Name)["game"];
+    var (steamId, id, title) = (p.SteamID, l.Id, Title(l));
+    s.Adjust = null;
+    WallsTick(true);
+    Post("/api/trainer/lineup", JsonSerializer.Serialize(new Dictionary<string, object?> { ["id"] = id, ["game"] = game }), status => Server.NextFrame(() =>
+    {
+      if (Utilities.GetPlayerFromSteamId(steamId) is not { IsValid: true } who) return;
+      if (status is < 200 or >= 300) { who.PrintToChat(Tag + (status == 404 ? $"{title} is not in the playbook any more." : "Could not reach CS2 Manager: the recording was not replaced.")); return; }
+      State(who).Replaced = (id, title);
+      State(who).ReplacedBang = true;
+      who.PrintToChat(Tag + $"\u0004{title}\u0001 now uses that spray ({sp.Through.Count} through the wall into the bot). \u0004/undo\u0001 brings the old recording back.");
+      Fetch(() => _bangDrawn.Remove(steamId));   // the circle is drawn again from the new recording
+    }));
   }
 
   /// <summary>
@@ -342,12 +385,6 @@ public partial class CaptureThrowsPlugin
       var (p1, p2) = (grown[i], grown[(i + 1) % grown.Count]);
       WallLine(d, On(p1.a, p1.b), On(p2.a, p2.b), AreaColor, 1f);
     }
-    if (mode == "easy")
-      foreach (var (a, b) in flat)
-      {
-        WallLine(d, On(a - BangMark, b), On(a + BangMark, b), PointColor, 0.75f);
-        WallLine(d, On(a, b - BangMark), On(a, b + BangMark), PointColor, 0.75f);
-      }
     return d;
   }
 

@@ -38,6 +38,7 @@ public partial class CaptureThrowsPlugin
       StopRoute(p, s, null);
       return;
     }
+    if (s.Adjust != null) { SaveAdjust(p); return; }
     if (s.Route is { Armed: true }) { p.PrintToChat(Tag + "Your recording has not started yet (it starts with the round). \u0004/c\u0001 drops it."); return; }
     if (s.Made != null) { SaveTry(p); return; }   // newer than the last throw
     if (s.Landed?.Land != null && Allowed(p)) { SaveLanded(p, name); return; }
@@ -72,6 +73,7 @@ public partial class CaptureThrowsPlugin
     if (_mapVote != null && (_mapVote.By == p.SteamID || IsAdmin(p))) { CancelMapVote(p); return; }
     if (s.Route != null) { s.Route = null; p.PrintToChat(Tag + "Recording dropped."); PostPlayers(); return; }
     if (s.Arm != Arm.Off) { ArmPlayer(p, Arm.Off, null); return; }
+    if (s.Adjust != null) { s.Adjust = null; p.PrintToChat(Tag + "Adjusting stopped, nothing changed."); WallsTick(true); return; }
     if (s.Jump != null) { StopJumps(p, s); return; }
     if (s.Train != null) { ToggleTraining(p, s.Train.Bangs); return; }
     p.PrintToChat(Tag + "Nothing to cancel.");

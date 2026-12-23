@@ -110,6 +110,11 @@ const CATALOG = { count: 1, maps: { de_dust2: { display_name: "Dust II", radar_p
   E(`ui.preview = ${JSON.stringify(bang)}; draw()`);
   ok($("map").querySelectorAll("circle.spray").length === 3, "a wallbang capture's preview shows its spray too");
   E("ui.preview = null; draw()");
+  // /adjust + /s in the game: the manager sends the new recording, the marker moves to where it now stands
+  const moved = { ...bang.game, pos: [-900, 1100, 64] };
+  E(`replacedLineup(${JSON.stringify({ id: lb.id, game: moved, prev: bang.game })})`);
+  const l2 = E(`M().lineups.find(l => l.id === '${lb.id}')`), want2 = E(`worldToNorm(M(), [-900, 1100, 64])`);
+  ok(l2.game.pos[0] === -900 && l2.prev && l2.throw[0] === want2[0] && l2.throw[1] === want2[1] && !l2.resync, "a replaced wallbang keeps the old one and moves its marker: " + JSON.stringify(l2.throw));
 
   ok(errs.length === 0, "no script errors" + (errs.length ? ": " + errs.join("; ") : ""));
   console.log(fails ? `\n${fails} FAILED` : "\nall passed");

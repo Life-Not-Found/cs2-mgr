@@ -126,13 +126,13 @@ help = "What /train boosts draws, for the trainee only. /train boosts hard chang
 [settings.train_mode_wallbangs]
 label = "Wallbangs: difficulty"
 type = "enum"
-options = [ { label = "Easy: on the spot, aimed, the area and its bullets drawn on the wall", value = "easy" },
-            { label = "Medium: on the spot, the area's outline drawn", value = "medium" },
+options = [ { label = "Easy: on the spot, aimed, the circle on the wall, players seen through walls", value = "easy" },
+            { label = "Medium: on the spot, the circle on the wall", value = "medium" },
             { label = "Hard: near the spot, nothing drawn", value = "hard" } ]
 default = "easy"
 apply = "live"
 group = "Trainer"
-help = "Where /train wall puts you and what it draws on the wall, for the trainee only. /train wall hard changes it for you only."
+help = "Where /train wall puts you, whether it draws the circle (where the recorded hits went through the wall) and shows players through walls, for the trainee only. /train wall hard changes it for you only; /adjust (admins) changes the recording."
 
 [settings.train_miss_resets]
 label = "A miss resets the count"
