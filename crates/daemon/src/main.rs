@@ -12,6 +12,7 @@ mod servers;
 mod store;
 mod workshop;
 mod trainer;
+mod bombdamage;
 mod update;
 mod open;
 #[cfg(windows)]

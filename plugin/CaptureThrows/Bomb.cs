@@ -8,9 +8,9 @@ namespace CaptureThrows;
 
 /// <summary>
 /// /bomb a|b: a planted bomb at the centre of that bomb site (the player resource's m_bombsiteCenterA/B, dropped to the
-/// floor), made like retake plugins do (planted_c4, BombTicking, game rules BombPlanted, bomb_planted event), so CS2 shows
-/// what it would do: the health bar's expected bomb damage and, with the client's own cl_bake_bomb_damage_debug 1 (A) or
-/// 2 (B), the damage area. It never explodes: its blow time is kept an hour ahead. /bomb off (or /bomb with one
+/// floor), made like retake plugins do (planted_c4, BombTicking, game rules BombPlanted, bomb_planted event). BombView.cs
+/// shows its damage (CS2's baked numbers); CS2's own health bar and cl_bake_bomb_damage_debug 1 (A) / 2 (B) show it too.
+/// It waits: its blow time is kept an hour ahead. /bomb off (or /bomb with one
 /// planted) removes it. One at a time; /bomb b with A planted moves it. The client setting cannot be set by the server
 /// (CS2 refuses client cvars without FCVAR_SERVER_CAN_EXECUTE: "missing required FCVAR flag"), so chat says what to type.
 /// /explode sets it off: the god mode of the player who typed it is off for BlastSeconds (Rules.cs GodFor), so the blast
@@ -43,7 +43,8 @@ public partial class CaptureThrowsPlugin
     {
       if (Blasting && e.Userid is { IsValid: true } h && h.PlayerPawn.Value is { IsValid: true } hp && hp.AbsOrigin is { } at)
       {
-        var (before, msg) = (_blastHp.GetValueOrDefault(h.Slot), $"[CaptureThrows] bomb hurt slot {h.Slot} weapon {e.Weapon} at {at.X:0} {at.Y:0} {at.Z:0} health {e.DmgHealth} armor {e.DmgArmor}");
+        var predicted = _grid?.Map == Server.MapName && OurBomb()?.AbsOrigin is { } c4 ? _grid.At(SiteOf(_grid, c4), at) : null;
+        var (before, msg) = (_blastHp.GetValueOrDefault(h.Slot), $"[CaptureThrows] bomb hurt slot {h.Slot} weapon {e.Weapon} at {at.X:0} {at.Y:0} {at.Z:0} health {e.DmgHealth} armor {e.DmgArmor} predicted {predicted?.ToString() ?? "-"}");
         Server.NextFrame(() => Console.WriteLine(msg + (hp.IsValid ? $" lost {before - hp.Health} of {before}" : "")));
       }
       if (Blasting && e.Weapon == "planted_c4" && e.Userid is { IsValid: true, IsBot: false } v)
@@ -70,6 +71,7 @@ public partial class CaptureThrowsPlugin
         foreach (var bot in Utilities.GetPlayers().Where(x => x.IsValid && x.IsBot))
           if (bot.PlayerPawn.Value is { IsValid: true } pw)
           {
+            if (armor > 0) bot.GiveNamedItem("item_assaultsuit");
             pw.MaxHealth = hp; pw.Health = hp; pw.ArmorValue = armor;
             Utilities.SetStateChanged(pw, "CBaseEntity", "m_iHealth");
             Utilities.SetStateChanged(pw, "CCSPlayerPawn", "m_ArmorValue");
@@ -86,6 +88,7 @@ public partial class CaptureThrowsPlugin
       }
       if (a == "explode") { Console.WriteLine("[CaptureThrows] bomb: " + (ExplodeBomb(null) ?? "going off")); return; }
       Console.WriteLine("[CaptureThrows] bomb: " + (a == "off" ? (RemoveBomb() ? "removed" : "none") : PlantBomb(a == "b", null) ?? "planted"));
+      if (a != "off") FetchGrid(() => Console.WriteLine($"[CaptureThrows] bomb damage data: {(_grid?.Map == Server.MapName ? $"{_grid.Points.Length / 3} points, {_grid.Sites.Count} sites" : "none")}"));
       if (OurBomb() is { } b)
         Console.WriteLine($"[CaptureThrows] bomb at {b.AbsOrigin} site {b.BombSite} ticking {b.BombTicking} blows in {b.C4Blow - Server.CurrentTime:0} s exploded {b.HasExploded} rules planted {(Rules() && _rules!.BombPlanted)}");
     });
@@ -96,13 +99,16 @@ public partial class CaptureThrowsPlugin
   private void BombCmd(CCSPlayerController p, string arg)
   {
     var a = arg.Trim().ToLowerInvariant();
-    if (a is "off" or "clear" or "remove" || (a == "" && OurBomb() != null)) { p.PrintToChat(Tag + (RemoveBomb() ? "Bomb removed. \u0004cl_bake_bomb_damage_debug 0\u0001 hides the damage area." : "No bomb planted.")); return; }
+    if (a is "off" or "clear" or "remove" || (a == "" && OurBomb() != null)) { p.PrintToChat(Tag + (RemoveBomb() ? "Bomb removed." : "No bomb planted.")); return; }
     if (a is not ("a" or "b")) { p.PrintToChat(Tag + "\u0004/bomb a\u0001 or \u0004/bomb b\u0001: a bomb planted on that site that never explodes; \u0004/bomb off\u0001 removes it."); return; }
     var siteB = a == "b";
     if (PlantBomb(siteB, p) is { } why) { p.PrintToChat(Tag + why); return; }
-    var n = siteB ? 2 : 1;
-    p.PrintToChat(Tag + $"Bomb planted on {a.ToUpperInvariant()} (it waits for \u0004/explode\u0001): your health bar shows what it would do to you. "
-      + $"Damage area: \u0004cl_bake_bomb_damage_debug {n}\u0001 in your console. \u0004/bomb off\u0001 removes it.");
+    FetchGrid(() =>
+    {
+      if (!p.IsValid) return;
+      p.PrintToChat(Tag + $"Bomb planted on {a.ToUpperInvariant()} (it waits for \u0004/explode\u0001): the middle of your screen shows its damage where you stand. "
+        + BombViewNote() + " \u0004/bomb off\u0001 removes it.");
+    });
   }
 
   /// <summary>Plants the bomb on site A or B; null when done, else why not.</summary>
@@ -163,7 +169,14 @@ public partial class CaptureThrowsPlugin
       {
         if (!p.IsValid) continue;
         ApplyRules(p, false);
-        if (by != null && p == by && GodFor(p)) p.PrintToChat(Tag + "Your god mode is back on.");
+        if (by == null || p != by || !GodFor(p)) continue;
+        // God mode keeps you at full health: back to it, as if the blast had not happened.
+        if (AlivePawn(p) is { } pw && pw.Health < pw.MaxHealth)
+        {
+          pw.Health = pw.MaxHealth;
+          Utilities.SetStateChanged(pw, "CBaseEntity", "m_iHealth");
+        }
+        p.PrintToChat(Tag + "Your god mode is back on, and your health with it.");
       }
     }, TimerFlags.STOP_ON_MAPCHANGE);
     return null;

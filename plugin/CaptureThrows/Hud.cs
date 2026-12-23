@@ -40,7 +40,7 @@ public partial class CaptureThrowsPlugin
     /// </summary>
     private void HoldCenterHtml()
     {
-        var shown = _players.Values.Any(s => s.Train != null);
+        var shown = _players.Values.Any(s => s.Train != null) || _lethalFor != null;
         if (!shown || !Rules()) return;
         if (!_rules!.WarmupPeriod) _rules.GameRestart = _rules.RestartRoundTime < Server.CurrentTime;
     }
