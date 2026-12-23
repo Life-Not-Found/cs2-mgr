@@ -67,7 +67,7 @@ const api = async (method, path, body) => { const r = await fetch(BASE + path, {
   ok((await api("POST", "/api/trainer/lineup/bot", { id: "Pop flash", bot: { pos: [1] } })).status === 400, "a bad spot is refused");
   ok((await api("POST", "/api/trainer/lineup/bot", { id: "nope", bot: null })).status === 404, "an unknown lineup is 404");
   const r = await api("POST", "/api/trainer/lineup/bot", { id: "Pop flash", bot: { pos: [100, 200, 30], yaw: 90, crouch: true } });
-  ok(r.status === 200 && r.j.bot.crouch === true, "/flashbot here saves it");
+  ok(r.status === 200 && r.j.bot.crouch === true, "/flashbot saves it");
   w.eval(`replacedLineup(${JSON.stringify(r.j)})`);
   ok(JSON.stringify(bot().pos) === "[100,200,30]" && $("hint").textContent.includes("bot to blind now"), "the page takes it from the event");
   const db = (await api("GET", "/api/db")).j, fl = db.maps.de_dust2.lineups.find(l => l.id === "Pop flash");

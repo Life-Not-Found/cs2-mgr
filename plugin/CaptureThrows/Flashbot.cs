@@ -19,7 +19,7 @@ public partial class CaptureThrowsPlugin
 
   private void LoadFlashbot()
   {
-    AddCommand("css_flashbot", "Flash trainer: a bot this flash must blind (where you aim; here = where you stand; off = none)", (p, i) => Cmd(p, i, () => Flashbot(p!, i.ArgCount > 1 ? i.GetArg(1).ToLowerInvariant() : "")));
+    AddCommand("css_flashbot", "Flash trainer: a bot this flash must blind, where you stand (off = none)", (p, i) => Cmd(p, i, () => Flashbot(p!, i.ArgCount > 1 ? i.GetArg(1).ToLowerInvariant() : "")));
     // The trainee's flash blinded their bot: how long, for the judging a moment after the burst.
     RegisterEventHandler<EventPlayerBlind>((e, _) =>
     {
@@ -94,9 +94,8 @@ public partial class CaptureThrowsPlugin
   }
 
   /// <summary>
-  /// /flashbot (admins who may record, while training a flash): the bot goes where you aim and faces the lineup's spot;
-  /// /flashbot here: where you stand, facing where you look, crouched if you are; /flashbot off: none, the hit radius
-  /// counts again. Saved in the playbook.
+  /// /flashbot (admins who may record, while training a flash): the bot goes where you stand, facing where you look,
+  /// crouched if you are; /flashbot off: none, the hit radius counts again. Saved in the playbook.
   /// </summary>
   private void Flashbot(CCSPlayerController p, string how)
   {
@@ -108,16 +107,9 @@ public partial class CaptureThrowsPlugin
     var l = here[t.Index];
     Dictionary<string, object?>? bot = null;
     if (how is "off" or "remove" or "none") { }
-    else if (how == "here")
-    {
-      bot = new() { ["pos"] = Xyz(pawn.AbsOrigin!), ["yaw"] = pawn.EyeAngles.Y, ["crouch"] = (pawn.Flags & 2u) != 0 };
-    }
     else if (how == "")
-    {
-      if (AimSpot(pawn) is not { } at) { p.PrintToChat(Tag + "Aim at the floor where the enemy stands (within 2000 units), or \u0004/flashbot here\u0001 standing there."); return; }
-      bot = new() { ["pos"] = at, ["yaw"] = MathF.Atan2(l.Pos[1] - at[1], l.Pos[0] - at[0]) * 180 / MathF.PI, ["crouch"] = false };
-    }
-    else { p.PrintToChat(Tag + "\u0004/flashbot\u0001 = where you aim, \u0004/flashbot here\u0001 = where you stand, \u0004/flashbot off\u0001 = no bot."); return; }
+      bot = new() { ["pos"] = Xyz(pawn.AbsOrigin!), ["yaw"] = pawn.EyeAngles.Y, ["crouch"] = (pawn.Flags & 2u) != 0 };
+    else { p.PrintToChat(Tag + "\u0004/flashbot\u0001 = a bot where you stand, looking where you look; \u0004/flashbot off\u0001 = no bot."); return; }
     var (steamId, id, title) = (p.SteamID, l.Id, Title(l));
     Post("/api/trainer/lineup/bot", JsonSerializer.Serialize(new Dictionary<string, object?> { ["id"] = id, ["bot"] = bot }), status => Server.NextFrame(() =>
     {

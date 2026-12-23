@@ -39,10 +39,17 @@ public partial class CaptureThrowsPlugin
     new("Lineups", "name", "<name>", "rename the lineup you saved last"),
     new("Lineups", "lineups", "", "this map's lineups, numbered"),
     new("Lineups", "l", "<number>", "go to a lineup from /lineups (/l 3 or /l3)", "Puts you on the spot with the aim and the grenade in hand."),
-    new("Trainer", "train", "[smokes|flashes|mollies|he|wall|jumps|boosts|reset|easy|medium|hard]", "the trainer, on/off: lineups (or only smokes, flashes, mollies, HE; grenades = HE), wallbangs, jumps or boosts",
-      "smokes, flashes, mollies, he: only that grenade's lineups, map after map (same difficulty as lineups). jumps, boosts: this map's skill jumps or boosts (/train jumps 2 starts at the second); you go back to the start after every try, and a bot stands in for your teammate. Lineups: land each grenade lineup a few times, then the next one, map after map. wall (or wallbangs): the same with the wallbangs, a bot stands where the hit one stood; kill it through the wall (the circle shows where the recorded hits went through); easy: on the spot, aimed, the circle, players through walls; medium: on the spot, the circle; hard: near the spot, nothing. /adjust (admins) changes the recording. reset: back on the exact spot and aim. /s: the last jump or boost you made replaces its recording (admins). easy: on the spot, aimed. medium: on the spot. hard: near the spot, and it doesn't say how to throw. Jumps and boosts: easy draws a trail to follow and a green circle where it ends, medium only the circle, hard nothing. Lineups, wallbangs, jumps and boosts each keep their own difficulty: /train hard sets the one you are training, /train jumps hard that one, /train mode shows all four."),
+    new("Trainer", "train", "[reset|easy|medium|hard|mode]", "the lineup trainer, every grenade (on/off)",
+      "Land each grenade lineup a few times, then the next one, map after map. reset: back on the exact spot and aim. easy: on the spot, aimed. medium: on the spot. hard: near the spot, and it doesn't say how to throw. Lineups, wallbangs, jumps and boosts each keep their own difficulty: /train hard sets the one you are training, /train jumps hard that one, /train mode shows all four."),
+    new("Trainer", "train smokes", "", "the lineup trainer, smokes only (on/off)", "Map after map, only maps with a smoke. Same difficulty as /train. /train lineups: every grenade again."),
+    new("Trainer", "train flashes", "", "the lineup trainer, flashes only (on/off)", "Map after map, only maps with a flash. Same difficulty as /train. A flash with a bot (/flashbot) counts when it blinds the bot."),
+    new("Trainer", "train mollies", "", "the lineup trainer, molotovs and incendiaries only (on/off)", "Map after map, only maps with one. Same difficulty as /train."),
+    new("Trainer", "train he", "", "the lineup trainer, HE grenades only (on/off)", "Map after map, only maps with one. Same difficulty as /train.", Alias: "train grenades"),
+    new("Trainer", "train wall", "", "the wallbang trainer (on/off)", "A bot stands where the hit one stood; kill it through the wall (the circle shows where the recorded hits went through). easy: on the spot, aimed, the circle, players through walls; medium: on the spot, the circle; hard: near the spot, nothing. /adjust (admins) changes the recording.", Alias: "train wallbangs"),
+    new("Trainer", "train jumps", "[number]", "the skill jump trainer (on/off)", "This map's skill jumps (/train jumps 2 starts at the second), map after map. You go back to the start after every try. easy draws a trail to follow and a green circle where it ends, medium only the circle, hard nothing. /s: your last made try replaces the recording (admins)."),
+    new("Trainer", "train boosts", "[number]", "the boost trainer (on/off)", "Like /train jumps, with a bot standing in for your teammate."),
     new("Trainer", "next", "", "trainer: the next one", "Skips this lineup, wallbang, jump or boost. /n votes no while a map vote runs.", Alias: "n"),
-    new("Trainer", "flashbot", "[here|off]", "flash trainer: a bot this flash must blind (admins)", "While training a flash: /flashbot puts a bot where you aim (facing the lineup's spot), /flashbot here where you stand and look. From then on that flash counts when it blinds the bot long enough, wherever it pops; /flashbot off goes back to where it lands. Saved in the playbook."),
+    new("Trainer", "flashbot", "[off]", "flash trainer: a bot where you stand this flash must blind (admins)", "While training a flash: /flashbot puts a bot where you stand, looking where you look (crouched if you are). From then on that flash counts when it blinds the bot long enough, wherever it pops; /flashbot off goes back to where it lands. Saved in the playbook."),
     new("Trainer", "adjust", "", "wallbang trainer: change the recording (admins)", "Walls on, nothing counts: stand where you like and spray the bot until you are happy, then /s keeps your last spray that hit it. /undo brings the old one back; /adjust again or /c stops."),
     new("Trainer", "hint", "", "trainer: help with this one", "Lineups: on hard how to throw it, then the spot, then the aim; on medium the aim. Jumps and boosts: on hard where it ends, then the trail; on medium the trail. Only for the one you are on."),
     new("Trainer", "jumps", "", "this map's skill jumps, numbered"),
@@ -132,17 +139,45 @@ public partial class CaptureThrowsPlugin
     if (mode != "easy") Row("/hint", s.Jump == null ? "help with this lineup" : mode == "hard" ? "show where it ends" : "show the trail");
     Row("/train easy|medium|hard", $"difficulty (now {(s.Jump == null ? OwnMode(p) : OwnMode(p, s.Jump.Boosts ? Kind.Boosts : Kind.Jumps))})");
     if (s.Jump != null && MaySave(p)) Row("/s, /save", "your last made try replaces the recording");
+    if (s.Train is { Bangs: false } t)
+    {
+      if (t.Only != null) Row("/train lineups", "every grenade again");
+      Row("/train smokes|flashes|mollies|he", t.Only == null ? "only one grenade" : "another grenade (the same one again stops)");
+      var here = TrainList(t);
+      if (MaySave(p) && !t.MapDone && t.Index < here.Count && here[t.Index].Type == "flash")
+      {
+        Row("/flashbot", here[t.Index].Target == null ? "a bot where you stand: this flash must blind it" : "move this flash's bot to where you stand");
+        if (here[t.Index].Target != null) Row("/flashbot off", "no bot: it counts by where it lands");
+      }
+    }
+    if (s.Train?.Bangs == true && MaySave(p)) Row("/adjust", "change this wallbang's recording");
+    if ((s.Jump != null || s.Train?.Bangs == true) && MaySave(p)) Row("/undo", "back to the recording /s or /adjust replaced");
     if (s.Jump != null) Row(s.Jump.Boosts ? "/boosts" : "/jumps", $"this map's {Things(s.Jump.Boosts)}");
     else if (CanUse(p, "lineups")) Row("/lineups", "this map's lineups");
     Row("/c, /train", "stop the trainer");
     return true;
   }
 
+  /// <summary>Is the trainer that /train ... starts the one running for this player?</summary>
+  private bool TrainerOn(CCSPlayerController p, string cmd)
+  {
+    var s = State(p);
+    var w = cmd.Split(' ', 2) is { Length: 2 } parts ? parts[1] : "";
+    return w switch
+    {
+      "" => s.Train is { Bangs: false, Only: null },
+      "wall" => s.Train?.Bangs == true,
+      "jumps" => s.Jump is { Boosts: false },
+      "boosts" => s.Jump?.Boosts == true,
+      _ => s.Train is { Bangs: false } t && t.Only == NadeOf(w),
+    };
+  }
+
   /// <summary>A command's line, with its current state where it has one.</summary>
   private string Extra(CCSPlayerController p, HelpCmd c) => c.Name switch
   {
     "god" => $"{c.What} (now {(GodFor(p) ? "on" : "off")})",
-    "train" => State(p) switch { { Train: not null } => "stop the lineup trainer", { Jump: { } j } => $"stop the {Things(j.Boosts, 1)} trainer", _ => "start the lineup trainer; jumps, boosts: those" },
+    _ when c.Name.StartsWith("train") => c.What + (TrainerOn(p, c.Name) ? $" {ChatColors.Green}on{ChatColors.Default}" : ""),
     _ => c.What,
   };
 }

@@ -41,6 +41,7 @@ public partial class CaptureThrowsPlugin
   private static string CmdName(string cmd)
   {
     var c = cmd.Trim().TrimStart('/').ToLowerInvariant();
+    c = c.Split(' ', 2)[0];   // "train smokes": the switch of /train
     return c.StartsWith("css_") ? c[4..] : c;
   }
 
