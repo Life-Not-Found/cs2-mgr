@@ -118,6 +118,15 @@ public partial class CaptureThrowsPlugin
     {
         _levels = new Levels(Path.Combine(Path.GetDirectoryName(AccessPath)!, "difficulty.json"));
         Console.WriteLine($"[CaptureThrows] trainer difficulties of {_levels.Players} player(s)");
+        // Server console only, for testing hard's start: five places near x y z.
+        AddCommand("css_cs2m_near", "", (p, i) =>
+        {
+            if (p != null || i.ArgCount < 4) return;
+            float F(int n) => float.Parse(i.GetArg(n), CultureInfo.InvariantCulture);
+            var at = new[] { F(1), F(2), F(3) };
+            for (var k = 0; k < 5; k++)
+                Console.WriteLine("[CaptureThrows] near: " + (NearSpot(at, null) is { } g ? $"{g[0]:0} {g[1]:0} {g[2]:0} ({MathF.Sqrt(Sq(g[0] - at[0]) + Sq(g[1] - at[1])):0} units, {g[2] - at[2]:0} up)" : "none"));
+        });
         AddCommand("css_train", "Lineup trainer on/off; /train jumps, /train boosts [number]: the skill jump and boost trainers; /train reset (back to the spot), /train easy|medium|hard", (p, i) => Cmd(p, i, () =>
         {
             var a = Arg(i).ToLowerInvariant();
@@ -335,8 +344,8 @@ public partial class CaptureThrowsPlugin
     }
 
     /// <summary>
-    /// easy: on the spot, aimed. medium: on the spot, the player's own view. hard: thrown off the spot in a random
-    /// direction (a short hop, so the engine keeps them out of walls) and their own view: they find both.
+    /// easy: on the spot, aimed. medium: on the spot, the player's own view. hard: somewhere near the spot on the same
+    /// floor, with their own view: they find both (NearSpot).
     /// </summary>
     private void Place(CCSPlayerController p, Lineup l, string mode)
     {
@@ -345,12 +354,63 @@ public partial class CaptureThrowsPlugin
         var spot = new Vector(l.Pos[0], l.Pos[1], l.Pos[2]);
         if (mode == "easy") TeleportLooking(pawn, spot, l.Ang[0], l.Ang[1]);
         else if (mode == "medium") pawn.Teleport(spot, null, new Vector(0, 0, 0));
+        else if (NearSpot(l.Pos, pawn) is { } near) pawn.Teleport(new Vector(near[0], near[1], near[2]), null, new Vector(0, 0, 0));
         else
         {
+            // Nowhere found (a tight corner): thrown off the spot in a random direction, a short hop.
             var a = (float)(Rng.NextDouble() * Math.PI * 2);
             pawn.Teleport(spot, null, new Vector(MathF.Cos(a) * 230f, MathF.Sin(a) * 230f, 160f));
         }
         GiveGrenade(p, l.Type);
+    }
+
+    /// <summary>Hard's start: how far from the spot (units), and how far below or above it the floor there may be.</summary>
+    private const float NearMin = 120f, NearMax = 320f, NearBelow = 64f, NearAbove = 18f;
+
+    /// <summary>
+    /// A random place on the floor 120-320 units from the spot that a player can walk to from it in a straight line
+    /// (a body-sized trace, lifted over steps; the floor there no more than 64 below or 18 above). A spot in a tight
+    /// place (on a box, in a corner) gets a second go: 60 units or more, the floor up to 160 below. Null when neither
+    /// finds one in 24 tries.
+    /// </summary>
+    private static float[]? NearSpot(float[] spot, CCSPlayerPawn? pawn) =>
+        NearSpot(spot, pawn, NearMin, NearBelow) ?? NearSpot(spot, pawn, 60f, 160f);
+
+    private static float[]? NearSpot(float[] spot, CCSPlayerPawn? pawn, float min, float below)
+    {
+        // Where a body fits at the spot: lifted over steps, else from the feet (a window, under a ledge), else a few
+        // units off a wall it is pressed against (a saved spot can touch a clip brush).
+        Vector? from = null;
+        foreach (var off in new[] { 0f, 4f, 8f, 16f })
+        {
+            foreach (var k in off == 0 ? new[] { 0 } : Enumerable.Range(0, 8).ToArray())
+            {
+                var (ox, oy) = (off * MathF.Cos(k * MathF.PI / 4), off * MathF.Sin(k * MathF.PI / 4));
+                foreach (var up in new[] { NearAbove, 2f })
+                {
+                    var at = new Vector(spot[0] + ox, spot[1] + oy, spot[2] + up);
+                    if (!Trace.TraceHullShape(at, at, new Vector(-16, -16, 0), new Vector(16, 16, 54), pawn!, WorldOnly()).IsAllSolid) { from = at; break; }
+                }
+                if (from != null) break;
+            }
+            if (from != null) break;
+        }
+        if (from == null) return null;
+        for (var i = 0; i < 24; i++)
+        {
+            var a = Rng.NextDouble() * Math.PI * 2;
+            var d = min + (float)Rng.NextDouble() * (NearMax - min);
+            var (dx, dy) = ((float)Math.Cos(a), (float)Math.Sin(a));
+            var to = new Vector(from.X + dx * d, from.Y + dy * d, from.Z);
+            var tr = Trace.TraceHullShape(from, to, new Vector(-16, -16, 0), new Vector(16, 16, 54), pawn!, WorldOnly());
+            if (tr.IsAllSolid) continue;
+            var got = d * tr.Fraction - 8f;   // a little back from any wall
+            if (got < min) continue;
+            var g = GroundAt(from.X + dx * got, from.Y + dy * got, from.Z, from.Z - spot[2] + below);
+            if (g == null || g[2] < spot[2] - below) continue;
+            return g;
+        }
+        return null;
     }
 
     /// <summary>A trainee who moved into the throw (tap W, running) goes back to the spot this long after it.</summary>
