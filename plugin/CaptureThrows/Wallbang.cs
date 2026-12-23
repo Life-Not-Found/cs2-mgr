@@ -45,7 +45,8 @@ public partial class CaptureThrowsPlugin
   private const int MaxShots = 400;
   private static readonly Color AreaColor = Color.FromArgb(255, 60, 255, 110);
 
-  private sealed record BangDrawn(string Lineup, string Mode, List<CHandle<CBeam>> Beams, List<int> Indexes);
+  /// <summary>A trainee's circle: drawn from that recording (the object: a fetch or a new recording is a new one) on that difficulty.</summary>
+  private sealed record BangDrawn(Lineup Of, string Mode, List<CHandle<CBeam>> Beams, List<int> Indexes);
   private readonly Dictionary<ulong, BangDrawn> _bangDrawn = new();
 
   private static readonly string[] NotGuns = { "knife", "bayonet", "grenade", "flashbang", "molotov", "decoy", "taser", "c4", "healthshot" };
@@ -267,7 +268,7 @@ public partial class CaptureThrowsPlugin
     foreach (var (id, d) in _bangDrawn.ToList())
     {
       var gone = d.Beams.Any(b => b.Value is not { IsValid: true });
-      if (!gone && Utilities.GetPlayerFromSteamId(id) is { IsValid: true } p && TrainingBang(p) is { } l && l.Id == d.Lineup && ModeFor(p) == d.Mode) continue;
+      if (!gone && Utilities.GetPlayerFromSteamId(id) is { IsValid: true } p && TrainingBang(p) is { } l && ReferenceEquals(l, d.Of) && ModeFor(p) == d.Mode) continue;
       foreach (var b in d.Beams) if (b.Value is { IsValid: true } beam) beam.Remove();
       _bangDrawn.Remove(id);
     }
@@ -316,7 +317,7 @@ public partial class CaptureThrowsPlugin
       State(who).Replaced = (id, title);
       State(who).ReplacedBang = true;
       who.PrintToChat(Tag + $"\u0004{title}\u0001 now uses that spray ({sp.Through.Count} through the wall into the bot). \u0004/undo\u0001 brings the old recording back.");
-      Fetch(() => _bangDrawn.Remove(steamId));   // the circle is drawn again from the new recording
+      Fetch(null);   // the old circle goes, the new one is drawn (BangTick: a new recording object)
     }));
   }
 
@@ -372,7 +373,7 @@ public partial class CaptureThrowsPlugin
   /// </summary>
   private static BangDrawn DrawArea(Lineup l, string mode)
   {
-    var d = new BangDrawn(l.Id, mode, new(), new());
+    var d = new BangDrawn(l, mode, new(), new());
     var (u, v, n) = Basis(l);
     // Everything on one plane at the bullets' mean depth, a little out from the wall: (a, b) along it.
     var depth = l.Spray.Average(q => Dot(n, q)) + 1.5f;

@@ -281,7 +281,7 @@ public partial class CaptureThrowsPlugin
       who.PrintToChat(Tag + $"\u0004{title}\u0001 uses the {(earlier ? "earlier" : "newer")} recording again. \u0004/undo\u0001 swaps back.");
       State(who).Replaced = (id, title);
       State(who).ReplacedBang = lineup;
-      if (lineup) { Fetch(() => _bangDrawn.Remove(steamId)); return; }
+      if (lineup) { Fetch(null); return; }
       Fetch(() => { if (who.IsValid && State(who).Jump is { } t2 && JumpsHere(t2.Boosts).ElementAtOrDefault(t2.Index)?.Id == id) BackToStart(t2, 0.1f); });
     }));
   }
