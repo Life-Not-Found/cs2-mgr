@@ -177,7 +177,7 @@ public partial class CaptureThrowsPlugin
       var here = JumpsHere(boosts);
       if (here.Count == 0) { ListJumps(p, boosts); return; }
       if (number > here.Count || number < 0) { p.PrintToChat(Tag + $"There {(here.Count == 1 ? "is" : "are")} {here.Count} {Things(boosts, here.Count)} on this map: \u0004/{(boosts ? "boosts" : "jumps")}"); return; }
-      if (s.Train != null) ToggleTraining(p);   // one trainer at a time
+      if (s.Train != null) ToggleTraining(p, s.Train.Bangs);   // one trainer at a time
       // Their /boost bot becomes the trainer's: two would stand in the same place.
       if (boosts) foreach (var b in _placed.Values.Concat(_pendingBots).Where(b => b.BoostFor == p.SteamID)) (b.BoostFor, b.TrainFor, b.Lift) = (0, p.SteamID, false);
       s.Jump = new JumpTraining { Boosts = boosts, Index = Math.Max(0, number - 1), Map = Server.MapName, Team = p.Team };

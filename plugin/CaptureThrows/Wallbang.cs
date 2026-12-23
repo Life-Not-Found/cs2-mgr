@@ -194,7 +194,7 @@ public partial class CaptureThrowsPlugin
   private Lineup? TrainingBang(CCSPlayerController p)
   {
     var t = Trainee(p);
-    var here = LineupsHere();
+    var here = TrainList(t);
     return t == null || t.MapDone || t.Index >= here.Count || t.Map != Server.MapName || here[t.Index].Type != "wallbang" ? null : here[t.Index];
   }
 

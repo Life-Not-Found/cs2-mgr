@@ -1498,7 +1498,7 @@ sv_cheats \"1\"\nmp_team_intro_type \"none\"\nsv_infinite_ammo \"1\"\nammo_grena
 sv_grenade_trajectory_prac_pipreview \"1\"\nmp_buy_anywhere \"1\"\n\
 mp_buytime \"9999\"\nmp_maxmoney \"60000\"\nmp_startmoney \"60000\"\nmp_freezetime \"0\"\nmp_roundtime \"60\"\nmp_roundtime_defuse \"60\"\n\
 mp_limitteams \"0\"\nmp_autoteambalance \"0\"\nmp_respawn_on_death_ct \"1\"\nmp_respawn_on_death_t \"1\"\nmp_ignore_round_win_conditions \"1\"\n\
-mp_warmuptime \"999999\"\nmp_warmup_pausetimer \"1\"\ncs2m_train_hits \"5\"\ncs2m_train_radius \"80\"\ncs2m_train_miss_resets \"1\"\ncs2m_train_trail \"1\"\ncs2m_train_mode \"easy\"\ncs2m_train_mode_jumps \"easy\"\ncs2m_train_mode_boosts \"easy\"\ncs2m_normal_movement \"1\"\ncs2m_no_warmup \"mp_warmup_end\"\n\
+mp_warmuptime \"999999\"\nmp_warmup_pausetimer \"1\"\ncs2m_train_hits \"5\"\ncs2m_train_radius \"80\"\ncs2m_train_miss_resets \"1\"\ncs2m_train_trail \"1\"\ncs2m_train_mode \"easy\"\ncs2m_train_mode_jumps \"easy\"\ncs2m_train_mode_boosts \"easy\"\ncs2m_train_mode_wallbangs \"easy\"\ncs2m_normal_movement \"1\"\ncs2m_no_warmup \"mp_warmup_end\"\n\
 bot_quota_mode \"normal\"\nbot_quota \"2\"\nmp_warmup_end\n";
         assert_eq!(p.cfg(), want);
     }

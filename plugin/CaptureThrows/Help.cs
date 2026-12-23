@@ -38,9 +38,9 @@ public partial class CaptureThrowsPlugin
     new("Lineups", "name", "<name>", "rename the lineup you saved last"),
     new("Lineups", "lineups", "", "this map's lineups, numbered"),
     new("Lineups", "l", "<number>", "go to a lineup from /lineups (/l 3 or /l3)", "Puts you on the spot with the aim and the grenade in hand."),
-    new("Trainer", "train", "[jumps|boosts|reset|easy|medium|hard]", "the trainer, on/off: lineups, or jumps or boosts",
-      "jumps, boosts: this map's skill jumps or boosts (/train jumps 2 starts at the second); you go back to the start after every try, and a bot stands in for your teammate. Lineups: land each lineup a few times, then the next one, map after map; a wallbang: spray through the area drawn on the wall (half of what goes through, or onto the target). reset: back on the exact spot and aim. /s: the last jump or boost you made replaces its recording (admins). easy: on the spot, aimed. medium: on the spot. hard: near the spot, and it doesn't say how to throw. Jumps and boosts: easy draws a trail to follow and a green circle where it ends, medium only the circle, hard nothing. Lineups, jumps and boosts each keep their own difficulty: /train hard sets the one you are training, /train jumps hard that one, /train mode shows all three."),
-    new("Trainer", "next", "", "trainer: the next one", "Skips this lineup, jump or boost. /n votes no while a map vote runs.", Alias: "n"),
+    new("Trainer", "train", "[wall|jumps|boosts|reset|easy|medium|hard]", "the trainer, on/off: lineups, or wallbangs, jumps or boosts",
+      "jumps, boosts: this map's skill jumps or boosts (/train jumps 2 starts at the second); you go back to the start after every try, and a bot stands in for your teammate. Lineups: land each grenade lineup a few times, then the next one, map after map. wall (or wallbangs): the same with the wallbangs, spray through the area drawn on the wall (half of what goes through, or onto the target); easy draws the area and its bullets, medium the area, hard nothing. reset: back on the exact spot and aim. /s: the last jump or boost you made replaces its recording (admins). easy: on the spot, aimed. medium: on the spot. hard: near the spot, and it doesn't say how to throw. Jumps and boosts: easy draws a trail to follow and a green circle where it ends, medium only the circle, hard nothing. Lineups, wallbangs, jumps and boosts each keep their own difficulty: /train hard sets the one you are training, /train jumps hard that one, /train mode shows all four."),
+    new("Trainer", "next", "", "trainer: the next one", "Skips this lineup, wallbang, jump or boost. /n votes no while a map vote runs.", Alias: "n"),
     new("Trainer", "hint", "", "trainer: help with this one", "Lineups: on hard how to throw it, then the spot, then the aim; on medium the aim. Jumps and boosts: on hard where it ends, then the trail; on medium the trail. Only for the one you are on."),
     new("Trainer", "jumps", "", "this map's skill jumps, numbered"),
     new("Trainer", "boosts", "", "this map's boosts, numbered", "/train boosts trains them."),
@@ -123,7 +123,7 @@ public partial class CaptureThrowsPlugin
     var one = s.Jump == null ? "lineup" : Things(s.Jump.Boosts, 1);
     var mode = s.Jump == null ? ModeFor(p) : JumpMode(p, s.Jump);
     void Row(string cmd, string what) => p.PrintToChat($" {ChatColors.Green}{cmd}{ChatColors.Default}  {what}");
-    p.PrintToChat(Tag + $"Training {(s.Jump == null ? "lineups" : Things(s.Jump.Boosts))}  {ChatColors.Grey}/menu all for every command{ChatColors.Default}");
+    p.PrintToChat(Tag + $"Training {(s.Jump != null ? Things(s.Jump.Boosts) : s.Train?.Bangs == true ? "wallbangs" : "lineups")}  {ChatColors.Grey}/menu all for every command{ChatColors.Default}");
     Row("/n, /next", $"next {one}");
     Row("/train reset", s.Jump == null ? "back on the spot and aim" : "back to the start");
     if (mode != "easy") Row("/hint", s.Jump == null ? "help with this lineup" : mode == "hard" ? "show where it ends" : "show the trail");

@@ -95,7 +95,7 @@ public partial class CaptureThrowsPlugin
     {
       if (s.Train is not { MapDone: false } t || t.Map != Server.MapName) continue;
       if (Utilities.GetPlayerFromSteamId(id) is not { IsValid: true } p || AlivePawn(p) is not { WeaponServices: not null } pawn) continue;
-      var here = LineupsHere();
+      var here = TrainList(t);
       if (t.Index < here.Count) ClearOthers(p, pawn, here[t.Index].Type);
     }
   }

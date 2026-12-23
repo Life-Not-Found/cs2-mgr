@@ -3,7 +3,7 @@ using System.Text.Json;
 namespace CaptureThrows;
 
 /// <summary>What can be trained, each with its own difficulty.</summary>
-internal enum Kind { Lineups, Jumps, Boosts }
+internal enum Kind { Lineups, Jumps, Boosts, Wallbangs }
 
 /// <summary>
 /// The difficulties players picked (/train jumps hard), by SteamID, kept in a file so they outlast the server:
@@ -11,7 +11,7 @@ internal enum Kind { Lineups, Jumps, Boosts }
 /// </summary>
 internal sealed class Levels
 {
-  public static readonly string[] Modes = { "easy", "medium", "hard" }, Kinds = { "lineups", "jumps", "boosts" };
+  public static readonly string[] Modes = { "easy", "medium", "hard" }, Kinds = { "lineups", "jumps", "boosts", "wallbangs" };
 
   private readonly string _file;
   private readonly Dictionary<string, Dictionary<string, string>> _all = new();

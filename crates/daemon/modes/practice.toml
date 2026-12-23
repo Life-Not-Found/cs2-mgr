@@ -123,6 +123,17 @@ apply = "live"
 group = "Trainer"
 help = "What /train boosts draws, for the trainee only. /train boosts hard changes it for you only."
 
+[settings.train_mode_wallbangs]
+label = "Wallbangs: difficulty"
+type = "enum"
+options = [ { label = "Easy: on the spot, aimed, the area and its bullets drawn on the wall", value = "easy" },
+            { label = "Medium: on the spot, the area's outline drawn", value = "medium" },
+            { label = "Hard: near the spot, nothing drawn", value = "hard" } ]
+default = "easy"
+apply = "live"
+group = "Trainer"
+help = "Where /train wall puts you and what it draws on the wall, for the trainee only. /train wall hard changes it for you only."
+
 [settings.train_miss_resets]
 label = "A miss resets the count"
 type = "bool"
@@ -167,6 +178,7 @@ cs2m_train_trail = "{train_trail}"
 cs2m_train_mode = "{train_mode}"
 cs2m_train_mode_jumps = "{train_mode_jumps}"
 cs2m_train_mode_boosts = "{train_mode_boosts}"
+cs2m_train_mode_wallbangs = "{train_mode_wallbangs}"
 cs2m_normal_movement = "{normal_movement}"
 cs2m_no_warmup = "{endless}"
 bot_quota_mode = "normal"

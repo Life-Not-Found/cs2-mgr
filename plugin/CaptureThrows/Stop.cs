@@ -47,7 +47,7 @@ public partial class CaptureThrowsPlugin
       p.PrintToChat(Tag + (MaySave(p) ? "Make it first: \u0004/s\u0001 then replaces the recording with that try. " : "Only admins can replace the recording. ") + "\u0004/train\u0001 stops the trainer.");
       return;
     }
-    if (s.Train != null) { ToggleTraining(p); return; }
+    if (s.Train != null) { ToggleTraining(p, s.Train.Bangs); return; }
     p.PrintToChat(Tag + "Nothing to stop: \u0004/s\u0001 keeps a recording or your last throw, or stops the trainer.");
   }
 
@@ -73,7 +73,7 @@ public partial class CaptureThrowsPlugin
     if (s.Route != null) { s.Route = null; p.PrintToChat(Tag + "Recording dropped."); PostPlayers(); return; }
     if (s.Arm != Arm.Off) { ArmPlayer(p, Arm.Off, null); return; }
     if (s.Jump != null) { StopJumps(p, s); return; }
-    if (s.Train != null) { ToggleTraining(p); return; }
+    if (s.Train != null) { ToggleTraining(p, s.Train.Bangs); return; }
     p.PrintToChat(Tag + "Nothing to cancel.");
   }
 }
