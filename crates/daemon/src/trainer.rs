@@ -20,7 +20,8 @@ fn vec3(v: Option<&Value>) -> Option<[f64; 3]> {
 
 /// `{ maps: [{ map, lineups: [{ id, name, type, how, pos, ang, land, radius? }] }] }`, maps in playbook order
 /// (alphabetical), lineups in playbook order. Maps without usable lineups are left out. A wallbang also carries
-/// `weapon`, `spray` (where its bullets went through the wall), `normal` (the wall's) and `target` (or null).
+/// `weapon`, `spray` (where its bullets that hit someone went through the wall), `normal` (the wall's), `target` (the
+/// body hit, or null) with `targetYaw` and `targetCrouch`: the trainer puts a bot there.
 pub fn lineups(db: &Value) -> Value {
     let mut maps = Vec::new();
     if let Some(m) = db.get("maps").and_then(Value::as_object) {
@@ -57,6 +58,8 @@ pub fn lineups(db: &Value) -> Value {
                     e["spray"] = json!(spray);
                     e["normal"] = json!(vec3(g.get("normal")));
                     e["target"] = json!(vec3(g.get("target")));
+                    e["targetYaw"] = json!(g.get("targetYaw").and_then(Value::as_f64).unwrap_or(0.0));
+                    e["targetCrouch"] = json!(g.get("targetCrouch").and_then(Value::as_bool).unwrap_or(false));
                 }
                 list.push(e);
             }
@@ -189,5 +192,6 @@ mod tests {
         assert_eq!((&l["type"], &l["weapon"], &l["target"]), (&json!("wallbang"), &json!("weapon_ak47"), &Value::Null));
         assert_eq!(l["spray"], json!([[10.0, 20.0, 60.0], [11.0, 21.0, 66.0]]));
         assert_eq!(l["normal"], json!([0.0, -1.0, 0.0]));
+        assert_eq!((&l["targetYaw"], &l["targetCrouch"]), (&json!(0.0), &json!(false)));
     }
 }

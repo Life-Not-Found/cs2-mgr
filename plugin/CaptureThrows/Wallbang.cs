@@ -11,10 +11,11 @@ namespace CaptureThrows;
 /// (weapon_fire) and where its bullets hit (bullet_impact, same tick). A bullet went through when it ended up past the
 /// first surface on its way: a trace from the eye towards its last impact finds that surface, the wall point. This works
 /// whether CS2 reports one impact per bullet or one per surface. Shots of one weapon close together from one spot are a
-/// spray; a spray with bullets through a wall is a wallbang, its area the wall points of those bullets. Hits on players
-/// (player_hurt, bullet_damage) are kept too: a /bot behind the wall gives the target.
-/// The trainer draws the recorded area on the wall for the trainee (easy, medium) and judges each spray: hit when at
-/// least half of the bullets that went through are in the area, or one would hit the recorded target.
+/// spray. Only bullets that went through and hit someone count: a body behind the wall on the bullet's way, from
+/// where everyone stood as it was fired (a /bot takes no damage, so player_hurt alone would miss it). A spray with such
+/// hits is a wallbang, its area the wall points of those bullets, its target the body hit most.
+/// The trainer puts a bot on the target, draws the area on the wall for the trainee (easy, medium) and judges each
+/// spray: hit when at least half of the bullets that went through are in the area, or one goes through the bot.
 /// </summary>
 public partial class CaptureThrowsPlugin
 {
@@ -28,14 +29,18 @@ public partial class CaptureThrowsPlugin
     public int Walls;   // bullet_damage: walls before a player
     public readonly List<float[]> Impacts = new();
     public readonly List<(float[] Pos, int Dmg, int Group)> Hits = new();
+    public List<Body> Bodies = new();   // everyone else alive as it was fired
     public List<Bullet>? Bullets;   // worked out once
   }
 
-  private sealed record Bullet(float[] Wall, float[] End, float[] Normal, bool Through);
+  /// <summary>A player's body: feet, facing, crouched.</summary>
+  private sealed record Body(float[] Pos, float Yaw, bool Crouch);
+
+  private sealed record Bullet(float[] Wall, float[] End, float[] Normal, bool Through, Body? Hit);
 
   private sealed record Spray(List<Shot> Shots, List<Bullet> Through);
 
-  private const float SprayGap = 0.6f, SprayMove = 48f, AreaMargin = 20f, BangMark = 4f;
+  private const float SprayGap = 0.6f, SprayMove = 48f, AreaMargin = 6f, BangMark = 3f;
   private const int MaxShots = 400;
   private static readonly Color AreaColor = Color.FromArgb(255, 60, 255, 110), PointColor = Color.FromArgb(255, 255, 200, 60);
 
@@ -56,6 +61,8 @@ public partial class CaptureThrowsPlugin
       {
         Tick = Server.TickCount, At = Server.CurrentTime, Pos = Xyz(o), Eye = eye, Ang = Xyz(pawn.EyeAngles),
         Crouch = IsDucked(pawn), Scoped = pawn.IsScoped, Weapon = weapon.StartsWith("weapon_") ? weapon : "weapon_" + weapon,
+        Bodies = Utilities.GetPlayers().Where(o => o.IsValid && o.Slot != p.Slot).Select(AlivePawn).OfType<CCSPlayerPawn>()
+          .Select(b => new Body(Xyz(b.AbsOrigin!), b.EyeAngles.Y, IsDucked(b))).ToList(),
       });
       if (s.Fired.Count > MaxShots) s.Fired.RemoveRange(0, s.Fired.Count - MaxShots);
       return HookResult.Continue;
@@ -123,9 +130,36 @@ public partial class CaptureThrowsPlugin
       var tr = Trace.TraceEndShape(new Vector(s.Eye[0], s.Eye[1], s.Eye[2]), new Vector(end[0], end[1], end[2]), null!, ShotWorld());
       var hit = tr.DidHit() && tr.Fraction < 1 ? Xyz(tr.EndPos) : end;
       var normal = tr.DidHit() ? Xyz(tr.Normal) : Dir(end, s.Eye);
-      s.Bullets.Add(new Bullet(hit, end, normal, Dist(s.Eye, end) > Dist(s.Eye, hit) + 4f || (s.Walls > 0 && s.Hits.Count > 0)));
+      var through = Dist(s.Eye, end) > Dist(s.Eye, hit) + 4f || (s.Walls > 0 && s.Hits.Count > 0);
+      s.Bullets.Add(new Bullet(hit, end, normal, through, through ? BodyHit(s, hit, end) : null));
     }
     return s.Bullets;
+  }
+
+  /// <summary>
+  /// The first body behind the wall on the bullet's way: as far as its last impact (and a little more), or anywhere along
+  /// it when that impact is the wall itself (a body that stopped it reports none). A hit CS2 reported (player_hurt)
+  /// counts too.
+  /// </summary>
+  private static Body? BodyHit(Shot s, float[] wall, float[] end)
+  {
+    var dir = Dir(s.Eye, end);
+    var past = Dist(wall, end);
+    var limit = past < 32f ? 4096f : past + 64f;
+    var body = s.Bodies.Where(b => Through(wall, dir, limit, b) is not null).OrderBy(b => Dist(wall, b.Pos)).FirstOrDefault();
+    if (body != null || s.Hits.Count == 0) return body;
+    var h = s.Hits[^1].Pos;
+    return s.Bodies.OrderBy(b => Dist(b.Pos, h)).FirstOrDefault(b => Dist(b.Pos, h) < 40f) ?? new Body(h, 0, false);
+  }
+
+  /// <summary>Where a way from <paramref name="from"/> along <paramref name="dir"/> (up to limit) goes through a body's box (36 wide, 72 or 54 high), else null.</summary>
+  private static float[]? Through(float[] from, float[] dir, float limit, Body b)
+  {
+    var h = b.Crouch ? CrouchedHull : StandingHull;
+    var mid = new[] { b.Pos[0], b.Pos[1], b.Pos[2] + h / 2 };
+    var k = Math.Clamp(Dot(new[] { mid[0] - from[0], mid[1] - from[1], mid[2] - from[2] }, dir), 0f, limit);
+    var q = new[] { from[0] + dir[0] * k, from[1] + dir[1] * k, from[2] + dir[2] * k };
+    return MathF.Abs(q[0] - b.Pos[0]) <= 18f && MathF.Abs(q[1] - b.Pos[1]) <= 18f && q[2] >= b.Pos[2] && q[2] <= b.Pos[2] + h ? q : null;
   }
 
   private static float[] Dir(float[] from, float[] to)
@@ -151,11 +185,15 @@ public partial class CaptureThrowsPlugin
     return out_;
   }
 
-  /// <summary>What /rec keeps: sprays with a bullet through a wall, the last one from each spot.</summary>
-  private static List<Spray> Wallbangs(IEnumerable<Shot> shots)
+  /// <summary>
+  /// What /rec keeps: sprays with a bullet through a wall into someone, the last one from each spot (only their hits:
+  /// Through holds just those). NoHit = sprays that went through and hit nobody.
+  /// </summary>
+  private static (List<Spray> Kept, int NoHit) Wallbangs(IEnumerable<Shot> shots)
   {
-    var bangs = Sprays(shots).Where(sp => sp.Through.Count > 0).ToList();
-    return bangs.Where((sp, i) => !bangs.Skip(i + 1).Any(o => JumpTrack.Flat(o.Shots[0].Pos, sp.Shots[0].Pos) <= RecMovedUnits)).ToList();
+    var all = Sprays(shots).Where(sp => sp.Through.Count > 0).ToList();
+    var bangs = all.Where(sp => sp.Through.Any(b => b.Hit != null)).Select(sp => sp with { Through = sp.Through.Where(b => b.Hit != null).ToList() }).ToList();
+    return (bangs.Where((sp, i) => !bangs.Skip(i + 1).Any(o => JumpTrack.Flat(o.Shots[0].Pos, sp.Shots[0].Pos) <= RecMovedUnits)).ToList(), all.Count - bangs.Count);
   }
 
   private static float[] Centre(IReadOnlyList<float[]> pts) =>
@@ -170,8 +208,10 @@ public partial class CaptureThrowsPlugin
     var walls = sp.Through.Select(b => b.Wall).ToList();
     var land = Centre(walls);
     var far = sp.Through.Select(b => b.End).OrderByDescending(e => Dist(first.Eye, e)).First();
-    var hits = sp.Shots.SelectMany(s => s.Hits.Select(h => (h, s.Walls))).Where(x => x.Walls > 0 || sp.Through.Count > 0).ToList();
-    var normal = Centre(sp.Through.Select(b => b.Normal).ToList());
+    var hits = sp.Shots.SelectMany(s => s.Hits.Select(h => (h, s.Walls))).ToList();
+    var normal = Unit(Centre(sp.Through.Select(b => b.Normal).ToList()));
+    // The target: the body most bullets went into.
+    var target = sp.Through.GroupBy(b => b.Hit!).OrderByDescending(g => g.Count()).First().Key;
     var how = $"{GunName(first.Weapon)}, {sp.Shots.Count} {(sp.Shots.Count == 1 ? "shot" : "shots")}" + (first.Crouch ? ", crouched" : "") + (first.Scoped ? ", scoped" : "");
     var game = new Dictionary<string, object?>
     {
@@ -180,7 +220,7 @@ public partial class CaptureThrowsPlugin
       ["spray"] = walls.Select(R3).ToArray(), ["ends"] = sp.Through.Select(b => R3(b.End)).ToArray(), ["normal"] = R3(normal),
       ["walls"] = Math.Max(1, sp.Shots.Max(s => s.Walls)),
       ["hits"] = hits.Select(x => new Dictionary<string, object?> { ["pos"] = R3(x.h.Pos), ["dmg"] = x.h.Dmg, ["hitgroup"] = x.h.Group, ["walls"] = x.Walls }).ToArray(),
-      ["target"] = hits.Count > 0 ? R3(hits[^1].h.Pos) : null,
+      ["target"] = R3(target.Pos), ["targetYaw"] = R(target.Yaw), ["targetCrouch"] = target.Crouch,
       // The bullet's way for the map and the timeline: eye, wall, where it stopped; a bullet has no flight to speak of.
       ["path"] = new[] { new[] { R(first.Eye[0]), R(first.Eye[1]), R(first.Eye[2]), 0 }, new[] { R(land[0]), R(land[1]), R(land[2]), 0.01 }, new[] { R(far[0]), R(far[1]), R(far[2]), 0.02 } },
       ["player"] = p.PlayerName, ["steamid"] = p.SteamID.ToString(CultureInfo.InvariantCulture), ["build"] = _build,
@@ -210,6 +250,9 @@ public partial class CaptureThrowsPlugin
   /// <summary>Every tick: a trainee's spray that ended (no shot for 0.6 s) is judged; the area is drawn for whoever needs it.</summary>
   private void BangTick()
   {
+    if (Server.TickCount % 8 == 0)
+      foreach (var p in Utilities.GetPlayers())
+        if (p.IsValid && !p.IsBot && TrainingBang(p) is { Target.Length: 3 } bl) BangBot(p, bl);
     foreach (var (id, s) in _players)
     {
       if (s.Fired.Count == 0 || s.Fired[^1].At == s.BangJudged || Server.CurrentTime - s.Fired[^1].At < SprayGap) continue;
@@ -234,6 +277,26 @@ public partial class CaptureThrowsPlugin
     }
   }
 
+  /// <summary>
+  /// The body that was hit in the recording, as a bot of the other team (unarmed, no damage, frozen): asked for once,
+  /// moved (respawned) when the next wallbang's target is somewhere else. SweepTrainBots kicks it when it is not needed.
+  /// </summary>
+  private void BangBot(CCSPlayerController p, Lineup l)
+  {
+    var at = l.Target!;
+    var mine = _placed.Where(kv => kv.Value.TrainFor == p.SteamID).OrderBy(kv => kv.Key).ToList();
+    if (mine.Count == 0)
+    {
+      if (!_pendingBots.Any(b => b.TrainFor == p.SteamID))
+        AddBot(p, new Placed { Pos = at, Yaw = l.TargetYaw, Crouch = l.TargetCrouch, Team = Enemy(p), TrainFor = p.SteamID });
+      return;
+    }
+    var (id, spot) = mine[0];
+    if (spot.Pos.SequenceEqual(at) && spot.Crouch == l.TargetCrouch && spot.Yaw == l.TargetYaw) return;
+    (spot.Pos, spot.Yaw, spot.Crouch, spot.Auto) = (at, l.TargetYaw, l.TargetCrouch, false);
+    if (Utilities.GetPlayerFromUserid(id) is { IsValid: true } bot) RespawnLater(bot);
+  }
+
   private void JudgeBang(CCSPlayerController p, Lineup l, Spray sp)
   {
     var t = Trainee(p);
@@ -241,7 +304,8 @@ public partial class CaptureThrowsPlugin
     t.Throws++;
     var through = sp.Through;
     var inside = through.Count(b => InArea(l, b.Wall));
-    var onTarget = l.Target is { } tg && through.Any(b => Passes(b.Wall, b.End, tg));
+    var bot = l.Target is { Length: 3 } tg ? new Body(tg, l.TargetYaw, l.TargetCrouch) : null;
+    var onTarget = bot != null && through.Any(b => Through(b.Wall, Dir(sp.Shots[0].Eye, b.End), Dist(b.Wall, b.End) < 32f ? 4096f : Dist(b.Wall, b.End) + 64f, bot) != null);
     if (through.Count > 0 && (inside * 2 >= through.Count || onTarget))
     {
       t.Hits++;
@@ -259,18 +323,6 @@ public partial class CaptureThrowsPlugin
     AddTimer(0.4f, () => { if (p.IsValid && Trainee(p) != null) GiveFor(p, l); });
   }
 
-  /// <summary>Whether the bullet's way on from the wall (wall to where it stopped, a little further) passes a body standing at the target.</summary>
-  private static bool Passes(float[] wall, float[] end, float[] target)
-  {
-    var dir = Dir(wall, end);
-    var len = Dist(wall, end) + 64f;
-    // The point on the bullet's way closest to the body's middle, then is it inside a 32 x 32 x 72 box there.
-    var mid = new[] { target[0], target[1], target[2] + 36f };
-    var k = Math.Clamp(Dot(new[] { mid[0] - wall[0], mid[1] - wall[1], mid[2] - wall[2] }, dir), 0f, len);
-    var q = new[] { wall[0] + dir[0] * k, wall[1] + dir[1] * k, wall[2] + dir[2] * k };
-    return MathF.Abs(q[0] - target[0]) <= 16f && MathF.Abs(q[1] - target[1]) <= 16f && q[2] >= target[2] && q[2] <= target[2] + 72f;
-  }
-
   /// <summary>
   /// The recorded area on the wall: its outline (green) and, on easy, a mark at each bullet (amber). Drawn in the wall's
   /// plane, a unit out from it.
@@ -279,39 +331,36 @@ public partial class CaptureThrowsPlugin
   {
     var d = new BangDrawn(l.Id, mode, new(), new());
     var (u, v, n) = Basis(l);
-    float[] At(float[] c, float a, float b) => new[] { c[0] + u[0] * a + v[0] * b + n[0], c[1] + u[1] * a + v[1] * b + n[1], c[2] + u[2] * a + v[2] * b + n[2] };
-    var flat = l.Spray.Select(q => (q, a: Dot(u, q), b: Dot(v, q))).ToList();
-    var hull = Hull(flat.Select(f => (f.a, f.b)).ToList());
-    var c0 = l.Spray[0];
-    var (a0, b0) = (Dot(u, c0), Dot(v, c0));
-    // The outline, grown by the margin a bullet may be off.
-    var cx = hull.Average(h => h.a);
-    var cy = hull.Average(h => h.b);
-    var grown = hull.Select(h =>
-    {
-      var (dx, dy) = (h.a - cx, h.b - cy);
-      var len = MathF.Max(1f, MathF.Sqrt(dx * dx + dy * dy));
-      return (a: h.a + dx / len * AreaMargin, b: h.b + dy / len * AreaMargin);
-    }).ToList();
-    if (grown.Count == 1) grown = Enumerable.Range(0, 12).Select(i => (a: grown[0].a + AreaMargin * MathF.Cos(i * MathF.PI / 6), b: grown[0].b + AreaMargin * MathF.Sin(i * MathF.PI / 6))).ToList();
+    // Everything on one plane at the bullets' mean depth, a little out from the wall: (a, b) along it.
+    var depth = l.Spray.Average(q => Dot(n, q)) + 1.5f;
+    float[] On(float a, float b) => new[] { u[0] * a + v[0] * b + n[0] * depth, u[1] * a + v[1] * b + n[1] * depth, u[2] * a + v[2] * b + n[2] * depth };
+    var flat = l.Spray.Select(q => (a: Dot(u, q), b: Dot(v, q))).ToList();
+    // The outline: the recorded bullets' outline grown by the margin (a ring of points round each, then their outline).
+    var grown = Hull(Hull(flat).SelectMany(h => Enumerable.Range(0, 12).Select(i => (a: h.a + AreaMargin * MathF.Cos(i * MathF.PI / 6), b: h.b + AreaMargin * MathF.Sin(i * MathF.PI / 6)))).ToList());
     for (var i = 0; i < grown.Count; i++)
     {
       var (p1, p2) = (grown[i], grown[(i + 1) % grown.Count]);
-      WallLine(d, At(c0, p1.a - a0, p1.b - b0), At(c0, p2.a - a0, p2.b - b0), AreaColor, 1.5f);
+      WallLine(d, On(p1.a, p1.b), On(p2.a, p2.b), AreaColor, 1f);
     }
     if (mode == "easy")
-      foreach (var (q, _, _) in flat)
+      foreach (var (a, b) in flat)
       {
-        WallLine(d, At(q, -BangMark, 0), At(q, BangMark, 0), PointColor, 1f);
-        WallLine(d, At(q, 0, -BangMark), At(q, 0, BangMark), PointColor, 1f);
+        WallLine(d, On(a - BangMark, b), On(a + BangMark, b), PointColor, 0.75f);
+        WallLine(d, On(a, b - BangMark), On(a, b + BangMark), PointColor, 0.75f);
       }
     return d;
+  }
+
+  private static float[] Unit(float[] v)
+  {
+    var d = MathF.Sqrt(Dot(v, v));
+    return d < 1e-4f ? v : new[] { v[0] / d, v[1] / d, v[2] / d };
   }
 
   /// <summary>The wall's normal and two directions along it: one level, one up it.</summary>
   private static (float[] U, float[] V, float[] N) Basis(Lineup l)
   {
-    var n = l.Normal is { Length: 3 } nn && Dot(nn, nn) > 0.5f ? nn : new[] { 1f, 0f, 0f };
+    var n = l.Normal is { Length: 3 } nn && Dot(nn, nn) > 0.25f ? Unit(nn) : new[] { 1f, 0f, 0f };
     var u = new[] { -n[1], n[0], 0f };
     var ul = MathF.Sqrt(Dot(u, u));
     u = ul < 0.1f ? new[] { 1f, 0f, 0f } : new[] { u[0] / ul, u[1] / ul, 0f };

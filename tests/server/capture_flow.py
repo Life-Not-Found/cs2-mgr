@@ -149,14 +149,14 @@ try:
     # a wallbang: the plugin sends it like a throw; once in the playbook the trainer gets its gun, spray and target
     bang = {"type": "wallbang", "map": "de_mirage", "name": "Through window", "how": "AK-47, 6 shots",
             "game": {"steamid": "76561198000000010", "pos": [1, 2, 3], "ang": [0, 90, 0], "land": [10, 20, 64], "weapon": "weapon_ak47",
-                     "spray": [[10, 20, 60], [12, 20, 70]], "normal": [0, -1, 0], "target": [10, 90, 0]}}
+                     "spray": [[10, 20, 60], [12, 20, 70]], "normal": [0, -1, 0], "target": [10, 90, 0], "targetYaw": -90.5, "targetCrouch": True}}
     code, c = call(base, "POST", "/api/throw", bang, token="sekret")
     ok(code == 201 and any(x["id"] == c["id"] and x["type"] == "wallbang" for x in call(base, "GET", "/api/inbox", token="sekret")[1]), "a wallbang capture reaches Captures")
     call(base, "DELETE", "/api/inbox/" + c["id"], token="sekret")
     call(base, "PUT", "/api/db", {"maps": {"de_mirage": {"lineups": [lineup, {"id": "b", **{k: v for k, v in bang.items() if k != "map"}}]}}}, token="sekret")
     ls = call(base, "GET", "/api/trainer", token="sekret")[1]["maps"][0]["lineups"]
     ok([l["type"] for l in ls] == ["smoke", "wallbang"] and ls[1]["weapon"] == "weapon_ak47" and ls[1]["spray"] == [[10, 20, 60], [12, 20, 70]]
-       and ls[1]["target"] == [10, 90, 0] and "spray" not in ls[0], "trainer: a wallbang lineup with its gun, spray and target")
+       and ls[1]["target"] == [10, 90, 0] and ls[1]["targetYaw"] == -90.5 and ls[1]["targetCrouch"] is True and "spray" not in ls[0], "trainer: a wallbang lineup with its gun, spray and target")
     ok(json.load(open(cfgfile)).get("IncludeBots") is True, "the plugin's own settings survive")
     ok("Lineup capture on: throws go to http://127.0.0.1:7953/api/throw" in log_text(base, "sekret"), "the log says where throws go")
     # !name in the game: renames that player's newest capture still in Captures

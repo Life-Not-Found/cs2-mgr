@@ -25,6 +25,8 @@ public sealed class Lineup
     [JsonPropertyName("spray")] public List<float[]> Spray { get; set; } = new();
     [JsonPropertyName("normal")] public float[]? Normal { get; set; }
     [JsonPropertyName("target")] public float[]? Target { get; set; }
+    [JsonPropertyName("targetYaw")] public float TargetYaw { get; set; }
+    [JsonPropertyName("targetCrouch")] public bool TargetCrouch { get; set; }
 }
 
 public sealed class MapLineups

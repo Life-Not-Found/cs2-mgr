@@ -485,7 +485,12 @@ public partial class CaptureThrowsPlugin
   /// </summary>
   private void SweepTrainBots()
   {
-    int Needed(ulong id) => _players.TryGetValue(id, out var s) && s.Jump is { } t && Utilities.GetPlayerFromSteamId(id) is { IsValid: true } && JumpsHere(t.Boosts).ElementAtOrDefault(t.Index) is { } j ? j.Bases.Count : 0;
+    int Needed(ulong id)
+    {
+      if (!_players.TryGetValue(id, out var s) || Utilities.GetPlayerFromSteamId(id) is not { IsValid: true } p) return 0;
+      if (s.Jump is { } t) return JumpsHere(t.Boosts).ElementAtOrDefault(t.Index) is { } j ? j.Bases.Count : 0;
+      return TrainingBang(p) is { Target.Length: 3 } ? 1 : 0;   // the wallbang trainer's target
+    }
     foreach (var g in _placed.Where(kv => kv.Value.TrainFor != 0).GroupBy(kv => kv.Value.TrainFor).ToList())
       foreach (var (id, _) in g.OrderBy(kv => kv.Key).Skip(Needed(g.Key)))
       {

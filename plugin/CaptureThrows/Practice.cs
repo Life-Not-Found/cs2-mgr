@@ -738,8 +738,9 @@ public partial class CaptureThrowsPlugin
     {
         var o = r.Path[0];
         var throws = r.Throws.Where(f => f.Land != null).ToList();
-        var bangs = Wallbangs(s.Fired.Where(x => x.At >= r.Start));   // sprays through a wall, the last from each spot
+        var (bangs, noHit) = Wallbangs(s.Fired.Where(x => x.At >= r.Start));   // sprays through a wall into someone, the last from each spot
         s.Fired.Clear();
+        if (bangs.Count == 0 && noHit > 0) p.PrintToChat(Tag + "Your spray went through the wall but hit nobody: only hits make a wallbang. Put a \u0004/bot\u0001 behind the wall and \u0004/rec\u0001 again.");
         var limit = throws.Count > 0 && !r.FromRound ? RunUp.MaxUnits : RecMovedUnits;
         var moved = r.As == "route" || r.Path.Any(q => RunUp.Dist(q, o) > limit);
         // A boost or a skill jump? What it could be instead goes along, for /s jump and /s route.
