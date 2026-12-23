@@ -27,7 +27,7 @@ public partial class CaptureThrowsPlugin
   {
     "noclip" or "nc" or "waypoint" or "w" or "spawns" or "walls" => CmdNoclip,
     "clear" => CmdClear,
-    "rethrow" or "last" or "shots" or "bomb" => CmdRethrow,
+    "rethrow" or "last" or "shots" or "bomb" or "explode" => CmdRethrow,
     "bot" or "crouch" or "boost" or "kickbot" or "k" or "flashbot" => CmdBots,
     "god" => CmdGod,
     "lineups" or "l" => CmdLineups,

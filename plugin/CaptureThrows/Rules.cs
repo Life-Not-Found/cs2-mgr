@@ -45,13 +45,15 @@ public partial class CaptureThrowsPlugin
     {
         if (++_rulesTicks % 32 != 0 || !_entitiesReady) return;
         var god = GodMode;
-        if (!god && !_godOn && _placed.Count == 0 && !_players.Values.Any(s => s.God == true)) return;   // nothing of ours to keep or undo
+        if (!god && !_godOn && !Blasting && _placed.Count == 0 && !_players.Values.Any(s => s.God == true)) return;   // nothing of ours to keep or undo
         foreach (var p in Utilities.GetPlayers()) if (p.IsValid) ApplyRules(p, false);
         _godOn = god;
     }
 
-    /// <summary>The player's own /god choice when they made one, else the gamemode's god mode for everyone. A placed bot: see Killable.</summary>
-    private bool GodFor(CCSPlayerController p) => p.IsBot && p.UserId is { } id && _placed.TryGetValue(id, out var spot) ? !Killable(spot) : (!p.IsBot && _players.TryGetValue(p.SteamID, out var st) ? st.God : null) ?? GodMode;
+    /// <summary>The player's own /god choice when they made one, else the gamemode's god mode for everyone. A placed bot: see Killable. Off for everyone while an /explode blast lasts (Bomb.cs).</summary>
+    private bool GodFor(CCSPlayerController p) => !Blasting && GodOutsideBlast(p);
+
+    private bool GodOutsideBlast(CCSPlayerController p) => p.IsBot && p.UserId is { } id && _placed.TryGetValue(id, out var spot) ? !Killable(spot) : (!p.IsBot && _players.TryGetValue(p.SteamID, out var st) ? st.God : null) ?? GodMode;
 
     private void ApplyRules(CCSPlayerController p, bool spawned)
     {
