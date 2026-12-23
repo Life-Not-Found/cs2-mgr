@@ -40,6 +40,7 @@ public partial class CaptureThrowsPlugin
         public int Rider = -1;   // Auto: slot of the player last on its head
         public float EmptySince; // Auto: standing with nobody on it since then
         public ulong BoostFor;   // not 0: a boost bot for this player (/boost stands it up)
+        public bool Follows;     // a boost bot (/boost, the boost trainer's): turns to the player like any bot; the others keep their placed yaw (HoldGaze)
     }
 
     private sealed class RouteRec
@@ -113,7 +114,7 @@ public partial class CaptureThrowsPlugin
         {
             if (p != null || i.ArgCount < 6) return;
             float F(int n) => float.Parse(i.GetArg(n), CultureInfo.InvariantCulture);
-            _pendingBots.Add(new Placed { Pos = new[] { F(1), F(2), F(3) }, Yaw = F(4), Team = i.GetArg(5) == "ct" ? CsTeam.CounterTerrorist : CsTeam.Terrorist, Crouch = i.GetArg(6) == "crouch", BoostFor = i.GetArg(7) is "boost" or "auto" ? 1UL : 0, Auto = i.GetArg(7) == "auto", Weapon = i.ArgCount > 8 ? i.GetArg(8) : "weapon_ak47" });
+            _pendingBots.Add(new Placed { Pos = new[] { F(1), F(2), F(3) }, Yaw = F(4), Team = i.GetArg(5) == "ct" ? CsTeam.CounterTerrorist : CsTeam.Terrorist, Crouch = i.GetArg(6) == "crouch", BoostFor = i.GetArg(7) is "boost" or "auto" ? 1UL : 0, Follows = i.GetArg(7) is "boost" or "auto", Auto = i.GetArg(7) == "auto", Weapon = i.ArgCount > 8 ? i.GetArg(8) : "weapon_ak47" });
             var quota = ConVar.Find("bot_quota")?.GetPrimitiveValue<int>() ?? 0;
             Server.ExecuteCommand((i.GetArg(5) == "ct" ? "bot_add_ct" : "bot_add_t") + $"; bot_quota {quota + 1}");
         });

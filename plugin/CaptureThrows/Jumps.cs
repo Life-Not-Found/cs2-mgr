@@ -449,10 +449,11 @@ public partial class CaptureThrowsPlugin
       {
         ready = false;
         if (_pendingBots.Any(b => b.TrainFor == p.SteamID)) break;   // one at a time
-        if (!AddBot(p, new Placed { Pos = want.Pos, Yaw = want.Yaw, Crouch = want.Crouch, Auto = want.Stands, Team = Enemy(p), TrainFor = p.SteamID })) { StopJumps(p, s); return false; }
+        if (!AddBot(p, new Placed { Pos = want.Pos, Yaw = want.Yaw, Crouch = want.Crouch, Auto = want.Stands, Team = Enemy(p), TrainFor = p.SteamID, Follows = true })) { StopJumps(p, s); return false; }
         break;
       }
       var (id, spot) = mine[i];
+      spot.Follows = true;
       var bot = Utilities.GetPlayerFromUserid(id);
       var there = bot is { IsValid: true } && AlivePawn(bot) != null;
       spot.Auto = want.Stands;

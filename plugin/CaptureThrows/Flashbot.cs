@@ -69,8 +69,7 @@ public partial class CaptureThrowsPlugin
     if (BotSpot(l) is not { } at) return;
     if (_placed.Values.Concat(_pendingBots).Any(b => JumpTrack.Flat(b.Pos, at) < 24 && MathF.Abs(b.Pos[2] - at[2]) < 64)) return;
     if (!AddBot(p, new Placed { Pos = at, Yaw = l.TargetYaw, Crouch = l.TargetCrouch, Team = Enemy(p) })) return;
-    p.PrintToChat(Tag + (l.Type == "wallbang" ? "A bot stands where the hit one stood." : "A bot stands where this flash should blind: chat says how long it is blinded.")
-      + " \u0004/kickbot\u0001 removes it.");
+    p.PrintToChat(Tag + (l.Type == "wallbang" ? "A bot stands where the hit one stood. \u0004/kickbot\u0001 removes it." : "Flash bot deployed."));
   }
 
   // Bots one flash blinded, per thrower: said in one line on the next frame (every player_blind of a flash comes in one tick).

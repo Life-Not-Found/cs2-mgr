@@ -112,8 +112,8 @@ public partial class CaptureThrowsPlugin
     }
     var (id, spot) = _placed.FirstOrDefault(kv => kv.Value.BoostFor == p.SteamID);
     if (spot == null || Utilities.GetPlayerFromUserid(id) is not { IsValid: true } bot || bot.PlayerPawn.Value is not { IsValid: true })
-      return AddBot(p, new Placed { Pos = at, Yaw = yaw, Team = Enemy(p), BoostFor = p.SteamID, Crouch = crouch, Auto = auto, Lift = lift, Weapon = SideRifle(Enemy(p)) });
-    (spot.Pos, spot.Yaw, spot.Crouch, spot.Auto, spot.Lift, spot.EmptySince, spot.Rider, spot.BackAt) = (at, yaw, crouch, auto, lift, 0, -1, 0);
+      return AddBot(p, new Placed { Pos = at, Yaw = yaw, Team = Enemy(p), BoostFor = p.SteamID, Crouch = crouch, Auto = auto, Lift = lift, Weapon = SideRifle(Enemy(p)), Follows = true });
+    (spot.Pos, spot.Yaw, spot.Crouch, spot.Auto, spot.Lift, spot.EmptySince, spot.Rider, spot.BackAt, spot.Follows) = (at, yaw, crouch, auto, lift, 0, -1, 0, true);
     RespawnLater(bot);   // respawned: not solid until nobody is inside it
     return true;
   }

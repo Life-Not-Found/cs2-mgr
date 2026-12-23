@@ -25,7 +25,7 @@ public partial class CaptureThrowsPlugin
   private float BotRespawn => float.TryParse(BotRespawnCvar.Value.Trim().Trim('"'), NumberStyles.Float, CultureInfo.InvariantCulture, out var s) ? Math.Clamp(s, 0f, 120f) : 1f;
 
   /// <summary>
-  /// Every tick: placed bots keep looking the way they were placed. CS2's bot AI turns a bot to whoever it sees or hears
+  /// Every tick: placed bots keep looking the way they were placed (not boost bots: they turn to the player). CS2's bot AI turns a bot to whoever it sees or hears
   /// (a flash's bot to blind watched the thrower instead of its corner), so its enemies are ignored, looking around is
   /// held off and where it looks is pinned straight ahead at the placed yaw.
   /// </summary>
@@ -36,7 +36,7 @@ public partial class CaptureThrowsPlugin
     if (_placed.Count > 0) GazeHook();
     foreach (var (id, spot) in _placed)
     {
-      if (spot.Parked || Utilities.GetPlayerFromUserid(id) is not { IsValid: true, IsBot: true } b || AlivePawn(b) is not { } pawn) continue;
+      if (spot.Parked || spot.Follows || Utilities.GetPlayerFromUserid(id) is not { IsValid: true, IsBot: true } b || AlivePawn(b) is not { } pawn) continue;
       _gaze[pawn.Handle] = spot.Yaw;
       SetEyes(pawn, spot.Yaw);
       SetBody(pawn, spot.Yaw);
@@ -78,7 +78,7 @@ public partial class CaptureThrowsPlugin
     {
       if (_gaze.Count == 0) return;
       foreach (var (id, spot) in _placed)
-        if (!spot.Parked && Utilities.GetPlayerFromUserid(id) is { IsValid: true, IsBot: true } b && AlivePawn(b) is { } pawn) { SetEyes(pawn, spot.Yaw); SetBody(pawn, spot.Yaw); }
+        if (!spot.Parked && !spot.Follows && Utilities.GetPlayerFromUserid(id) is { IsValid: true, IsBot: true } b && AlivePawn(b) is { } pawn) { SetEyes(pawn, spot.Yaw); SetBody(pawn, spot.Yaw); }
     });
     RegisterListener<Listeners.OnMapEnd>(() => _gaze.Clear());
   }

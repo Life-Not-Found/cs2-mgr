@@ -345,6 +345,7 @@ public partial class CaptureThrowsPlugin
     }
     var (id, spot) = mine[0];
     spot.Bang = l.Type == "wallbang";   // a flash's bot cannot die
+    spot.Follows = false;
     if (spot.Pos.SequenceEqual(at) && spot.Crouch == l.TargetCrouch && spot.Yaw == l.TargetYaw) return;
     (spot.Pos, spot.Yaw, spot.Crouch, spot.Auto) = (at, l.TargetYaw, l.TargetCrouch, false);
     if (Utilities.GetPlayerFromUserid(id) is { IsValid: true } bot) RespawnLater(bot);
