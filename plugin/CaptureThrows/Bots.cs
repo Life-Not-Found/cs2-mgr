@@ -22,6 +22,34 @@ public partial class CaptureThrowsPlugin
     : spot.Bang && !(_players.TryGetValue(spot.TrainFor, out var s) && s.Adjust != null);
   private float BotRespawn => float.TryParse(BotRespawnCvar.Value.Trim().Trim('"'), NumberStyles.Float, CultureInfo.InvariantCulture, out var s) ? Math.Clamp(s, 0f, 120f) : 1f;
 
+  /// <summary>
+  /// Every tick: placed bots keep looking the way they were placed. CS2's bot AI turns a bot to whoever it sees or hears
+  /// (a flash's bot to blind watched the thrower instead of its corner), so its enemies are ignored, looking around is
+  /// held off and where it looks is pinned straight ahead at the placed yaw.
+  /// </summary>
+  private void HoldGaze()
+  {
+    var now = Server.CurrentTime;
+    foreach (var (id, spot) in _placed)
+    {
+      if (spot.Parked || Utilities.GetPlayerFromUserid(id) is not { IsValid: true, IsBot: true } b || AlivePawn(b) is not { } pawn) continue;
+      CCSBot? bot;
+      try { bot = pawn.Bot; } catch { continue; }
+      if (bot == null || bot.Handle == IntPtr.Zero) continue;
+      bot.IgnoreEnemiesTimer.Duration = 1;
+      bot.IgnoreEnemiesTimer.Timestamp = now + 1;
+      bot.InhibitLookAroundTimestamp = now + 1;
+      bot.LookYaw = spot.Yaw;
+      bot.LookPitch = 0;
+      bot.LookYawVel = 0;
+      bot.LookPitchVel = 0;
+      var o = pawn.AbsOrigin!;
+      var r = spot.Yaw * MathF.PI / 180;
+      var at = bot.LookAtSpot;
+      (at.X, at.Y, at.Z) = (o.X + MathF.Cos(r) * 500, o.Y + MathF.Sin(r) * 500, o.Z + pawn.ViewOffset.Z);
+    }
+  }
+
   private void LoadBots()
   {
     RegisterEventHandler<EventPlayerDeath>((e, _) =>

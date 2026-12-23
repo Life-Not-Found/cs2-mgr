@@ -643,6 +643,7 @@ public partial class CaptureThrowsPlugin
             LiftRiders(bp, gs.Crouch);
             if (!SomeoneInside(bp, gs.Crouch, -1)) SetGhost(id, bp, gs, false);
         }
+        HoldGaze();
         if (++_practiceTicks % RouteEveryTicks != 0) return;
         foreach (var (steamId, s) in _players)
         {
