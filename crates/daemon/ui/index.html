@@ -943,6 +943,8 @@ function draw() {
     }
     h += fxArea(m, l, age, k);
   });
+  const fan = !pv && fanOut(k), fanned = new Set(fan ? fan.at.map(q => q.l.id) : []);
+  if (!fan) ui.fan = null;   // another tool, playback or a preview closed it
   if (ui.show) m.lineups.filter(showL).forEach(l => {
     const on = l.id === sel, c = TC[l.type], lx = l.land[0] * 1000, ly = l.land[1] * 1000, tx = l.throw[0] * 1000, ty = l.throw[1] * 1000;
     const st = ls(l);
@@ -959,6 +961,7 @@ function draw() {
       if (l.type === "wallbang") h += sprayDots(m, l.game, r);
     }
     const is = r(on ? 20 : 16);
+    if (fanned.has(l.id)) { h += "</g>"; return; }   // drawn in the ring, over everything
     h += `<circle cx="${lx}" cy="${ly}" r="${r(on ? 13 : 10)}" fill="#161d26" stroke="${on ? "#fff" : c}" stroke-width="${r(on ? 3 : 2.5)}"/>
       <use href="#i-${l.type}" x="${lx - is / 2}" y="${ly - is / 2}" width="${is}" height="${is}" style="color:#fff"/>`;
     const cb = chipBox(l, k);
@@ -968,6 +971,7 @@ function draw() {
     if (st.pop !== undefined && st.pop < .9) { const q = st.pop / .9; h += `<circle cx="${lx}" cy="${ly}" r="${r(12 + 46 * q)}" fill="none" stroke="${c}" stroke-width="${r(4)}" opacity="${(1 - q).toFixed(2)}"/>`; }
   });
   h += capturePreview(m, r);
+  if (fan) h += fanSvg(fan, sel, r);
   // Without a play every skill jump and boost shows where it lands, like the lineups; the selected one in full.
   if (ui.show && !p) mapJumps(m).forEach(([j, x, y]) => {
     if (j.id === selJ) return;
@@ -1285,6 +1289,43 @@ function goBack(from, to, none) {
 }
 const undo = () => goBack(hist, redos, "Nothing to undo."), redo = () => goBack(redos, hist, "Nothing to redo.");
 function toPt(e) { const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; const q = p.matrixTransform(svg.getScreenCTM().inverse()); return [q.x, q.y]; }
+/* Lineups that land on top of each other: hovering the pile spreads its markers in a ring around it, each with a line back
+   to where it lands and its name; a click picks one. On touch (no hover) the first tap opens the ring. */
+const fanOk = () => ui.tool === "look" && !ui.pending && ui.show && !(ui.t > 0) && !ui.preview && !peekMap();
+function pileAt(x, y, k) {
+  if (!fanOk()) return null;
+  const all = M().lineups, ls = all.filter(shown), d = (l, a, b) => Math.hypot(l.land[0] * 1000 - a, l.land[1] * 1000 - b);
+  const first = ls.filter(l => d(l, x, y) < 18 * k).sort((a, b) => d(a, x, y) - d(b, x, y))[0]; if (!first) return null;
+  const pile = [first];   // markers closer than 26 map pixels to one already in the pile overlap it
+  for (let i = 0; i < pile.length; i++) ls.forEach(l => { if (!pile.includes(l) && d(l, pile[i].land[0] * 1000, pile[i].land[1] * 1000) < 26 * k) pile.push(l); });
+  return pile.length > 1 ? pile.sort((a, b) => all.indexOf(a) - all.indexOf(b)) : null;
+}
+function fanOut(k) {   // the open ring: its centre, radius and where each marker sits
+  const ls = fanOk() && ui.fan && ui.fan.ids.map(id => M().lineups.find(l => l.id === id)).filter(Boolean);
+  if (!ls || ls.length < 2) return null;
+  const cx = ls.reduce((s, l) => s + l.land[0], 0) / ls.length * 1000, cy = ls.reduce((s, l) => s + l.land[1], 0) / ls.length * 1000;
+  const R = Math.max(40, ls.length * 36 / (2 * Math.PI)) * k;
+  return { cx, cy, R, at: ls.map((l, i) => { const a = -Math.PI / 2 + i * 2 * Math.PI / ls.length; return { l, a, x: cx + R * Math.cos(a), y: cy + R * Math.sin(a) }; }) };
+}
+function fanHover([x, y]) {
+  const k = ui.vb.s / 1000, f = fanOut(k);
+  if (f && Math.hypot(x - f.cx, y - f.cy) < f.R + 30 * k) return;   // inside the ring it stays open
+  const p = pileAt(x, y, k), ids = p ? p.map(l => l.id) : null;
+  if (String(ids) === String(ui.fan ? ui.fan.ids : null)) return;
+  ui.fan = ids && { ids }; draw();
+}
+function fanSvg(f, sel, r) {
+  let h = `<g class="fan"><circle cx="${f.cx}" cy="${f.cy}" r="${f.R + r(26)}" fill="#0b0d0f" opacity=".6"/>`;
+  f.at.forEach(({ l, a, x, y }) => {
+    const on = l.id === sel, c = TC[l.type], lx = l.land[0] * 1000, ly = l.land[1] * 1000, is = r(on ? 20 : 16), cs = Math.cos(a), sn = Math.sin(a);
+    const anchor = cs > .3 ? "start" : cs < -.3 ? "end" : "middle", tx = x + cs * r(18), ty = y + sn * r(18) + (sn > .3 ? r(10) : sn < -.3 ? 0 : r(4));
+    h += `<g class="fanned" data-id="${l.id}" style="cursor:pointer"><line x1="${lx}" y1="${ly}" x2="${x}" y2="${y}" stroke="${c}" stroke-width="${r(1.5)}"/><circle cx="${lx}" cy="${ly}" r="${r(3)}" fill="${c}"/>
+      <circle cx="${x}" cy="${y}" r="${r(on ? 13 : 11)}" fill="#161d26" stroke="${on ? "#fff" : c}" stroke-width="${r(on ? 3 : 2.5)}"/>
+      <use href="#i-${l.type}" x="${x - is / 2}" y="${y - is / 2}" width="${is}" height="${is}" style="color:#fff"/>
+      <text x="${tx}" y="${ty}" text-anchor="${anchor}" font-size="${r(12)}" font-weight="${on ? 700 : 500}" fill="#fff" stroke="#0b0d0f" stroke-width="${r(3)}" paint-order="stroke">${esc(l.name || "Untitled")}</text></g>`;
+  });
+  return h + "</g>";
+}
 function act([x, y]) {
   if (x < 0 || y < 0 || x > 1000 || y > 1000) return;
   const u = [+(x / 1000).toFixed(4), +(y / 1000).toFixed(4)], k = ui.vb.s / 1000, T = ui.tool;
@@ -1294,6 +1335,11 @@ function act([x, y]) {
   }
   if (!ui.pending) {
     if (T === "look" && ui.show) {
+      const f = fanOut(k), fh = f && f.at.find(q => Math.hypot(q.x - x, q.y - y) < 16 * k);
+      if (fh) { ui.lineup = fh.l.id; ui.jump = ui.text = null; return ui_(); }
+      if (f && Math.hypot(x - f.cx, y - f.cy) < f.R + 26 * k) return;   // inside the ring, beside the markers
+      const pile = pileAt(x, y, k);
+      if (pile) { ui.fan = { ids: pile.map(l => l.id) }; return draw(); }
       const cl = M().lineups.find(l => { const b = shown(l) && chipBox(l, k); return b && x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h; });
       if (cl) { ui.lineup = cl.id; ui.text = null; ui_(); return openViewer(0); }
       const hit = M().lineups.find(l => shown(l) && Math.hypot(l.land[0] * 1000 - x, l.land[1] * 1000 - y) < 18 * k);
@@ -1524,7 +1570,7 @@ svg.onpointermove = e => {
     if (inMap(q) && Math.hypot(q[0] - stroke.last[0], q[1] - stroke.last[1]) >= 4 * pxu()) { if (stroke.idle) { snap(); stroke.idle = false; } stroke.last = q; stroke.pa.pts.push(toU(q)); draw(); }
     return;
   }
-  if (!down) return;
+  if (!down) return fanHover(toPt(e));
   const dx = e.clientX - down.x, dy = e.clientY - down.y;
   down.moved = Math.max(down.moved, Math.abs(dx) + Math.abs(dy));
   if (down.moved < 5) return;
@@ -1556,6 +1602,7 @@ svg.onpointerup = e => {
   down = null;
 };
 svg.onpointercancel = () => { svg.classList.remove("pan"); if (slide) { const k = slide; slide = null; if (k.moved) { ui.hot = null; save(); ui_(); } } if (coneDrag) { coneDrag = null; save(); ui_(); } if (bend) { const b = bend; bend = null; if (b.moved) { b.pace(); save(); ui_(); } } if (stroke) { stroke = null; save(); ui_(); } down = null; };
+svg.addEventListener("pointerleave", () => { if (ui.fan) { ui.fan = null; draw(); } });
 // A diamond under the mouse on the map lights up on the timeline too.
 svg.addEventListener("pointerover", e => {
   const k = e.target.closest && keyOf(e.target.closest(".keypt"));
