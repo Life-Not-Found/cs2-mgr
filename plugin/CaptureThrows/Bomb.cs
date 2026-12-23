@@ -86,6 +86,23 @@ public partial class CaptureThrowsPlugin
         if (OurBomb() is { } at) Console.WriteLine($"[CaptureThrows] bomb at {at.AbsOrigin}");
         return;
       }
+      // css_cs2m_bomb floor: how far over the visible floor the damage grid's points are (every 7th point of the map)
+      if (a == "floor")
+      {
+        if (_grid?.Map != Server.MapName) { FetchGrid(); Console.WriteLine("[CaptureThrows] bomb floor: fetching the grid, run it again"); return; }
+        var hist = new SortedDictionary<int, int>();
+        var none = 0;
+        for (var k = 0; k < _grid.Points.Length / 3; k += 7)
+        {
+          float x = _grid.Points[k * 3], y = _grid.Points[k * 3 + 1], z = _grid.Points[k * 3 + 2];
+          var t = Trace.TraceEndShape(new Vector(x, y, z + 1), new Vector(x, y, z - 40), null!, ShotWorld());
+          if (!t.DidHit() || t.Fraction <= 0) { none++; continue; }
+          var off = (int)Math.Round(z - t.EndPos.Z);
+          hist[off] = hist.GetValueOrDefault(off) + 1;
+        }
+        Console.WriteLine($"[CaptureThrows] bomb floor: none {none}, over the floor by: " + string.Join(" ", hist.Select(h => $"{h.Key}:{h.Value}")));
+        return;
+      }
       if (a == "explode") { Console.WriteLine("[CaptureThrows] bomb: " + (ExplodeBomb(null) ?? "going off")); return; }
       Console.WriteLine("[CaptureThrows] bomb: " + (a == "off" ? (RemoveBomb() ? "removed" : "none") : PlantBomb(a == "b", null) ?? "planted"));
       if (a != "off") FetchGrid(() => Console.WriteLine($"[CaptureThrows] bomb damage data: {(_grid?.Map == Server.MapName ? $"{_grid.Points.Length / 3} points, {_grid.Sites.Count} sites" : "none")}"));

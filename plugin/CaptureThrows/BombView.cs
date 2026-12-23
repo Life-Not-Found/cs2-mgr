@@ -10,34 +10,48 @@ namespace CaptureThrows;
 
 /// <summary>
 /// The bomb damage display while /bomb's bomb is planted: everyone sees in the middle of the screen how much the blast
-/// would do where they stand, and dots on the floor (like /spawns': "●" point_worldtext laid flat, a dot every 30 units,
-/// each the damage of the grid point under it) show it everywhere: red where it kills from full health (100 or more), then
-/// by the health needed to live through it (orange 76-100, yellow 51-75, green 26-50, blue 25 or less), none where it does
-/// nothing. A row of same-coloured dots on one floor is one entity ("●●●●"); each player is sent the dots within
-/// DotReach of them. The numbers are CS2's own: the manager reads the map's baked bomb damage (GET /api/bombdamage/{map},
-/// bombdamage.rs: a grid of points 10 units apart with the damage of each site, the game's formula). Like the game, the
-/// damage where you stand is that of the grid point nearest to the middle of the body (36 over the feet; measured with
-/// bots: within 2 of the real blast). Maps without baked damage (most Workshop maps) get no display.
+/// would do where they stand, and a see-through coloured area on the floor shows it everywhere: red where it kills from
+/// full health (100 or more), then by the health needed to live through it (orange 76-100, yellow 51-75, green 26-50,
+/// blue 25 or less), nothing where it does nothing. The area is made of the damage grid's 10 x 10 unit cells: the floor
+/// under each one is traced (the grid's points are 3-20 units over it, their heights rounded to 10), a row of cells of one
+/// colour on one plane (bumps up to AreaFit) is one point_worldtext of "█" (Noto Sans: the block fills its advance, so they
+/// join) laid on that plane, tilted with it, AreaLift over it; each player is sent the rows within AreaReach. The numbers
+/// are CS2's own: the manager reads the map's baked bomb damage (GET /api/bombdamage/{map}, bombdamage.rs: a grid of
+/// points 10 units apart with the damage of each site, the game's formula). Like the game, the damage where you stand is
+/// that of the grid point nearest to the middle of the body (36 over the feet; measured with bots: within 2 of the real
+/// blast). Maps without baked damage (most Workshop maps) get no display.
 /// </summary>
 public partial class CaptureThrowsPlugin
 {
   private const float BodyMiddle = 36f;
-  private const int DotStep = 3;   // grid points between dots: 30 units
-  private const float DotCell = DotStep * 10f, DotReach = 2000f, DotAdvanceEm = 0.604f;   // Noto Sans "●" advance (notosans-regular.ttf)
-  private const int DotsPerTick = 64;
+  // "█" in notosans-regular.ttf (2048 units to the em): 1450 wide (its advance), 2485 high (-492 to 1993), centred 0.366 em
+  // over the baseline; a centred line's middle is 0.388 em ((ascent 2189 - descent 600) / 2).
+  private const float BlockWideEm = 1450f / 2048, BlockHighEm = 2485f / 2048, BlockLowEm = 0.388f - 0.366f;
+  private const float AreaCell = 10f, AreaReach = 2000f, AreaFit = 3f, AreaLift = 1.5f, AreaFontPx = 100f;
+  private const int AreaMaxCells = 75;   // "█" is 3 bytes, the text at most 511: 75 cells = 129 blocks, 157 on the steepest slope
+  private const int AreaAlpha = 110, AreaTracesPerTick = 400, AreaRowsPerTick = 32;
 
   /// <summary>Colour bands by damage: 0 none, 1 under 25 ... 5 kills from full health.</summary>
   private static int Band(int dmg) => dmg <= 0 ? 0 : dmg >= 100 ? 5 : dmg >= 75 ? 4 : dmg >= 50 ? 3 : dmg >= 25 ? 2 : 1;
   private static readonly Color[] BandColors =
   {
-    Color.Empty, Color.FromArgb(255, 70, 160, 255), Color.FromArgb(255, 80, 220, 80), Color.FromArgb(255, 255, 220, 40),
-    Color.FromArgb(255, 255, 140, 20), Color.FromArgb(255, 255, 40, 40),
+    Color.Empty, Color.FromArgb(AreaAlpha, 70, 160, 255), Color.FromArgb(AreaAlpha, 80, 220, 80), Color.FromArgb(AreaAlpha, 255, 220, 40),
+    Color.FromArgb(AreaAlpha, 255, 140, 20), Color.FromArgb(AreaAlpha, 255, 40, 40),
   };
   private static readonly string[] BandHtml = { "#aaaaaa", "#46a0ff", "#50dc50", "#ffdc28", "#ff8c14", "#ff2828" };
 
-  /// <summary>A row of dots of one colour on one floor: from x0 to the east, count dots, DotCell apart.</summary>
-  private sealed record DotRun(float X0, float Y, float Z, int Count, int Band);
-  private sealed record DotEnt(CHandle<CPointWorldText> Ent, int Index, float X, float Y, float Z);
+  /// <summary>A grid cell the blast hurts, with the floor under its middle (Floor NaN: none found).</summary>
+  private sealed class AreaCellData
+  {
+    public required int Gx, Gy, Band;
+    public required short Z;
+    public float Floor = float.NaN, SlopeY;
+  }
+
+  /// <summary>Cells of one colour in a row on one plane: from gx0 east, count cells; the floor z0 under the first one's middle, rising
+  /// SlopeX per unit east and SlopeY per unit north.</summary>
+  private sealed record AreaRun(int Gx0, int Gy, int Count, int Band, float Z0, float SlopeX, float SlopeY);
+  private sealed record AreaEnt(CHandle<CPointWorldText> Ent, int Index, float X, float Y, float Z);
 
   private sealed class BombSiteData
   {
@@ -89,20 +103,22 @@ public partial class CaptureThrowsPlugin
   private DamageGrid? _grid;
   private string? _gridMissing;   // the map whose damage the manager does not have
   private bool _gridFetching;
-  private readonly List<DotEnt> _dots = new();
-  private readonly Queue<DotRun> _dotsToMake = new();
-  private uint? _dotsFor;   // entity index of the bomb the dots are for (OurBomb() is a new wrapper every call)
-  private readonly Dictionary<int, HashSet<int>> _dotsHidden = new();   // by player slot: dots too far to send
+  private readonly List<AreaEnt> _area = new();
+  private List<AreaCellData>? _areaCells;   // the cells being traced, AreaTracesPerTick a tick
+  private int _areaTraced;
+  private readonly Queue<AreaRun> _areaToMake = new();
+  private uint? _areaFor;   // entity index of the bomb the area is for (OurBomb() is a new wrapper every call)
+  private readonly Dictionary<int, HashSet<int>> _areaHidden = new();   // by player slot: rows too far to send
   private int _bombViewTicks;
 
   private void LoadBombView()
   {
-    RegisterListener<Listeners.OnMapStart>(_ => { _grid = null; _gridMissing = null; _dots.Clear(); _dotsToMake.Clear(); _dotsFor = null; _dotsHidden.Clear(); });
+    RegisterListener<Listeners.OnMapStart>(_ => { _grid = null; _gridMissing = null; _area.Clear(); _areaCells = null; _areaToMake.Clear(); _areaFor = null; _areaHidden.Clear(); });
     RegisterListener<Listeners.CheckTransmit>(infos =>
     {
-      if (_dotsHidden.Count == 0) return;
+      if (_areaHidden.Count == 0) return;
       foreach (var (info, player) in infos)
-        if (player is { IsValid: true } && _dotsHidden.TryGetValue(player.Slot, out var hide))
+        if (player is { IsValid: true } && _areaHidden.TryGetValue(player.Slot, out var hide))
           foreach (var i in hide) info.TransmitEntities.Remove(i);
     });
   }
@@ -173,29 +189,38 @@ public partial class CaptureThrowsPlugin
     return best;
   }
 
-  /// <summary>Every tick: the dots while the bomb is there (a few each tick), the numbers 8 times a second.</summary>
+  /// <summary>Every tick: the area while the bomb is there (traced and made over about 4 s), the numbers 8 times a second.</summary>
   private void BombViewTick()
   {
     var bomb = OurBomb() is { HasExploded: false } b ? b : null;
     if (bomb == null || _grid == null || _grid.Map != Server.MapName || bomb.AbsOrigin is not { } at)
     {
-      if (_dotsFor != null) ClearDots();
+      if (_areaFor != null) ClearArea();
       return;
     }
     var site = SiteOf(_grid, at);
-    if (_dotsFor != bomb.Index || _dots.Any(d => d.Ent.Value is not { IsValid: true }))
+    if (_areaFor != bomb.Index || _area.Count > 0 && _area[0].Ent.Value is not { IsValid: true })   // a round restart removes them all
     {
-      ClearDots();   // a new bomb, or a round restart took them
-      _dotsFor = bomb.Index;
-      foreach (var r in DotRuns(_grid, site)) _dotsToMake.Enqueue(r);
+      ClearArea();
+      _areaFor = bomb.Index;
+      _areaCells = AreaCells(_grid, site);
     }
-    if (_dotsToMake.Count > 0)
+    if (_areaCells != null)
     {
-      for (var k = 0; k < DotsPerTick && _dotsToMake.Count > 0; k++) MakeDots(_dotsToMake.Dequeue());
-      if (_dotsToMake.Count == 0) Console.WriteLine($"[CaptureThrows] bomb damage dots: {_dots.Count} rows on {_grid.Map} site {site}");
+      // First the floor under every cell, a few hundred a tick; then the rows, AreaRowsPerTick a tick.
+      for (var k = 0; k < AreaTracesPerTick && _areaTraced < _areaCells.Count; k++) TraceFloor(_areaCells[_areaTraced++]);
+      if (_areaTraced == _areaCells.Count)
+      {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        foreach (var r in AreaRuns(_areaCells)) _areaToMake.Enqueue(r);
+        Console.WriteLine($"[CaptureThrows] bomb damage area: {_areaCells.Count} cells ({_areaCells.Count(c => float.IsNaN(c.Floor))} without a floor), {_areaToMake.Count} rows on {_grid.Map} site {site} (joined in {watch.ElapsedMilliseconds} ms)");
+        _areaCells = null;
+      }
     }
+    else if (_areaToMake.Count > 0)
+      for (var k = 0; k < AreaRowsPerTick && _areaToMake.Count > 0; k++) MakeArea(_areaToMake.Dequeue());
     if (++_bombViewTicks % 8 != 0) return;
-    if (_bombViewTicks % 32 == 0) HideFarDots();
+    if (_bombViewTicks % 32 == 0) HideFarArea();
     var name = site == 0 ? "A" : site == 1 ? "B" : (site + 1).ToString();
     foreach (var p in Humans())
     {
@@ -214,42 +239,121 @@ public partial class CaptureThrowsPlugin
     }
   }
 
-  /// <summary>The dots of a site: every third grid point both ways that the blast hurts, joined into rows of one colour on one floor.</summary>
-  private static List<DotRun> DotRuns(DamageGrid g, int site)
+  /// <summary>The cells of a site the blast hurts, west to east, south to north, ready to have their floor traced.</summary>
+  private static List<AreaCellData> AreaCells(DamageGrid g, int site)
   {
-    var dots = new List<(int Gy, int Gx, short Z, int Band)>();
+    var cells = new List<AreaCellData>();
     for (var i = 0; i < g.Points.Length / 3; i++)
     {
-      var (gx, gy) = ((int)Math.Floor(g.Points[i * 3] / 10.0), (int)Math.Floor(g.Points[i * 3 + 1] / 10.0));
-      if (((gx % DotStep) + DotStep) % DotStep != 0 || ((gy % DotStep) + DotStep) % DotStep != 0) continue;
       var band = Band(g.Damage[site][i]);
-      if (band > 0) dots.Add((gy, gx, g.Points[i * 3 + 2], band));
+      if (band > 0)
+        cells.Add(new AreaCellData { Gx = (int)Math.Floor(g.Points[i * 3] / 10.0), Gy = (int)Math.Floor(g.Points[i * 3 + 1] / 10.0), Z = g.Points[i * 3 + 2], Band = band });
     }
-    dots.Sort();
-    var runs = new List<DotRun>();
-    var open = new List<(int LastGx, int Band, short Z, int First, int Count, int Gy)>();
-    void Close(int k) { var o = open[k]; runs.Add(new DotRun(o.First * 10 + 5, o.Gy * 10 + 5, o.Z, o.Count, o.Band)); }
-    var row = int.MinValue;
-    foreach (var d in dots)
+    cells.Sort((a, b) => a.Gy != b.Gy ? a.Gy.CompareTo(b.Gy) : a.Gx != b.Gx ? a.Gx.CompareTo(b.Gx) : a.Z.CompareTo(b.Z));
+    return cells;
+  }
+
+  /// <summary>The visible floor under a cell's middle (shots' world: no player clips; else players': grates), and how it slopes to the north.</summary>
+  private static void TraceFloor(AreaCellData c)
+  {
+    float x = c.Gx * 10 + 5, y = c.Gy * 10 + 5;
+    // From just over the grid point; again from higher when that starts inside something; then what players stand on (grates).
+    foreach (var (up, opts) in new[] { (2f, ShotWorld()), (24f, ShotWorld()), (2f, WorldOnly()) })
     {
-      if (d.Gy != row) { for (var k = 0; k < open.Count; k++) Close(k); open.Clear(); row = d.Gy; }
-      var at = open.FindIndex(o => o.LastGx == d.Gx - DotStep && o.Band == d.Band && Math.Abs(o.Z - d.Z) <= 6);
-      if (at >= 0) open[at] = open[at] with { LastGx = d.Gx, Count = open[at].Count + 1 };
-      else open.Add((d.Gx, d.Band, d.Z, d.Gx, 1, d.Gy));
+      var t = Trace.TraceEndShape(new Vector(x, y, c.Z + up), new Vector(x, y, c.Z - 48), null!, opts);
+      if (!t.DidHit() || t.Fraction <= 0 || t.IsAllSolid || t.Normal.Z < 0.6f) continue;
+      c.Floor = t.EndPos.Z;
+      c.SlopeY = -t.Normal.Y / t.Normal.Z;
+      return;
     }
-    for (var k = 0; k < open.Count; k++) Close(k);
+  }
+
+  /// <summary>Joins traced cells into rows: next to each other, the same colour, on one plane: the floors within AreaFit of the
+  /// best line through them (bumpy ground), north slopes within 0.3, at most AreaMaxCells. The row lies on that line raised to the highest floor, so
+  /// it never dips into the ground (at most AreaFit over a hollow). A cell whose floor was not found (a step's edge, a steep
+  /// face) takes its neighbour's.</summary>
+  private static List<AreaRun> AreaRuns(List<AreaCellData> cells)
+  {
+    var at = new Dictionary<(int, int, int), AreaCellData>();
+    foreach (var c in cells) at.TryAdd((c.Gx, c.Gy, c.Z), c);
+    for (var pass = 0; pass < 2; pass++)
+      foreach (var c in cells.Where(c => float.IsNaN(c.Floor)).ToList())
+        foreach (var (dx, dy) in new[] { (-1, 0), (1, 0), (0, -1), (0, 1) })
+          if (new[] { 0, -10, 10 }.Select(dz => at.GetValueOrDefault((c.Gx + dx, c.Gy + dy, c.Z + dz))).FirstOrDefault(n => n != null && !float.IsNaN(n.Floor)) is { } n)
+          {
+            (c.Floor, c.SlopeY) = (n.Floor, n.SlopeY);
+            break;
+          }
+
+    var runs = new List<AreaRun>();
+    var open = new List<OpenRun>();
+    void Close(OpenRun o)
+    {
+      var (a, b, lo, hi) = Fit(o.Floors);
+      runs.Add(new AreaRun(o.Gx0, o.Gy, o.Floors.Count, o.Band, a + hi, b / AreaCell, o.SumSlopeY / o.Floors.Count));
+    }
+    var row = int.MinValue;
+    foreach (var c in cells)
+    {
+      if (float.IsNaN(c.Floor)) continue;
+      if (c.Gy != row) { open.ForEach(Close); open.Clear(); row = c.Gy; }
+      var join = open.Find(o =>
+      {
+        if (o.Gx0 + o.Floors.Count != c.Gx || o.Floors.Count >= AreaMaxCells || o.Band != c.Band || Math.Abs(o.SumSlopeY / o.Floors.Count - c.SlopeY) > 0.3f) return false;
+        o.Floors.Add(c.Floor);
+        var (_, b, lo, hi) = Fit(o.Floors);
+        o.Floors.RemoveAt(o.Floors.Count - 1);
+        return Math.Abs(b) <= 7 && hi - lo <= AreaFit;
+      });
+      if (join != null) { join.Floors.Add(c.Floor); join.SumSlopeY += c.SlopeY; }
+      else open.Add(new OpenRun { Gx0 = c.Gx, Gy = c.Gy, Band = c.Band, Floors = [c.Floor], SumSlopeY = c.SlopeY });
+    }
+    open.ForEach(Close);
     return runs;
   }
 
-  /// <summary>One row of dots: "●" repeated, flat on the floor (found under the first dot), its first dot at X0.</summary>
-  private void MakeDots(DotRun r)
+  private sealed class OpenRun
+  {
+    public required int Gx0, Gy, Band;
+    public required List<float> Floors;
+    public float SumSlopeY;
+  }
+
+  /// <summary>Least squares line through floors one cell apart: z = a + b * cell, and the lowest and highest floor off it.</summary>
+  private static (float A, float B, float Lo, float Hi) Fit(List<float> f)
+  {
+    var n = f.Count;
+    if (n == 1) return (f[0], 0, 0, 0);
+    float xm = (n - 1) / 2f, ym = f.Average(), sxx = 0, sxy = 0;
+    for (var i = 0; i < n; i++) { sxx += (i - xm) * (i - xm); sxy += (i - xm) * (f[i] - ym); }
+    var b = sxy / sxx;
+    var a = ym - b * xm;
+    float lo = 0, hi = 0;
+    for (var i = 0; i < n; i++) { var r = f[i] - (a + b * i); lo = Math.Min(lo, r); hi = Math.Max(hi, r); }
+    return (a, b, lo, hi);
+  }
+
+  /// <summary>One row: "█" repeated on the row's plane, AreaLift over it. Angles 0 0 0 lay text flat facing up, reading east with
+  /// its top to the north; pitch tilts it east-west, roll north-south.</summary>
+  private void MakeArea(AreaRun r)
   {
     if (Utilities.CreateEntityByName<CPointWorldText>("point_worldtext") is not { IsValid: true } t) return;
-    var unitsPerPx = DotCell / (DotAdvanceEm * DotFontPx);
-    var floor = GroundAt(r.X0, r.Y, r.Z + 16, 48)?[2] ?? r.Z - 4;
-    t.MessageText = new string('\u25CF', r.Count);
+    var pitch = -Math.Atan(r.SlopeX);
+    var roll = Math.Atan(r.SlopeY / Math.Cos(pitch));
+    double sp = Math.Sin(pitch), cp = Math.Cos(pitch), sr = Math.Sin(roll), cr = Math.Cos(roll);
+    // The text's east (forward), north (left) and up, in the world.
+    (double X, double Y, double Z) f = (cp, 0, -sp), l = (sr * sp, cr, sr * cp);
+    var u = (X: f.Y * l.Z - f.Z * l.Y, Y: f.Z * l.X - f.X * l.Z, Z: f.X * l.Y - f.Y * l.X);
+    // A cell high (north-south) on the floor; as long along the slope as the row is east-west.
+    var unitsPerPx = (float)(AreaCell / cr / (BlockHighEm * AreaFontPx));
+    var wide = BlockWideEm * AreaFontPx * unitsPerPx;
+    var count = Math.Max(1, (int)Math.Round(r.Count * AreaCell / cp / wide));
+    float x0 = r.Gx0 * AreaCell, y = r.Gy * AreaCell + AreaCell / 2, z0 = r.Z0 - r.SlopeX * AreaCell / 2;   // the row's west end, middle
+    var low = BlockLowEm * AreaFontPx * unitsPerPx;   // the block's middle is this far under the line's
+    var o = new Vector((float)(x0 + u.X * AreaLift + l.X * low), (float)(y + u.Y * AreaLift + l.Y * low), (float)(z0 + u.Z * AreaLift + l.Z * low));
+    t.MessageText = new string('\u2588', count);
     t.FontName = "Noto Sans";
-    t.FontSize = DotFontPx;
+    t.FontSize = AreaFontPx;
     t.WorldUnitsPerPx = unitsPerPx;
     t.Color = BandColors[r.Band];
     t.Fullbright = true;
@@ -259,43 +363,45 @@ public partial class CaptureThrowsPlugin
     t.JustifyVertical = PointWorldTextJustifyVertical_t.POINT_WORLD_TEXT_JUSTIFY_VERTICAL_CENTER;
     t.ReorientMode = PointWorldTextReorientMode_t.POINT_WORLD_TEXT_REORIENT_NONE;
     t.DispatchSpawn();
-    // Each "●" is centred in its advance (one DotCell): the text starts half a cell before the first dot.
-    t.Teleport(new Vector(r.X0 - DotCell / 2, r.Y + DotLow * DotFontPx * unitsPerPx, floor + 1), new QAngle(0, 0, 0), new Vector(0, 0, 0));
-    _dots.Add(new DotEnt(new CHandle<CPointWorldText>(t.EntityHandle.Raw), (int)t.Index, r.X0 + (r.Count - 1) * DotCell / 2, r.Y, floor));
+    t.Teleport(o, new QAngle((float)(pitch * 180 / Math.PI), 0, (float)(roll * 180 / Math.PI)), new Vector(0, 0, 0));
+    var mid = r.Count * AreaCell / 2;
+    _area.Add(new AreaEnt(new CHandle<CPointWorldText>(t.EntityHandle.Raw), (int)t.Index, x0 + mid, y, z0 + r.SlopeX * mid));
   }
 
-  /// <summary>Which rows each player is not sent: those whose middle is more than DotReach away (plus half the row).</summary>
-  private void HideFarDots()
+  /// <summary>Which rows each player is not sent: those whose middle is more than AreaReach away.</summary>
+  private void HideFarArea()
   {
-    _dotsHidden.Clear();
-    if (_dots.Count == 0) return;
+    _areaHidden.Clear();
+    if (_area.Count == 0) return;
     foreach (var p in Utilities.GetPlayers())
     {
       if (!p.IsValid || p.IsBot) continue;
       var eye = p.PlayerPawn.Value?.AbsOrigin ?? p.Pawn.Value?.AbsOrigin;
       if (eye == null) continue;
       var hide = new HashSet<int>();
-      foreach (var d in _dots)
+      foreach (var d in _area)
       {
         float dx = d.X - eye.X, dy = d.Y - eye.Y, dz = d.Z - eye.Z;
-        if (dx * dx + dy * dy + dz * dz > DotReach * DotReach) hide.Add(d.Index);
+        if (dx * dx + dy * dy + dz * dz > AreaReach * AreaReach) hide.Add(d.Index);
       }
-      _dotsHidden[p.Slot] = hide;
+      _areaHidden[p.Slot] = hide;
     }
   }
 
-  private void ClearDots()
+  private void ClearArea()
   {
-    foreach (var d in _dots) if (d.Ent.Value is { IsValid: true } e) e.Remove();
-    _dots.Clear();
-    _dotsToMake.Clear();
-    _dotsHidden.Clear();
-    _dotsFor = null;
+    foreach (var d in _area) if (d.Ent.Value is { IsValid: true } e) e.Remove();
+    _area.Clear();
+    _areaCells = null;
+    _areaTraced = 0;
+    _areaToMake.Clear();
+    _areaHidden.Clear();
+    _areaFor = null;
   }
 
   /// <summary>What /bomb says about the display once it knows whether the map has the damage.</summary>
   private string BombViewNote() => _grid?.Map == Server.MapName
-    ? $"Dots on the floor: {ChatColors.Red}red{ChatColors.Default} kills from full health; to live through it you need {ChatColors.Orange}76-100{ChatColors.Default}, "
-      + $"{ChatColors.Yellow}51-75{ChatColors.Default}, {ChatColors.Green}26-50{ChatColors.Default} or {ChatColors.Blue}25 or less{ChatColors.Default} health; no dot, no damage."
-    : "This map has no bomb damage data, so there are no numbers or dots.";
+    ? $"On the floor: {ChatColors.Red}red{ChatColors.Default} kills from full health; to live through it you need {ChatColors.Orange}76-100{ChatColors.Default}, "
+      + $"{ChatColors.Yellow}51-75{ChatColors.Default}, {ChatColors.Green}26-50{ChatColors.Default} or {ChatColors.Blue}25 or less{ChatColors.Default} health; no colour, no damage."
+    : "This map has no bomb damage data, so there are no numbers or colours.";
 }
