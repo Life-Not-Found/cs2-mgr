@@ -340,7 +340,7 @@ public partial class CaptureThrowsPlugin
             s.Jump = null;   // one trainer at a time
             s.Train = new Training { Map = Server.MapName, Bangs = bangs };
             var kind = bangs ? Kind.Wallbangs : Kind.Lineups;
-            var task = bangs ? $"spray through the area on the wall \u0004{Need}\u0001 times{(TrainMissResets ? " in a row" : "")} (half of what goes through, or onto the target)"
+            var task = bangs ? $"kill the bot through the wall \u0004{Need}\u0001 times{(TrainMissResets ? " in a row" : "")}"
                 : $"land each lineup \u0004{Need}\u0001 times{(TrainMissResets ? " in a row" : "")} (within {TrainRadius} units)";
             var cmd = bangs ? "/train wall" : "/train";
             p.PrintToChat(Tag + $"{(bangs ? "Wallbang trainer" : "Trainer")} on ({ModeFor(p)}): {task}. {(OwnMode(p, kind) == "easy" ? "" : "/hint for help, ")}/train reset back to the spot and aim, /n next {what}, {cmd} easy|medium|hard, {cmd} stops.");
@@ -603,7 +603,7 @@ public partial class CaptureThrowsPlugin
     {
         var here = TrainList(t);
         t.Last = t.Hits < Need || t.Index >= here.Count ? "" :
-            $"{Html(Title(here[t.Index]))} <font color='#aaa'>{t.Index + 1}/{here.Count}</font><br>Hits <font color='#9f9'>{t.Hits}</font>/{Need}";
+            $"{Html(Title(here[t.Index]))} <font color='#aaa'>{t.Index + 1}/{here.Count}</font><br>{(t.Bangs ? "Kills" : "Hits")} <font color='#9f9'>{t.Hits}</font>/{Need}";
         t.Index++; t.Hits = 0; t.Throws = 0; t.Misses = 0; t.Hints = 0;
         ClearForTrainee(p);
         if (t.Index < here.Count) { p.PrintToChat(Tag + why); PutOnLineup(p, true); return; }
@@ -751,7 +751,7 @@ public partial class CaptureThrowsPlugin
             var l = here[t.Index];
             html = $"<font color='#ffd840'>{Html(Labels.GetValueOrDefault(l.Type, l.Type))}</font> {Html(Title(l))} <font color='#aaa'>{t.Index + 1}/{here.Count}</font><br>"
                 + (HowFor(p, l) is { Length: > 0 } how ? $"<font color='#ccc'>{Html(how)}</font><br>" : "")
-                + $"Hits <font color='#9f9'>{t.Hits}</font>/{Need}" + (t.Misses > 0 ? $" <font color='#f99'>misses {t.Misses}</font>" : "");
+                + $"{(t.Bangs ? "Kills" : "Hits")} <font color='#9f9'>{t.Hits}</font>/{Need}" + (t.Misses > 0 ? $" <font color='#f99'>misses {t.Misses}</font>" : "");
         }
         p.PrintToCenterHtml(html, 4);
     }

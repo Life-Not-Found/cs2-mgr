@@ -86,6 +86,14 @@ public partial class CaptureThrowsPlugin
       return HookResult.Continue;
     });
     RegisterListener<Listeners.OnMapStart>(_ => { _bangDrawn.Clear(); foreach (var s in _players.Values) { s.Fired.Clear(); s.Adjust = null; } });
+    // A kill of the trainee's own target bot: what the wallbang trainer counts.
+    RegisterEventHandler<EventPlayerDeath>((e, _) =>
+    {
+      if (e.Userid is { IsValid: true, IsBot: true, UserId: { } id } && _placed.TryGetValue(id, out var spot) && spot.Bang
+          && e.Attacker is { IsValid: true, IsBot: false } a && a.SteamID == spot.TrainFor && _players.TryGetValue(a.SteamID, out var s) && s.Adjust == null)
+        s.BangKill = (Server.CurrentTime, e.Penetrated > 0);
+      return HookResult.Continue;
+    });
     AddCommand("css_adjust", "Wallbang trainer: change where you stand and how you spray; /s keeps it", (p, i) => Cmd(p, i, () => Adjust(p!)));
     RegisterListener<Listeners.CheckTransmit>(infos =>
     {
@@ -332,7 +340,7 @@ public partial class CaptureThrowsPlugin
     if (mine.Count == 0)
     {
       if (!_pendingBots.Any(b => b.TrainFor == p.SteamID))
-        AddBot(p, new Placed { Pos = at, Yaw = l.TargetYaw, Crouch = l.TargetCrouch, Team = Enemy(p), TrainFor = p.SteamID });
+        AddBot(p, new Placed { Pos = at, Yaw = l.TargetYaw, Crouch = l.TargetCrouch, Team = Enemy(p), TrainFor = p.SteamID, Bang = true });
       return;
     }
     var (id, spot) = mine[0];
@@ -341,30 +349,48 @@ public partial class CaptureThrowsPlugin
     if (Utilities.GetPlayerFromUserid(id) is { IsValid: true } bot) RespawnLater(bot);
   }
 
+  /// <summary>
+  /// A spray is over: a hit when it killed the bot through the wall. A bot that lived gets its health back for the next
+  /// spray. The circle and the bullets through it are only what chat says about a miss.
+  /// </summary>
   private void JudgeBang(CCSPlayerController p, Lineup l, Spray sp)
   {
     var t = Trainee(p);
+    var s = State(p);
     if (t == null) return;
     t.Throws++;
+    var kill = s.BangKill is { } k && k.At >= sp.Shots[0].At - 0.05f ? k : ((float, bool)?)null;
+    s.BangKill = null;
     var through = sp.Through;
     var inside = through.Count(b => InArea(l, b.Wall));
-    var bot = l.Target is { Length: 3 } tg ? new Body(tg, l.TargetYaw, l.TargetCrouch) : null;
-    var onTarget = bot != null && through.Any(b => Through(b.Wall, Dir(sp.Shots[0].Eye, b.End), Dist(b.Wall, b.End) < 32f ? 4096f : Dist(b.Wall, b.End) + 64f, bot) != null);
-    if (through.Count > 0 && (inside * 2 >= through.Count || onTarget))
+    if (kill is { Item2: true })
     {
       t.Hits++;
-      var what = onTarget ? "on the target" : $"{inside}/{through.Count} through the area";
-      if (t.Hits >= Need) { Next(p, t, $"\u0004Hit {t.Hits}/{Need}\u0001 ({what}), wallbang done."); return; }
-      p.PrintToChat(Tag + $"\u0004Hit\u0001 {t.Hits}/{Need} ({what})");
+      if (t.Hits >= Need) { Next(p, t, $"\u0004Kill {t.Hits}/{Need}\u0001, wallbang done."); return; }
+      p.PrintToChat(Tag + $"\u0004Kill\u0001 {t.Hits}/{Need} ({inside}/{through.Count} through the circle)");
     }
     else
     {
       t.Misses++;
       if (TrainMissResets) t.Hits = 0;
-      p.PrintToChat(Tag + (through.Count == 0 ? "\u0002Miss\u0001: nothing went through the wall. " : $"\u0002Miss\u0001: {inside}/{through.Count} through the area. ") + $"{t.Hits}/{Need}");
+      p.PrintToChat(Tag + (kill != null ? "\u0002Miss\u0001: you killed it, but not through the wall. "
+        : through.Count == 0 ? "\u0002Miss\u0001: nothing went through the wall. "
+        : $"\u0002Miss\u0001: it lived ({inside}/{through.Count} through the circle). ") + $"{t.Hits}/{Need}");
+      HealBangBot(p);
     }
     TrainerStatus(p);
     AddTimer(0.4f, () => { if (p.IsValid && Trainee(p) != null) GiveFor(p, l); });
+  }
+
+  /// <summary>The trainee's target bot back to full health (and armour) after a spray it lived through.</summary>
+  private void HealBangBot(CCSPlayerController p)
+  {
+    foreach (var (id, spot) in _placed)
+    {
+      if (!spot.Bang || spot.TrainFor != p.SteamID || Utilities.GetPlayerFromUserid(id) is not { IsValid: true } b || AlivePawn(b) is not { } pawn) continue;
+      pawn.Health = pawn.MaxHealth;
+      Utilities.SetStateChanged(pawn, "CBaseEntity", "m_iHealth");
+    }
   }
 
   /// <summary>

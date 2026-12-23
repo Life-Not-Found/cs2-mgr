@@ -33,7 +33,8 @@ public partial class CaptureThrowsPlugin
         public (byte Group, byte Attribute)? Solid;   // its own collision groups, from its first spawn
         public CsTeam Team;
         public bool Lift = true;   // boost bot: put its owner on its head when it spawns
-        public ulong TrainFor;   // not 0: stands in for a teammate in this player's jump trainer (Jumps.cs)
+        public ulong TrainFor;   // not 0: stands in for a teammate in this player's jump trainer (Jumps.cs), or is their wallbang target
+        public bool Bang;        // the wallbang trainer's target: it can die, a kill through the wall counts (Wallbang.cs)
         public float ReadyAt;    // settled after a (re)spawn from then on
         public bool Auto;        // stands up under whoever jumps from its head (Boost.cs)
         public int Rider = -1;   // Auto: slot of the player last on its head

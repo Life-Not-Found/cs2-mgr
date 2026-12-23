@@ -9,7 +9,7 @@ namespace CaptureThrows;
 /// <summary>
 /// What a /bot bot holds (the weapon in the hand of whoever placed it) and a /boost bot (its side's rifle), and the gamemode settings for killing it: whether it
 /// can die (cs2m_bot_killable, whatever god mode says) and how long until it is back on its spot (cs2m_bot_respawn).
-/// The trainer's bots are unarmed and never take damage.
+/// The trainer's bots are unarmed and never take damage, except the wallbang trainer's target (killed through the wall = a hit).
 /// </summary>
 public partial class CaptureThrowsPlugin
 {
@@ -17,7 +17,9 @@ public partial class CaptureThrowsPlugin
   public FakeConVar<string> BotRespawnCvar = new("cs2m_bot_respawn", "Seconds until a killed /bot or /boost bot is back on its spot", "1");
 
   private bool BotsKillable => CvarInt(BotKillableCvar, 0) != 0;
-  private bool Killable(Placed spot) => BotsKillable && spot.TrainFor == 0;
+  /// <summary>/bot and /boost bots: the gamemode says. The wallbang trainer's target: yes, except while its trainee adjusts. Other trainer bots: never.</summary>
+  private bool Killable(Placed spot) => spot.TrainFor == 0 ? BotsKillable
+    : spot.Bang && !(_players.TryGetValue(spot.TrainFor, out var s) && s.Adjust != null);
   private float BotRespawn => float.TryParse(BotRespawnCvar.Value.Trim().Trim('"'), NumberStyles.Float, CultureInfo.InvariantCulture, out var s) ? Math.Clamp(s, 0f, 120f) : 1f;
 
   private void LoadBots()
