@@ -21,7 +21,7 @@ public partial class CaptureThrowsPlugin
     new("General", "c", "", "cancel what's running", "A round restart countdown, your map vote, your recording, the trainer.", Alias: "cancel"),
     new("Practice", "noclip", "", "fly through walls, on/off", "Keeps your speed when it turns off.", Alias: "nc"),
     new("Practice", "waypoint", "", "remember this spot", "One spot, until the map changes. /w takes you back to it."),
-    new("Practice", "w", "", "back to your waypoint", "While a /rec runs it starts your try again: a skill jump or boost then starts at the waypoint."),
+    new("Practice", "w", "", "back to your waypoint (sets one here if none)", "While a /rec runs it starts your try again: a skill jump or boost then starts at the waypoint."),
     new("Practice", "spawns", "[all]", "circles where a round can start you", "Press E in a circle, or looking at one, to stand exactly on that spawn, facing its way: for lineups thrown right from spawn. all: every spawn point, also the ones used only when more players join. The same command again hides them."),
     new("Practice", "god", "", "take no damage, on/off"),
     new("Practice", "bot", "", "an enemy bot on your spot, with your weapon", "It stands there every round and does not shoot. If this gamemode lets you kill it, it comes back on the same spot. /kickbot all removes them."),
