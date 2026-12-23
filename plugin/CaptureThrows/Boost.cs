@@ -8,7 +8,8 @@ namespace CaptureThrows;
 /// <summary>
 /// /boost: a bot to stand on, where you look. Under you it stands at once with you on its head; anywhere else it
 /// crouches. Get on its head and jump: once your feet are above its standing height it stands up under you, and it
-/// crouches again when nobody is on it, wherever it was put. /boost stand: one that stands and stays that way. The jump trainer's bots do the same (Placed.Auto).
+/// crouches again when nobody is on it, wherever it was put. /boost stand: one that stands and stays that way; /boost crouch:
+/// one that stays crouched. The jump trainer's bots do the same (Placed.Auto).
 /// </summary>
 public partial class CaptureThrowsPlugin
 {
@@ -16,7 +17,12 @@ public partial class CaptureThrowsPlugin
 
   private void LoadBoost()
   {
-    AddCommand("css_boost", "A bot to stand on where you look (on its head: it crouches or stands)", (p, i) => Cmd(p, i, () => Boost(p!, i.GetArg(1).Trim().ToLowerInvariant() == "stand")));
+    AddCommand("css_boost", "A bot to stand on where you look (on its head: it crouches or stands); /boost stand, /boost crouch: one that stays that way", (p, i) => Cmd(p, i, () =>
+    {
+      var mode = i.GetArg(1).Trim().ToLowerInvariant();
+      if (mode is not ("" or "stand" or "crouch")) { p!.PrintToChat(Tag + "\u0004/boost\u0001, \u0004/boost stand\u0001 or \u0004/boost crouch"); return; }
+      Boost(p!, mode);
+    }));
     // Server console only, for testing: put a bot (by slot) somewhere (x y z, upward speed), and the ground under a point.
     AddCommand("css_cs2m_put", "", (p, i) =>
     {
@@ -62,8 +68,10 @@ public partial class CaptureThrowsPlugin
 
   // ------------------------------------------------------------------ the command
 
-  private void Boost(CCSPlayerController p, bool stay)
+  /// <param name="mode">"" = crouches, stands up under a rider who jumps; "stand" or "crouch" = stays that way.</param>
+  private void Boost(CCSPlayerController p, string mode)
   {
+    var stay = mode != "";
     if (AlivePawn(p) is not { } pawn) { p.PrintToChat(Tag + "Join a team first."); return; }
     var o = Xyz(pawn.AbsOrigin!);
     var mine = _placed.FirstOrDefault(kv => kv.Value.BoostFor == p.SteamID);
@@ -73,20 +81,22 @@ public partial class CaptureThrowsPlugin
     if (bot?.PlayerPawn.Value is not { IsValid: true }) bot = null;
     if (spot != null && bot != null && OnHead(pawn.AbsOrigin!, spot))
     {
-      var crouch = !stay && !spot.Crouch;
+      var crouch = mode == "crouch" || (mode == "" && !spot.Crouch);
       spot.Auto = !stay;
       // Up first: a body cannot grow into someone standing on it.
       if (spot.Crouch && !crouch) pawn.Teleport(new Vector(o[0], o[1], spot.Pos[2] + StandingHull + 1), null, new Vector(0, 0, 0));
       if (spot.Crouch != crouch) Restance(mine.Key, spot, crouch);
-      p.PrintToChat(Tag + (stay ? "Boost bot stays standing." : crouch ? "Boost bot crouches." : "Boost bot stands up: full boost."));
+      p.PrintToChat(Tag + (mode == "stand" ? "Boost bot stays standing." : mode == "crouch" ? "Boost bot stays crouched." : crouch ? "Boost bot crouches." : "Boost bot stands up: full boost."));
       return;
     }
     if (AimSpot(pawn) is not { } at) { p.PrintToChat(Tag + "No room for a bot there: look at the ground where it should stand."); return; }
     var under = JumpTrack.Flat(at, o) < 40 && MathF.Abs(at[2] - o[2]) < 40;
     if (under) at = o;
-    if (!PutBoostBot(p, at, pawn.EyeAngles.Y, !under && !stay, !stay, under)) return;
-    p.PrintToChat(Tag + (stay
+    if (!PutBoostBot(p, at, pawn.EyeAngles.Y, mode == "crouch" || (mode == "" && !under), !stay, under)) return;
+    p.PrintToChat(Tag + (mode == "stand"
       ? "The bot stands " + (under ? "under you" : "where you look") + " and stays standing. \u0004/boost\u0001 makes it a crouching one."
+      : mode == "crouch"
+      ? "The bot crouches " + (under ? "under you" : "where you look") + " and stays crouched. \u0004/boost\u0001 makes it one that stands up under you."
       : under
       ? "Full boost: you are on the bot's head. It crouches when you get off, or with \u0004/boost\u0001 again."
       : "The bot crouches where you look. Get on its head and jump: it stands up under you. Look down for one right under you."));

@@ -27,7 +27,7 @@ public partial class CaptureThrowsPlugin
     new("Practice", "bot", "", "an enemy bot on your spot, with your weapon", "It stands there every round and does not shoot. If this gamemode lets you kill it, it comes back on the same spot. /kickbot all removes them."),
     new("Practice", "kickbot", "[all]", "kick the bot you aim at", "/kickbot all kicks every bot you placed.", Alias: "k"),
     new("Practice", "crouchbot", "[all]", "crouch or stand the bot you aim at", "/crouchbot all does every placed bot."),
-    new("Practice", "boost", "[stand]", "a bot to stand on, where you look", "It crouches there. Get on its head and jump: it stands up under you. Look down: it is right under you. On its head, /boost again: it crouches or stands up. /boost stand: it stands and stays standing. /rec records what you do from there, /train boosts trains it."),
+    new("Practice", "boost", "[stand|crouch]", "a bot to stand on, where you look", "It crouches there. Get on its head and jump: it stands up under you. Look down: it is right under you. On its head, /boost again: it crouches or stands up. /boost stand: it stands and stays standing; /boost crouch: it stays crouched. /rec records what you do from there, /train boosts trains it."),
     new("Practice", "clear", "", "remove smokes and fires"),
     new("Practice", "rethrow", "", "throw your last grenade again", "Needs cheats on (the Practice gamemode)."),
     new("Practice", "last", "", "back to where you threw your last grenade"),

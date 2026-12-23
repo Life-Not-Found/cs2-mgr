@@ -327,6 +327,23 @@ public partial class CaptureThrowsPlugin
             && q.Z < top - MathF.Max(deep, 0) && q.Z + StandingHull > o.Z);
     }
 
+    /// <summary>
+    /// Whoever sinks into a see-through bot's head (feet up to 12 units under its top, over it, not jumping) goes back on top, so
+    /// it can turn solid under them instead of letting them fall through.
+    /// </summary>
+    private void LiftRiders(CCSPlayerPawn bot, bool crouched)
+    {
+        if (bot.AbsOrigin is not { } o) return;
+        var top = o.Z + (crouched ? CrouchedHull : StandingHull);
+        foreach (var b in Bodies())
+        {
+            if (b.AbsOrigin is not { } q || MathF.Abs(q.X - o.X) >= 32 || MathF.Abs(q.Y - o.Y) >= 32 || q.Z >= top || q.Z < top - 12) continue;
+            var v = b.AbsVelocity;
+            if (v.Z > 0) continue;   // jumping up through it: not standing on it
+            b.Teleport(new Vector(q.X, q.Y, top + 0.5f), null, new Vector(v.X, v.Y, MathF.Max(0, v.Z)));
+        }
+    }
+
     /// <summary>It was killed under someone and is back before they fell far: they stand on its head again.</summary>
     private void KeepOnHead(Placed spot)
     {
@@ -616,6 +633,15 @@ public partial class CaptureThrowsPlugin
     /// <summary>Every tick: a point every few ticks for each player recording a route.</summary>
     private void PracticeTick()
     {
+        // Placed bots: solid again once nobody is inside them. Every tick: someone put on a see-through bot's head
+        // (/boost under you spawns it inside you) sinks into it within a few ticks, and then counted as inside and fell through.
+        foreach (var id in _ghosts.ToList())
+        {
+            var bp = Utilities.GetPlayerFromUserid(id)?.PlayerPawn.Value;
+            if (bp is not { IsValid: true } || !_placed.TryGetValue(id, out var gs)) { _ghosts.Remove(id); continue; }
+            LiftRiders(bp, gs.Crouch);
+            if (!SomeoneInside(bp, gs.Crouch, -1)) SetGhost(id, bp, gs, false);
+        }
         if (++_practiceTicks % RouteEveryTicks != 0) return;
         foreach (var (steamId, s) in _players)
         {
@@ -625,13 +651,6 @@ public partial class CaptureThrowsPlugin
             if (p == null || pawn == null || !pawn.IsValid || pawn.AbsOrigin == null) continue;
             AddRoutePoint(s.Route, pawn);
             if (Server.CurrentTime - s.Route.Start > RouteMaxSeconds) StopRoute(p, s, $"That is {RouteMaxSeconds / 60:0} minutes: route saved.");
-        }
-        // Placed bots: solid again once nobody is inside them.
-        foreach (var id in _ghosts.ToList())
-        {
-            var bp = Utilities.GetPlayerFromUserid(id)?.PlayerPawn.Value;
-            if (bp is not { IsValid: true } || !_placed.TryGetValue(id, out var gs)) { _ghosts.Remove(id); continue; }
-            if (!SomeoneInside(bp, gs.Crouch, -1)) SetGhost(id, bp, gs, false);
         }
         // Solid with someone in it, however that came about: they could not get out.
         foreach (var (id, spot) in _placed)
