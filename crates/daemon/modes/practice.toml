@@ -80,6 +80,16 @@ apply = "live"
 group = "Trainer"
 help = "How close to the saved landing spot counts as a hit. 80 is about a player's width and a half. A lineup can set its own."
 
+[settings.train_flash_blind]
+label = "Flashes with a bot: seconds it must be blinded"
+type = "float"
+min = 0.2
+max = 5
+default = 1.5
+apply = "live"
+group = "Trainer"
+help = "A flash lineup can have a bot to blind (Add bot to blind in the playbook, or /flashbot in game): the trainer puts a bot there and a throw counts when it blinds the bot at least this long, wherever it pops. Flashes without a bot use the hit radius. A full flash in the face is about 5 seconds."
+
 [settings.train_trail]
 label = "Lineups: flight path while training (seconds)"
 type = "float"
@@ -173,6 +183,7 @@ mp_warmuptime = "999999"
 mp_warmup_pausetimer = "1"
 cs2m_train_hits = "{train_hits}"
 cs2m_train_radius = "{train_radius}"
+cs2m_train_flash_blind = "{train_flash_blind}"
 cs2m_train_miss_resets = "{train_miss_resets}"
 cs2m_train_trail = "{train_trail}"
 cs2m_train_mode = "{train_mode}"

@@ -263,7 +263,7 @@ public partial class CaptureThrowsPlugin
   {
     if (Server.TickCount % 8 == 0)
       foreach (var p in Utilities.GetPlayers())
-        if (p.IsValid && !p.IsBot && TrainingBang(p) is { Target.Length: 3 } bl) BangBot(p, bl);
+        if (p.IsValid && !p.IsBot && (TrainingBang(p) is { Target.Length: 3 } bl ? bl : TrainingFlashBot(p)) is { } tl) BangBot(p, tl);
     foreach (var (id, s) in _players)
     {
       if (s.Fired.Count == 0 || s.Fired[^1].At == s.BangJudged || Server.CurrentTime - s.Fired[^1].At < SprayGap) continue;
@@ -330,8 +330,8 @@ public partial class CaptureThrowsPlugin
   }
 
   /// <summary>
-  /// The body that was hit in the recording, as a bot of the other team (unarmed, no damage, frozen): asked for once,
-  /// moved (respawned) when the next wallbang's target is somewhere else. SweepTrainBots kicks it when it is not needed.
+  /// The body that was hit in the recording (or a flash's bot to blind), as a bot of the other team (unarmed, frozen):
+  /// asked for once, moved (respawned) when the next one's target is somewhere else. SweepTrainBots kicks it when it is not needed.
   /// </summary>
   private void BangBot(CCSPlayerController p, Lineup l)
   {
@@ -340,10 +340,11 @@ public partial class CaptureThrowsPlugin
     if (mine.Count == 0)
     {
       if (!_pendingBots.Any(b => b.TrainFor == p.SteamID))
-        AddBot(p, new Placed { Pos = at, Yaw = l.TargetYaw, Crouch = l.TargetCrouch, Team = Enemy(p), TrainFor = p.SteamID, Bang = true });
+        AddBot(p, new Placed { Pos = at, Yaw = l.TargetYaw, Crouch = l.TargetCrouch, Team = Enemy(p), TrainFor = p.SteamID, Bang = l.Type == "wallbang" });
       return;
     }
     var (id, spot) = mine[0];
+    spot.Bang = l.Type == "wallbang";   // a flash's bot cannot die
     if (spot.Pos.SequenceEqual(at) && spot.Crouch == l.TargetCrouch && spot.Yaw == l.TargetYaw) return;
     (spot.Pos, spot.Yaw, spot.Crouch, spot.Auto) = (at, l.TargetYaw, l.TargetCrouch, false);
     if (Utilities.GetPlayerFromUserid(id) is { IsValid: true } bot) RespawnLater(bot);

@@ -494,7 +494,7 @@ public partial class CaptureThrowsPlugin
     {
       if (!_players.TryGetValue(id, out var s) || Utilities.GetPlayerFromSteamId(id) is not { IsValid: true } p) return 0;
       if (s.Jump is { } t) return JumpsHere(t.Boosts).ElementAtOrDefault(t.Index) is { } j ? j.Bases.Count : 0;
-      return TrainingBang(p) is { Target.Length: 3 } ? 1 : 0;   // the wallbang trainer's target
+      return TrainingBang(p) is { Target.Length: 3 } || TrainingFlashBot(p) != null ? 1 : 0;   // the wallbang trainer's target, a flash's bot
     }
     foreach (var g in _placed.Where(kv => kv.Value.TrainFor != 0).GroupBy(kv => kv.Value.TrainFor).ToList())
       foreach (var (id, _) in g.OrderBy(kv => kv.Key).Skip(Needed(g.Key)))

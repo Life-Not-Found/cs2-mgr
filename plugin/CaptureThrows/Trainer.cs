@@ -708,6 +708,8 @@ public partial class CaptureThrowsPlugin
         var here = TrainList(Trainee(p));
         if (t == null || t.MapDone || t.Index >= here.Count || here[t.Index].Id != lineupId) return;
         var l = here[t.Index];
+        // A flash with a bot to blind counts by the bot (player_blind may come just after the burst).
+        if (land != null && l.Type == "flash" && TrainingFlashBot(p) == l) { var at = Server.CurrentTime; AddTimer(0.15f, () => JudgeFlash(p, l, at)); return; }
         var radius = l.Radius ?? TrainRadius;
         t.Throws++;
         if (land != null)

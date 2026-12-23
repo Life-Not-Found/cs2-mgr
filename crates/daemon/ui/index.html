@@ -298,7 +298,8 @@ body:not([data-tab=playbook]) .grip{display:none!important}
     <label>Throw<input id="how" list="hows" placeholder="Left click"><datalist id="hows"><option>Left click</option><option>Right click</option><option>Left+right click</option><option>Jump throw, left click</option><option>Jump throw, left+right click</option><option>Tap W + jump throw, left click</option><option>Run + jump throw, left click</option><option>Walk throw, left click</option><option>Run throw, left click</option><option>Crouch throw, left click</option><option>Crouch throw, right click</option></datalist></label>
     <label id="radiusw" hidden title="How close the grenade must land to count as a hit in the in-game trainer (!train). Empty uses the server setting (80 by default).">Trainer hit radius<input id="radius" type="number" min="1" max="2000" step="5" placeholder="server setting"></label>
     <p id="flightw" class="flightw" hidden></p>
-    <div id="conew" class="row" hidden><button id="cone" title="Mark the part of the map this flash is for: a cone from where it pops. Drag its round tip to turn and lengthen it, the diamond to widen it.">Add flash cone</button></div>
+    <div id="conew" class="row" hidden><button id="cone" title="Mark the part of the map this flash is for: a cone from where it pops. Drag its round tip to turn and lengthen it, the diamond to widen it.">Add flash cone</button><button id="fbot" title="For flashes that only need to blind a spot, not land on one: click the map where the enemy stands. The in-game trainer puts a bot there, and a throw counts when it blinds the bot, wherever it pops.">Add bot to blind</button><button id="fbotx" hidden>Remove bot</button></div>
+    <p id="fbotn" class="flightw" hidden></p>
     <label>Notes<textarea id="nnotes" rows="2"></textarea></label>
     <h2>Media</h2><div id="media"></div>
     <div class="row"><button id="addImg">Add screenshots</button><button id="addVid">Add video</button></div>
@@ -981,7 +982,7 @@ function draw() {
     h += `<g class="jumpdot" opacity="${m.lower && levelOf(m, j) !== (low ? "lower" : "upper") ? .25 : 1}"><circle cx="${x}" cy="${y}" r="${r(10)}" fill="#161d26" stroke="var(--acc)" stroke-width="${r(2.5)}"/><use href="#i-${jumpIco(j)}" x="${x - r(8)}" y="${y - r(8)}" width="${r(16)}" height="${r(16)}" style="color:#fff"/></g>`;
   });
   if (ui.show && selJ && jump() && m.radar) h += jumpPreview(m, r, jump());
-  { const n = !pv && ui.show && m.lineups.find(l => l.id === sel); if (n && n.type === "flash" && n.cone) h += coneHandles(m, n, k); }
+  { const n = !pv && ui.show && m.lineups.find(l => l.id === sel); if (n && n.type === "flash" && n.cone) h += coneHandles(m, n, k); if (n && n.type === "flash" && n.bot) h += botMark(m, n, r); }
   if (ui.pending) h += `<rect x="${ui.pending[0] * 1000 - r(6)}" y="${ui.pending[1] * 1000 - r(6)}" width="${r(12)}" height="${r(12)}" fill="var(--acc)" stroke="#111" stroke-width="${r(2)}"/>`;
   // Player: a dark disc with a coloured ring and number.
   const player = (pa, t, at = "") => {
@@ -1117,7 +1118,11 @@ function fields() {
   if (n) { $("nname").value = n.name; $("stand").value = n.stand || ""; $("aim").value = n.aim || ""; $("how").value = n.how || "Left click"; $("nnotes").value = n.notes || ""; }
   mediaList(); inplayBtn();
   { const g = n && n.game; $("setpos").hidden = !(g && g.pos && g.ang); $("radiusw").hidden = $("gotol").hidden = !(g && g.pos && g.ang && g.land); $("radius").value = n && n.radius ? n.radius : ""; }
-  { const fl = n && n.type === "flash"; $("conew").hidden = !fl; if (fl) $("cone").textContent = n.cone ? "Remove flash cone" : "Add flash cone"; }
+  { const fl = n && n.type === "flash"; $("conew").hidden = !fl; if (fl) $("cone").textContent = n.cone ? "Remove flash cone" : "Add flash cone";
+    const can = fl && !!(n.game && n.game.pos && n.game.land && M().radar);
+    $("fbot").hidden = !can; $("fbotx").hidden = !(can && n.bot); $("fbotn").hidden = !(can && n.bot);
+    if (can) $("fbot").textContent = ui.botFor === n.id ? "Click the map…" : n.bot ? "Move bot" : "Add bot to blind";
+    if (can && n.bot) $("fbotn").textContent = "The trainer puts a bot there: a throw counts when it blinds the bot long enough (Practice: 1.5 s unless changed), wherever it pops. The hit radius is not used."; }
   { const f = flightOf(n); $("flightw").hidden = !f; if (f) $("flightw").textContent = `Flight ${f.toFixed(2)} s (captured): plays use it, the throw is that long before it lands.`; }
   $("tdetail").hidden = !tx; if (tx) $("ttext").value = tx.text;
 }
@@ -1137,7 +1142,8 @@ function goStep(j) { stop(); const q = seq(); ui.t = j < 0 || !q[j] ? 0 : q[j].o
 function toolCursor() {
   if (ui.tool !== "move") ui.routeEdit = false;
   if (ui.startFor !== ui.jump) ui.startFor = null;   // another one was picked: Move start no longer waits
-  const T = ui.startFor ? "start" : ui.tool, el = $("map"); el.classList.toggle("look", T === "look");
+  if (ui.botFor !== ui.lineup) ui.botFor = null;     // likewise Add bot to blind
+  const T = ui.startFor || ui.botFor ? "start" : ui.tool, el = $("map"); el.classList.toggle("look", T === "look");
   if (T === "look") { el.style.cursor = ""; return; }
   if (ui.routeEdit) { el.style.cursor = "default"; return; }
   const line = (d, w, at = "") => ["#0b0d0f", "#fff"].map((c, i) => `<path d="${d}" stroke="${c}" stroke-width="${w[i]}" fill="none" ${at}/>`).join("");   // white with a dark outline
@@ -1325,6 +1331,15 @@ function fanHover([x, y]) {
   if (ui.fan && !ui.fan.closing && String(ids) === String(ui.fan.ids)) return;
   ui.fan = { ids, t0: performance.now() }; draw();
 }
+/* A flash's bot to blind: a body facing its yaw, a dashed line from where the flash pops. */
+function botMark(m, n, r) {
+  const q = Array.isArray(n.bot.pos) && worldToNorm(m, n.bot.pos); if (!q) return "";
+  const x = q[0] * 1000, y = q[1] * 1000, lx = n.land[0] * 1000, ly = n.land[1] * 1000, a = -(n.bot.yaw || 0) * Math.PI / 180, c = TC.flash;
+  return `<g class="botmark" pointer-events="none"><line x1="${lx}" y1="${ly}" x2="${x}" y2="${y}" stroke="${c}" stroke-width="${r(2)}" stroke-dasharray="${r(4)} ${r(4)}"/>
+    <line x1="${x}" y1="${y}" x2="${x + Math.cos(a) * r(22)}" y2="${y + Math.sin(a) * r(22)}" stroke="#fff" stroke-width="${r(3)}" stroke-linecap="round"/>
+    <circle cx="${x}" cy="${y}" r="${r(10)}" fill="#7a1f22" stroke="#fff" stroke-width="${r(2.5)}"/>
+    <text x="${x}" y="${y - r(16)}" text-anchor="middle" font-size="${r(12)}" font-weight="700" fill="#fff" stroke="#0b0d0f" stroke-width="${r(3)}" paint-order="stroke">bot</text></g>`;
+}
 function fanSvg(f, sel, r) {
   let h = `<g class="fan">`;
   f.at.forEach(({ l, a, px: x, py: y }) => {
@@ -1340,6 +1355,15 @@ function fanSvg(f, sel, r) {
 function act([x, y]) {
   if (x < 0 || y < 0 || x > 1000 || y > 1000) return;
   const u = [+(x / 1000).toFixed(4), +(y / 1000).toFixed(4)], k = ui.vb.s / 1000, T = ui.tool;
+  if (ui.botFor) {   // a flash's bot to blind: on the floor there (the plugin finds it), facing where the flash is thrown
+    const n = nade(), rd = M().radar, mine = n && n.id === ui.botFor && rd && n.game && n.game.pos; ui.botFor = null; toolCursor();
+    if (mine) {
+      snap();
+      const bx = Math.round(rd.pos_x + x / 1000 * 1024 * rd.scale), by = Math.round(rd.pos_y - y / 1000 * 1024 * rd.scale), g = n.game.pos;
+      n.bot = { pos: [bx, by], yaw: Math.round(Math.atan2(g[1] - by, g[0] - bx) * 180 / Math.PI), crouch: false };
+      save(); ui_(); return say("Bot placed. In the trainer this flash now counts when it blinds the bot, wherever it pops. /flashbot here in game puts it exactly where you stand.");
+    }
+  }
   if (ui.startFor) {   // the start of a jump or boost
     const j = jump(), rd = M().radar, mine = j && j.id === ui.startFor && rd; ui.startFor = null; toolCursor();
     if (mine) { snap(); const q = jump(); q.game = { ...q.game, from: [Math.round(rd.pos_x + x / 1000 * 1024 * rd.scale), Math.round(rd.pos_y - y / 1000 * 1024 * rd.scale)] }; save(); ui_(); return say("Start moved. In game you run up from there; the plugin finds the floor."); }
@@ -1766,6 +1790,13 @@ function resync(m) {
 }
 /* the plugin replaced a lineup's recording (or /undo swapped it back) */
 function replacedLineup(r) {
+  if ("bot" in r) {   // /flashbot in game
+    for (const m of Object.values(db.maps)) for (const l of m.lineups || []) if (l.id === r.id) {
+      if (r.bot) l.bot = r.bot; else delete l.bot;
+      ui_(); return say(r.bot ? `${l.name || "The flash"} has a bot to blind now (/flashbot in game).` : `${l.name || "The flash"} has no bot now (/flashbot off in game).`);
+    }
+    return;
+  }
   for (const [k, m] of Object.entries(db.maps)) for (const l of m.lineups || []) if (l.id === r.id) {
     l.game = r.game; l.prev = r.prev; l.resync = true; if (r.earlier) l.earlier = true; else delete l.earlier;
     if (k === ui.map && resync(m)) save();
@@ -3952,6 +3983,8 @@ $("undo").onclick = undo;
 $("clearP").onclick = () => { const s = stp(); if (!s) return say("Select a play first."); snap(); s.paths = s.paths.filter(q => q.p !== ui.player); save(); ui_(); };
 $("radius").oninput = e => { const n = nade(); if (!n) return; const v = +e.target.value; if (v > 0 && v <= 2000) n.radius = v; else delete n.radius; save(); };
 [["nname", "name"], ["stand", "stand"], ["aim", "aim"], ["how", "how"], ["nnotes", "notes"]].forEach(([id, f]) => $(id).oninput = e => { const n = nade(); if (n) { n[f] = e.target.value; save(); lists(); if (f === "name") plinkList(); } });
+$("fbot").onclick = () => { const n = nade(); if (!n) return; ui.botFor = ui.botFor ? null : n.id; ui_(); if (ui.botFor) say("Click the map where the enemy stands (Esc cancels)."); };
+$("fbotx").onclick = () => { const n = nade(); if (!n || !n.bot) return; snap(); delete n.bot; save(); ui_(); say("Bot removed: this flash counts by where it lands again."); };
 $("cone").onclick = () => {
   const n = nade(); if (!n) return;
   snap();
@@ -3968,7 +4001,7 @@ $("jprev").onclick = () => { snap(); const j = jump(); [j.game, j.prev] = [j.pre
 $("jcrouch").onchange = e => { snap(); const j = jump(); j.game = { ...j.game, crouch: e.target.checked }; save(); ui_(); };
 $("jfrom").onclick = () => { ui.startFor = ui.startFor ? null : ui.jump; ui_(); if (ui.startFor) say("Click the map where you start from (Esc cancels)."); };
 $("jfromx").onclick = () => { snap(); const j = jump(); j.game = { ...j.game }; delete j.game.from; save(); ui_(); };
-document.addEventListener("keydown", e => { if (e.key === "Escape" && ui.startFor) { ui.startFor = null; ui_(); } });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && (ui.startFor || ui.botFor)) { ui.startFor = ui.botFor = null; ui_(); } });
 $("delJ").onclick = () => { if (!confirmTwice("jump", "Click Confirm to delete this jump.")) return; snap(); M().jumps = M().jumps.filter(j => j.id !== ui.jump); ui.jump = null; save(); ui_(); say("Jump deleted. Undo brings it back."); };
 $("delN").onclick = () => { if (!confirmTwice("nade", "Click Confirm to remove it from every play.")) return; snap(); const id = ui.lineup; M().lineups = M().lineups.filter(l => l.id !== id); M().plays.forEach(p => p.steps.forEach(s => { s.lineups = s.lineups.filter(x => x !== id); })); ui.lineup = null; save(); ui_(); };
 /* Zoom so a box of map units fills the part of the map nothing covers (the tool bar on top, the play bar and the

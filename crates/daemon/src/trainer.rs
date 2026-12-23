@@ -21,7 +21,9 @@ fn vec3(v: Option<&Value>) -> Option<[f64; 3]> {
 /// `{ maps: [{ map, lineups: [{ id, name, type, how, pos, ang, land, radius? }] }] }`, maps in playbook order
 /// (alphabetical), lineups in playbook order. Maps without usable lineups are left out. A wallbang also carries
 /// `weapon`, `spray` (where its bullets that hit someone went through the wall), `normal` (the wall's), `target` (the
-/// body hit, or null) with `targetYaw` and `targetCrouch`: the trainer puts a bot there.
+/// body hit, or null) with `targetYaw` and `targetCrouch`: the trainer puts a bot there. A flash with a bot to blind
+/// (the lineup's `bot`: { pos: [x, y] or [x, y, z], yaw, crouch }) carries it the same way; a flash then counts when it
+/// blinds that bot. Without a height the plugin finds the floor there.
 pub fn lineups(db: &Value) -> Value {
     let mut maps = Vec::new();
     if let Some(m) = db.get("maps").and_then(Value::as_object) {
@@ -61,6 +63,11 @@ pub fn lineups(db: &Value) -> Value {
                     e["targetYaw"] = json!(g.get("targetYaw").and_then(Value::as_f64).unwrap_or(0.0));
                     e["targetCrouch"] = json!(g.get("targetCrouch").and_then(Value::as_bool).unwrap_or(false));
                 }
+                if let Some(b) = l.get("bot").filter(|_| ty == "flash").and_then(bot_spot) {
+                    e["target"] = b["pos"].clone();
+                    e["targetYaw"] = b["yaw"].clone();
+                    e["targetCrouch"] = b["crouch"].clone();
+                }
                 list.push(e);
             }
             if !list.is_empty() {
@@ -69,6 +76,16 @@ pub fn lineups(db: &Value) -> Value {
         }
     }
     json!({ "maps": maps })
+}
+
+/// A flash lineup's bot to blind, checked: `{ pos: [x, y] or [x, y, z], yaw, crouch }`.
+pub fn bot_spot(b: &Value) -> Option<Value> {
+    let pos: Vec<f64> = b.get("pos")?.as_array()?.iter().map(Value::as_f64).collect::<Option<_>>()?;
+    if !(2..=3).contains(&pos.len()) || pos.iter().any(|v| !v.is_finite() || v.abs() > 65536.0) {
+        return None;
+    }
+    let yaw = b.get("yaw").and_then(Value::as_f64).filter(|v| v.is_finite()).unwrap_or(0.0);
+    Some(json!({ "pos": pos, "yaw": yaw, "crouch": b.get("crouch").and_then(Value::as_bool).unwrap_or(false) }))
 }
 
 /// The skill jumps by map, for /train jumps and /train boosts: `[{ map, jumps: [{ id, name, pos, ang, land, hops: [{ from, speed, to }],
@@ -198,5 +215,23 @@ mod tests {
         assert_eq!(l["spray"], json!([[10.0, 20.0, 60.0], [11.0, 21.0, 66.0]]));
         assert_eq!(l["normal"], json!([0.0, -1.0, 0.0]));
         assert_eq!((&l["targetYaw"], &l["targetCrouch"]), (&json!(0.0), &json!(false)));
+    }
+
+    #[test]
+    fn flashes_carry_their_bot() {
+        let g = json!({ "pos": [1, 2, 3], "ang": [0, 90, 0], "land": [10, 20, 64] });
+        let db = json!({ "maps": { "de_mirage": { "lineups": [
+            { "id": "a", "type": "flash", "game": g, "bot": { "pos": [100, 200], "yaw": 45, "crouch": true } },
+            { "id": "b", "type": "flash", "game": g, "bot": { "pos": [100, 200, 30] } },
+            { "id": "c", "type": "flash", "game": g, "bot": { "pos": ["x", 1] } },
+            { "id": "d", "type": "smoke", "game": g, "bot": { "pos": [1, 2] } },
+            { "id": "e", "type": "flash", "game": g }
+        ]}}});
+        let ls = &lineups(&db)["maps"][0]["lineups"];
+        assert_eq!((&ls[0]["target"], &ls[0]["targetYaw"], &ls[0]["targetCrouch"]), (&json!([100.0, 200.0]), &json!(45.0), &json!(true)));
+        assert_eq!((&ls[1]["target"], &ls[1]["targetCrouch"]), (&json!([100.0, 200.0, 30.0]), &json!(false)));
+        for i in 2..5 {
+            assert!(ls[i].get("target").is_none(), "{i}");
+        }
     }
 }

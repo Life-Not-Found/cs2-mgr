@@ -41,7 +41,7 @@ public class CaptureThrowsConfig : BasePluginConfig
 public partial class CaptureThrowsPlugin : BasePlugin, IPluginConfig<CaptureThrowsConfig>
 {
     public override string ModuleName => "CaptureThrows";
-    public override string ModuleVersion => "0.75.0";
+    public override string ModuleVersion => "0.76.0";
     public override string ModuleAuthor => "cs2-manager";
     public override string ModuleDescription => "Records lineups for CS2 Manager";
 
@@ -89,6 +89,7 @@ public partial class CaptureThrowsPlugin : BasePlugin, IPluginConfig<CaptureThro
         public bool ReplacedBang;               // Replaced is a wallbang (lineup), not a jump
         public readonly List<Shot> Fired = new();   // shots while recording or training a wallbang (Wallbang.cs)
         public float BangJudged;                // the trainer judged the spray up to this shot
+        public (float At, float Seconds)? Blinded;   // this player's flash blinded their trainer bot: when, how long (Flashbot.cs)
         public (float At, bool Through)? BangKill;   // the wallbang trainer's bot killed by this player: when, through a wall
         public (string Id, string Title)? Replaced;   // the last jump or boost this player's /s replaced, for /undo
         public (float[] Pos, float[] Ang)? Way;  // /waypoint, for /w
@@ -228,6 +229,7 @@ public partial class CaptureThrowsPlugin : BasePlugin, IPluginConfig<CaptureThro
         LoadShots();
         LoadWallbang();
         LoadWalls();
+        LoadFlashbot();
         _managedAdmins = ReadManagedAdmins();
         Console.WriteLine($"[CaptureThrows] sending lineups to {Config.ManagerUrl}; recording is {(Config.RequireAdmin ? "for admins" : "open to everyone")}");
         if (hotReload) PostPlayers();

@@ -130,6 +130,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/trainer/jump/swap", post(swap_jump))
         .route("/trainer/lineup", post(replace_lineup).layer(DefaultBodyLimit::max(256 * 1024)))
         .route("/trainer/lineup/swap", post(swap_lineup))
+        .route("/trainer/lineup/bot", post(lineup_bot))
         .route("/modes", get(list_modes).post(create_mode))
         .route("/modes/{id}", put(update_mode).delete(delete_mode))
         .route("/modes/{id}/toml", get(mode_toml).put(put_mode_toml).layer(DefaultBodyLimit::max(512 * 1024)))
@@ -390,7 +391,7 @@ fn rec_kind(list: &str) -> (&'static str, &'static str) {
 }
 
 /// Changes one recording of the playbook (db.json) under the write lock; `f` gets the jump or lineup and gives the answer.
-async fn change_recording(s: &AppState, list: &str, id: &str, f: impl FnOnce(&mut Value) -> Result<Value, (StatusCode, String)>) -> Result<Json<Value>, (StatusCode, String)> {
+async fn change_recording(s: &AppState, list: &str, id: &str, resync: bool, f: impl FnOnce(&mut Value) -> Result<Value, (StatusCode, String)>) -> Result<Json<Value>, (StatusCode, String)> {
     let err = |e: std::io::Error| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string());
     let (event, what) = rec_kind(list);
     let changed = {
@@ -402,7 +403,7 @@ async fn change_recording(s: &AppState, list: &str, id: &str, f: impl FnOnce(&mu
             return Err((StatusCode::NOT_FOUND, format!("that {what} is not in the playbook")));
         };
         let out = f(j)?;
-        if list == "lineups" {
+        if list == "lineups" && resync {
             j["resync"] = json!(true);
         }
         let bytes = serde_json::to_vec(&db).map_err(|e| bad(&e.to_string()))?;
@@ -421,7 +422,7 @@ async fn replace_recording(s: &AppState, list: &str, b: Value) -> Result<Json<Va
     if id.is_empty() || !ok {
         return Err(bad(if list == "jumps" { "\"id\" and a \"game\" with pos, ang, land and hops are required" } else { "\"id\" and a \"game\" with pos, ang and land are required" }));
     }
-    change_recording(s, list, &id.clone(), move |j| {
+    change_recording(s, list, &id.clone(), true, move |j| {
         j["prev"] = j["game"].take();
         j["game"] = game;
         if let Some(o) = j.as_object_mut() {
@@ -438,7 +439,7 @@ async fn swap_recording(s: &AppState, list: &str, b: Value) -> Result<Json<Value
         return Err(bad("\"id\" is required"));
     }
     let what = rec_kind(list).1;
-    change_recording(s, list, &id.clone(), move |j| {
+    change_recording(s, list, &id.clone(), true, move |j| {
         if j["prev"].is_null() {
             return Err((StatusCode::CONFLICT, format!("that {what} has no earlier recording")));
         }
@@ -450,6 +451,31 @@ async fn swap_recording(s: &AppState, list: &str, b: Value) -> Result<Json<Value
             if earlier { o.insert("earlier".into(), json!(true)); } else { o.remove("earlier"); }
         }
         Ok(json!({ "id": id, "game": j["game"], "prev": j["prev"], "earlier": earlier, "swapped": true }))
+    })
+    .await
+}
+
+/// /flashbot in game: a flash lineup's bot to blind, `{ id, bot: { pos: [x, y, z], yaw, crouch } }`, or `bot: null` to
+/// take it away (the hit radius counts again). SSE "lineup" with `bot`.
+async fn lineup_bot(State(s): State<Arc<AppState>>, Json(b): Json<Value>) -> Result<Json<Value>, (StatusCode, String)> {
+    let id = b.get("id").and_then(Value::as_str).unwrap_or("").to_string();
+    let bot = match b.get("bot") {
+        None | Some(Value::Null) => Value::Null,
+        Some(v) => crate::trainer::bot_spot(v).ok_or_else(|| bad("\"bot\" needs pos [x, y] or [x, y, z], yaw and crouch, or null"))?,
+    };
+    if id.is_empty() {
+        return Err(bad("\"id\" is required"));
+    }
+    change_recording(&s, "lineups", &id.clone(), false, move |j| {
+        if j["type"] != "flash" {
+            return Err((StatusCode::CONFLICT, "only a flash lineup has a bot to blind".into()));
+        }
+        match j.as_object_mut() {
+            Some(o) if bot.is_null() => { o.remove("bot"); }
+            Some(o) => { o.insert("bot".into(), bot.clone()); }
+            None => {}
+        }
+        Ok(json!({ "id": id, "bot": bot }))
     })
     .await
 }
