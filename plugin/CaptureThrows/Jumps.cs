@@ -73,6 +73,10 @@ public partial class CaptureThrowsPlugin
     public bool Look;          // a boost without a jump: the player is just put up there
     public float BotsSince;    // waiting for the boost's bots since then, 0 = not waiting
     public bool Knife;         // knife out once per jump: it is the fastest and what most jumps are done with
+    public string Map = "";    // the map it trains; another one (after a map change) starts from its first
+    public bool MapDone;       // every one here made: waiting for the trainer's map change
+    public CsTeam Team;        // to rejoin after a map change
+    public readonly HashSet<string> DoneMaps = new();
   }
 
   private void LoadJumps()
@@ -81,7 +85,8 @@ public partial class CaptureThrowsPlugin
     AddCommand("css_jumps", "This map's skill jumps", (p, i) => Cmd(p, i, () => Fetch(() => { if (p!.IsValid) ListJumps(p, false); })));
     AddCommand("css_boosts", "This map's boosts", (p, i) => Cmd(p, i, () => Fetch(() => { if (p!.IsValid) ListJumps(p, true); })));
     AddCommand("css_undo", "Back to the recording your /s replaced (the jump or boost you train, else the last one you replaced); again: the newer one", (p, i) => Cmd(p, i, () => UndoTry(p!)));
-    RegisterListener<Listeners.OnMapStart>(_ => { foreach (var s in _players.Values) { s.Jump = null; s.Made = null; } });
+    // The trainer carries on after a map change (ResumeAll), from that map's first one.
+    RegisterListener<Listeners.OnMapStart>(_ => { foreach (var s in _players.Values) s.Made = null; });
     RegisterEventHandler<EventPlayerSpawn>((e, _) =>
     {
       if (e.Userid is { IsValid: true, IsBot: false } p && _players.TryGetValue(p.SteamID, out var s) && s.Jump is { } j) BackToStart(j, 0.3f);
@@ -175,7 +180,7 @@ public partial class CaptureThrowsPlugin
       if (s.Train != null) ToggleTraining(p);   // one trainer at a time
       // Their /boost bot becomes the trainer's: two would stand in the same place.
       if (boosts) foreach (var b in _placed.Values.Concat(_pendingBots).Where(b => b.BoostFor == p.SteamID)) (b.BoostFor, b.TrainFor, b.Lift) = (0, p.SteamID, false);
-      s.Jump = new JumpTraining { Boosts = boosts, Index = Math.Max(0, number - 1) };
+      s.Jump = new JumpTraining { Boosts = boosts, Index = Math.Max(0, number - 1), Map = Server.MapName, Team = p.Team };
       p.PrintToChat(Tag + $"{(boosts ? "Boost" : "Jump")} trainer on: make each one \u0004{Need}\u0001 times{(TrainMissResets ? " in a row" : "")}. You go back to the start after every try. \u0004/train reset\u0001 back to the start, \u0004/n\u0001 next one, \u0004/train\u0001 stops." + (boosts ? " A bot stands in for your teammate." : ""));
       p.PrintToChat(Tag + "Difficulty " + JumpShows(JumpMode(p, s.Jump)));
       SayJump(p, s.Jump);
@@ -188,6 +193,20 @@ public partial class CaptureThrowsPlugin
     p.PrintToChat(Tag + (s.Jump?.Boosts == true ? "Boost trainer stopped." : "Jump trainer stopped."));
     s.Jump = null;
     EndStatus(p);
+    CheckMapDone();
+  }
+
+  /// <summary>After a map change: a jump or boost trainee starts this map's first one, or waits for the next map when it has none.</summary>
+  private void ResumeJumps(CCSPlayerController p, PlayerState s, JumpTraining t)
+  {
+    if (t.Map == Server.MapName) return;
+    (t.Map, t.Index, t.Hits, t.Tries, t.Hints, t.Last, t.Knife) = (Server.MapName, 0, 0, 0, 0, "", false);
+    var here = JumpsHere(t.Boosts);
+    t.MapDone = here.Count == 0;
+    if (t.MapDone) { t.DoneMaps.Add(Server.MapName); p.PrintToChat(Tag + $"No {Things(t.Boosts)} on {Server.MapName}."); return; }
+    p.PrintToChat(Tag + $"{(t.Boosts ? "Boosts" : "Skill jumps")} on {Server.MapName}:");
+    SayJump(p, t);
+    BackToStart(t, 0.5f);
   }
 
   private void SayJump(CCSPlayerController p, JumpTraining t)
@@ -277,9 +296,13 @@ public partial class CaptureThrowsPlugin
     var done = t.Hits >= Need && t.Index < here.Count ? $"<br>{Html(JumpTitle(here[t.Index]))}<br>Made <font color='#9f9'>{t.Hits}</font>/{Need}" : "";
     t.Index++; t.Hits = 0; t.Tries = 0; t.Hints = 0; t.Last = ""; t.Knife = false;
     if (t.Index < here.Count) { p.PrintToChat(Tag + why); SayJump(p, t); BackToStart(t, JumpBackDelay); return; }
-    s.Jump = null;
+    // The map is done: the trainer moves on to the next map with some, like the lineup trainer (CheckMapDone).
+    t.MapDone = true;
+    t.DoneMaps.Add(Server.MapName);
+    t.Last = done;
     p.PrintToChat(Tag + $"{why} That was the last {Things(t.Boosts, 1)} on {Server.MapName}.");
-    p.PrintToCenterHtml($"<font color='#9f9'>Every {Things(t.Boosts, 1)} done!</font>" + done, 6);
+    p.PrintToCenterHtml($"<font color='#9f9'>Map done</font>" + done, 6);
+    CheckMapDone();
   }
 
   /// <summary>"Go to in CS2" on a jump or boost: on its start, for a boost with the /boost bot in the teammate's place.</summary>
@@ -332,8 +355,9 @@ public partial class CaptureThrowsPlugin
         continue;
       }
       var t = s.Jump!;
+      if (t.MapDone || t.Map != Server.MapName || _changingMap) continue;   // waiting for the next map
       var here = JumpsHere(t.Boosts);
-      if (t.Index >= here.Count) { s.Jump = null; continue; }
+      if (t.Index >= here.Count) { (t.Index, t.Hits) = (Math.Max(0, here.Count - 1), 0); NextJump(p, s, t, ""); continue; }   // the playbook lost some
       var j = t.J ??= WithStart(here[t.Index]);
       if (t.Look) { if (_hudTick % 16 == 0) JumpStatus(p, t, j, here.Count); continue; }
       if (t.Try == null) { PlaceOnStart(p, pawn, s, t, j, pos); continue; }

@@ -165,7 +165,7 @@ public partial class CaptureThrowsPlugin
         // After the trainer changed the map, a trainee who has to pick a team again goes back to the one they had.
         RegisterEventHandler<EventPlayerConnectFull>((e, _) =>
         {
-            if (e.Userid is { IsValid: true, IsBot: false } p && Trainee(p) != null) AddTimer(1.5f, () => Rejoin(p));
+            if (e.Userid is { IsValid: true, IsBot: false } p && Trains(p)) AddTimer(1.5f, () => Rejoin(p));
             return HookResult.Continue;
         });
         RegisterEventHandler<EventPlayerSpawn>((e, _) =>
@@ -178,6 +178,24 @@ public partial class CaptureThrowsPlugin
     }
 
     private Training? Trainee(CCSPlayerController p) => _players.TryGetValue(p.SteamID, out var s) ? s.Train : null;
+
+    /// <summary>Training anything: lineups, skill jumps or boosts. The map changes when all of them are done with it.</summary>
+    private bool Trains(CCSPlayerController p) => _players.TryGetValue(p.SteamID, out var s) && (s.Train != null || s.Jump != null);
+
+    private bool MapDoneFor(CCSPlayerController p) => Trainee(p)?.MapDone ?? State(p).Jump?.MapDone ?? true;
+
+    private HashSet<string> DoneMapsOf(CCSPlayerController p) => Trainee(p)?.DoneMaps ?? State(p).Jump?.DoneMaps ?? new();
+
+    /// <summary>Whether a map has something for what the player trains.</summary>
+    private bool Has(CCSPlayerController p, string map) => State(p).Jump is { } j
+        ? _data.Jumps.Any(m => m.Map == map && m.Jumps.Any(x => x.Bases.Count > 0 == j.Boosts))
+        : _data.Maps.Any(m => m.Map == map && m.Lineups.Count > 0);
+
+    /// <summary>...and they have not done it yet.</summary>
+    private bool WorkOn(CCSPlayerController p, string map) => !DoneMapsOf(p).Contains(map) && Has(p, map);
+
+    /// <summary>What a player trains, for chat: "lineup", "skill jump" or "boost".</summary>
+    private string WhatOf(CCSPlayerController p) => State(p).Jump is { } j ? Things(j.Boosts, 1) : "lineup";
 
     private List<Lineup> LineupsHere() => _data.Maps.FirstOrDefault(m => m.Map == Server.MapName)?.Lineups ?? new();
 
@@ -301,8 +319,12 @@ public partial class CaptureThrowsPlugin
 
     private void Rejoin(CCSPlayerController p)
     {
-        if (!p.IsValid || Trainee(p) is not { } t || t.Map == Server.MapName && !t.Announce) return;
-        if (p.Team is CsTeam.None or CsTeam.Spectator && t.Team is CsTeam.Terrorist or CsTeam.CounterTerrorist) p.ChangeTeam(t.Team);
+        if (!p.IsValid) return;
+        CsTeam team;
+        if (Trainee(p) is { } t) { if (t.Map == Server.MapName && !t.Announce) return; team = t.Team; }
+        else if (State(p).Jump is { } j) team = j.Team;
+        else return;
+        if (p.Team is CsTeam.None or CsTeam.Spectator && team is CsTeam.Terrorist or CsTeam.CounterTerrorist) p.ChangeTeam(team);
         SpawnTrainee(p, 6);
     }
 
@@ -314,7 +336,7 @@ public partial class CaptureThrowsPlugin
     {
         AddTimer(0.5f, () =>
         {
-            if (!p.IsValid || Trainee(p) == null || Alive(p)) return;
+            if (!p.IsValid || !Trains(p) || Alive(p)) return;
             if (p.Team is CsTeam.Terrorist or CsTeam.CounterTerrorist) p.Respawn();
             if (tries > 1) SpawnTrainee(p, tries - 1);
         }, CounterStrikeSharp.API.Modules.Timers.TimerFlags.STOP_ON_MAPCHANGE);
@@ -555,43 +577,46 @@ public partial class CaptureThrowsPlugin
     }
 
     /// <summary>
-    /// When nobody training has lineups left here, change to the next map in the playbook that has some. The trainer
-    /// carries on there by itself. Not while someone who isn't training is on: their game would change under them.
+    /// When nobody training (lineups, skill jumps or boosts) has anything left here, change to the next map in the
+    /// playbook that has something for one of them. The trainers carry on there by themselves. Not while someone who
+    /// isn't training is on: their game would change under them.
     /// </summary>
     private void CheckMapDone()
     {
-        var trainees = Utilities.GetPlayers().Where(p => p.IsValid && !p.IsBot && Trainee(p) != null).ToList();
+        var trainees = Utilities.GetPlayers().Where(p => p.IsValid && !p.IsBot && Trains(p)).ToList();
         if (_changingMap)
         {
             if (trainees.Count == 0) StayHere("Trainer stopped: staying on this map.");
             return;
         }
         if (trainees.Count == 0) return;
-        var waiting = trainees.Where(p => !Trainee(p)!.MapDone).ToList();
+        var waiting = trainees.Where(p => !MapDoneFor(p)).ToList();
         if (waiting.Count > 0)
         {
-            foreach (var p in trainees.Where(p => Trainee(p)!.MapDone))
+            foreach (var p in trainees.Where(MapDoneFor))
                 p.PrintToChat(Tag + $"Waiting for {string.Join(", ", waiting.Select(w => w.PlayerName))} to finish this map.");
             return;
         }
-        var done = new HashSet<string>(trainees.SelectMany(p => Trainee(p)!.DoneMaps)) { Server.MapName };
-        var order = _data.Maps.Select(m => m.Map).ToList();
+        var order = _data.Maps.Select(m => m.Map).Concat(_data.Jumps.Select(m => m.Map)).Distinct().ToList();
         var at = order.IndexOf(Server.MapName);
         string? next = null;
         for (var i = 1; i <= order.Count && next == null; i++)
         {
             var m = order[((at < 0 ? -1 : at) + i + order.Count) % order.Count];
-            if (!done.Contains(m) && Server.IsMapValid(m)) next = m;
+            if (m != Server.MapName && Server.IsMapValid(m) && trainees.Any(p => WorkOn(p, m))) next = m;
         }
         if (next == null)
         {
-            var only = !order.Any(m => m != Server.MapName);
             foreach (var p in trainees)
             {
-                p.PrintToChat(Tag + "\u0004Every lineup done!\u0001 " + (only ? "No other map has lineups yet. " : "") + "Trainer stopped.");
+                var what = WhatOf(p);
+                var only = !order.Any(m => m != Server.MapName && Has(p, m));
+                p.PrintToChat(Tag + $"\u0004Every {what} done!\u0001 " + (only ? $"No other map has {what}s yet. " : "") + "Trainer stopped.");
                 // Nothing redraws the status once the trainer is off: say it here, or the last "4/5" stays on screen.
-                p.PrintToCenterHtml("<font color='#9f9'>Every lineup done!</font>" + (Trainee(p) is { Last.Length: > 0 } d ? $"<br>{d.Last}" : ""), 6);
+                var last = Trainee(p)?.Last ?? State(p).Jump?.Last ?? "";
+                p.PrintToCenterHtml($"<font color='#9f9'>Every {what} done!</font>" + (last.Length > 0 ? (last.StartsWith("<br>") ? last : $"<br>{last}") : ""), 6);
                 State(p).Train = null;
+                State(p).Jump = null;
             }
             return;
         }
@@ -604,7 +629,8 @@ public partial class CaptureThrowsPlugin
         _changingMap = true;
         _changeTo = next;
         _changeAt = Server.CurrentTime + MapChangeDelay;
-        Server.PrintToChatAll(Tag + $"Moving to \u0004{next}\u0001 to practice its lineups in {MapChangeDelay:0} seconds. \u0004/c\u0001 stays here.");
+        var kinds = trainees.Select(WhatOf).Distinct().Select(k => k + "s").ToList();
+        Server.PrintToChatAll(Tag + $"Moving to \u0004{next}\u0001 to practice its {string.Join(" and ", kinds)} in {MapChangeDelay:0} seconds. \u0004/c\u0001 stays here.");
         _changeTimer = AddTimer(MapChangeDelay, () =>
         {
             _changeTimer = null;
@@ -615,7 +641,7 @@ public partial class CaptureThrowsPlugin
         }, CounterStrikeSharp.API.Modules.Timers.TimerFlags.STOP_ON_MAPCHANGE);
     }
 
-    private bool OthersOn() => Humans().Any(p => Trainee(p) == null);
+    private bool OthersOn() => Humans().Any(p => !Trains(p));
 
     private void StayHere(string why)
     {
@@ -627,7 +653,12 @@ public partial class CaptureThrowsPlugin
 
     private void ResumeAll()
     {
-        foreach (var p in Utilities.GetPlayers().Where(p => p.IsValid && !p.IsBot && Trainee(p) != null)) { Rejoin(p); PutOnLineup(p, true); }
+        foreach (var p in Utilities.GetPlayers().Where(p => p.IsValid && !p.IsBot && Trains(p)))
+        {
+            Rejoin(p);
+            if (Trainee(p) != null) PutOnLineup(p, true);
+            else if (State(p).Jump is { } j) ResumeJumps(p, State(p), j);
+        }
         CheckMapDone();
     }
 

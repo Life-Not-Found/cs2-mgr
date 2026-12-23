@@ -23,7 +23,7 @@ who is connected (`POST /api/server/players`).
 | `/hint` | in the trainer: what the next easier difficulty would show, for this one only (lineups on hard: how to throw, then the spot, then the aim; medium: the aim; jumps and boosts: the end circle, then the trail) |
 | `/train [reset/easy/medium/hard]` | lineup trainer on/off; `reset` back to the exact spot and aim, `easy/medium/hard` difficulty for you (see Trainer below) |
 | `/next`, `/n` | trainer: the next lineup, jump or boost (`/n` votes no while a map vote runs) |
-| `/train jumps [number]`, `/jumps` | skill jump trainer on/off (or from that jump), `/train reset` and `/n` work here too, back to the start after every try; `/jumps` lists them |
+| `/train jumps [number]`, `/jumps` | skill jump trainer on/off (or from that jump), `/train reset` and `/n` work here too, back to the start after every try; after the map's last one it moves to the next map with skill jumps, like the lineup trainer (boosts the same); `/jumps` lists them |
 | `/train boosts [number]`, `/boosts` | the same for this map's boosts, with a bot in your teammate's place; numbered on their own. For both: `easy` draws the recorded path and a green circle where it ends (only the trainee sees them), `medium` only the circle, `hard` nothing; `/hint` shows a step more for this one |
 | `/s` while training | jumps and boosts, admins: the last try you made replaces the recording (POST /api/trainer/jump; the manager keeps the one before) |
 | `/undo` | admins: the jump or boost you train (else the last one your `/s` replaced) goes back to the recording it replaced; again swaps the newer one back (POST /api/trainer/jump/swap, the manager's "Earlier recording") |
