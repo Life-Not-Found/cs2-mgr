@@ -59,8 +59,8 @@ back on), `cs2m_spawn_health` = health and max health at spawn (100 leaves CS2's
 
 Who may use which commands (plugin 0.35, server settings group "Player commands", per gamemode): `cs2m_cmd_<group>`
 0 = nobody (admins too: "switched off in this gamemode"), 1 = everyone on the server, 2 = admins only (anyone on the
-manager's list with Lineups or Full admin: "for admins in this gamemode"). /menu leaves out what the player may not use.
-Groups: `noclip` (/noclip, /nc, /waypoint, /w, /spawns), `clear`, `rethrow` (/rethrow, /last, /shots), `bots` (/bot, /kickbot, /k, /crouchbot, /boost),
+manager's list with Lineups or Full admin: "for admins in this gamemode"). /menu leaves out what the player may not use, and /next, /hint, /adjust outside the trainer's own /menu (0.80; /menu next still explains them).
+Groups: `noclip` (/noclip, /nc, /waypoint, /w, /spawns), `clear`, `rethrow` (/rethrow, /last, /shots), `bots` (/bot, /kickbot, /k, /crouchbot, /boost, /flashbot: since 0.80; it also needs an admin who may record),
 `god`, `lineups` (/lineups, /l, /l1-/l99), `trainer` (/train), `record` (/rec, /s's keeping of a throw, /save, /name), `maps`
 (/map). All default to 1; the starter Competitive and Casual gamemodes set all but `maps` to 2. `record` at 1 still
 means admins only when the manager's "Who can record lineups" is "Only admins" (`RequireAdmin`). `/menu`, `/s`, `/c`

@@ -29,6 +29,7 @@ public partial class CaptureThrowsPlugin
     new("Practice", "kickbot", "[all]", "kick the bot you aim at", "/kickbot all kicks every bot you placed.", Alias: "k"),
     new("Practice", "crouchbot", "[all]", "crouch or stand the bot you aim at", "/crouchbot all does every placed bot."),
     new("Practice", "boost", "[stand|crouch]", "a bot to stand on, where you look", "It crouches there. Get on its head and jump: it stands up under you. Look down: it is right under you. On its head, /boost again: it crouches or stands up. /boost stand: it stands and stays standing; /boost crouch: it stays crouched. /rec records what you do from there, /train boosts trains it."),
+    new("Practice", "flashbot", "[off]", "flash trainer: a bot where you stand this flash must blind (admins)", "While training a flash: /flashbot puts a bot where you stand, looking where you look (crouched if you are). From then on that flash counts when it blinds the bot long enough, wherever it pops; /flashbot off goes back to where it lands. Saved in the playbook."),
     new("Practice", "clear", "", "remove smokes and fires"),
     new("Practice", "rethrow", "", "throw your last grenade again", "Needs cheats on (the Practice gamemode)."),
     new("Practice", "shots", "", "show where your bullets hit (on/off)", "A box where each bullet hits, and lines where one goes through a wall. Only you see them."),
@@ -49,7 +50,6 @@ public partial class CaptureThrowsPlugin
     new("Trainer", "train jumps", "[number]", "the skill jump trainer (on/off)", "This map's skill jumps (/train jumps 2 starts at the second), map after map. You go back to the start after every try. easy draws a trail to follow and a green circle where it ends, medium only the circle, hard nothing. /s: your last made try replaces the recording (admins)."),
     new("Trainer", "train boosts", "[number]", "the boost trainer (on/off)", "Like /train jumps, with a bot standing in for your teammate."),
     new("Trainer", "next", "", "trainer: the next one", "Skips this lineup, wallbang, jump or boost. /n votes no while a map vote runs.", Alias: "n"),
-    new("Trainer", "flashbot", "[off]", "flash trainer: a bot where you stand this flash must blind (admins)", "While training a flash: /flashbot puts a bot where you stand, looking where you look (crouched if you are). From then on that flash counts when it blinds the bot long enough, wherever it pops; /flashbot off goes back to where it lands. Saved in the playbook."),
     new("Trainer", "adjust", "", "wallbang trainer: change the recording (admins)", "Walls on, nothing counts: stand where you like and spray the bot until you are happy, then /s keeps your last spray that hit it. /undo brings the old one back; /adjust again or /c stops."),
     new("Trainer", "hint", "", "trainer: help with this one", "Lineups: on hard how to throw it, then the spot, then the aim; on medium the aim. Jumps and boosts: on hard where it ends, then the trail; on medium the trail. Only for the one you are on."),
     new("Trainer", "jumps", "", "this map's skill jumps, numbered"),
@@ -61,9 +61,13 @@ public partial class CaptureThrowsPlugin
 
   private static readonly string[] HelpGroups = { "General", "Practice", "Lineups", "Trainer", "Maps", "Admin" };
 
+  /// <summary>Only in the trainer's /menu, where they apply (/menu next etc. still explains them).</summary>
+  private static readonly HashSet<string> TrainerOnly = new() { "next", "hint", "adjust" };
+
   /// <summary>Commands this player can use right now: allowed for them in the gamemode, /rcon for full admins.</summary>
   private IEnumerable<HelpCmd> HelpFor(CCSPlayerController p) => HelpCmds.Where(c =>
     (c.Group == "Admin" ? IsRoot(p) : CanUse(p, c.Name))
+    && (c.Name != "flashbot" || MaySave(p))
     && (c.Name != "rethrow" || ConVar.Find("sv_cheats")?.GetPrimitiveValue<bool>() == true));
 
   /// <summary>Admin parts of a command (the -f force) are left out for everyone else.</summary>
@@ -94,7 +98,7 @@ public partial class CaptureThrowsPlugin
     {
       // Every command this gamemode allows, one line each with what it does.
       p.PrintToChat(Tag + $"Commands  {ChatColors.Grey}/menu <command> for how to use one{ChatColors.Default}");
-      foreach (var c in cmds) p.PrintToChat($" {Names(c)}  {Extra(p, c)}{AdminTag(c)}");
+      foreach (var c in cmds.Where(c => !TrainerOnly.Contains(c.Name))) p.PrintToChat($" {Names(c)}  {Extra(p, c)}{AdminTag(c)}");
       if (cmds.Count == 0) p.PrintToChat(" No commands in this gamemode.");
       return;
     }
@@ -102,7 +106,7 @@ public partial class CaptureThrowsPlugin
     var group = HelpGroups.FirstOrDefault(g => g.ToLowerInvariant() == a || (a == "lineup" && g == "Lineups"));
     if (group != null)
     {
-      var rows = cmds.Where(c => c.Group == group).ToList();
+      var rows = cmds.Where(c => c.Group == group && !TrainerOnly.Contains(c.Name)).ToList();
       p.PrintToChat(Tag + $"{ChatColors.Gold}{group.ToUpperInvariant()}{ChatColors.Default}");
       if (rows.Count == 0) p.PrintToChat(" Switched off in this gamemode.");
       foreach (var c in rows) p.PrintToChat($" {Use(c, admin)}  {ChatColors.Grey}-{ChatColors.Default} {Extra(p, c)}{AdminTag(c)}");

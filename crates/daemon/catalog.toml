@@ -1415,7 +1415,7 @@ options = [ { label = "Off (nobody)", value = 0 }, { label = "Everyone", value =
 help = "Who may use it in this gamemode. Admins: players on the admin list (Server, Players) with lineups or full rights. The gamemode's God mode for everyone is a separate setting. Needs the CS2 Manager plugin."
 
 [settings.cs2m_cmd_bots]
-label = "/bot, /kickbot, /crouchbot, /boost"
+label = "/bot, /kickbot, /crouchbot, /boost, /flashbot"
 type = "enum"
 default = 1
 apply = "live"
@@ -1460,7 +1460,7 @@ options = [ { label = "Off (nobody)", value = 0 }, { label = "Everyone", value =
 help = "Who may use it in this gamemode. Admins: players on the admin list (Server, Players) with lineups or full rights. Needs the CS2 Manager plugin."
 
 [settings.cs2m_cmd_record]
-label = "/rec, /s, /name, /undo, /adjust, /flashbot (record lineups and routes)"
+label = "/rec, /s, /name, /undo, /adjust (record lineups and routes)"
 type = "enum"
 default = 1
 apply = "live"
