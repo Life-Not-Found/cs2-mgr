@@ -1331,14 +1331,20 @@ function fanHover([x, y]) {
   if (ui.fan && !ui.fan.closing && String(ids) === String(ui.fan.ids)) return;
   ui.fan = { ids, t0: performance.now() }; draw();
 }
-/* A flash's bot to blind: a body facing its yaw, a dashed line from where the flash pops. */
+/* A flash's bot to blind: a yellow pin whose point is where it looks, a dashed line from where the flash pops. Drag the
+   pin to move it, the round handle past its point to turn it. */
+const mapToWorld = (rd, x, y) => [Math.round(rd.pos_x + x / 1000 * 1024 * rd.scale), Math.round(rd.pos_y - y / 1000 * 1024 * rd.scale)];
+function botAt(m, n) { const q = n && n.bot && Array.isArray(n.bot.pos) && worldToNorm(m, n.bot.pos); return q ? [q[0] * 1000, q[1] * 1000] : null; }
 function botMark(m, n, r) {
-  const q = Array.isArray(n.bot.pos) && worldToNorm(m, n.bot.pos); if (!q) return "";
-  const x = q[0] * 1000, y = q[1] * 1000, lx = n.land[0] * 1000, ly = n.land[1] * 1000, a = -(n.bot.yaw || 0) * Math.PI / 180, c = TC.flash;
-  return `<g class="botmark" pointer-events="none"><line x1="${lx}" y1="${ly}" x2="${x}" y2="${y}" stroke="${c}" stroke-width="${r(2)}" stroke-dasharray="${r(4)} ${r(4)}"/>
-    <line x1="${x}" y1="${y}" x2="${x + Math.cos(a) * r(22)}" y2="${y + Math.sin(a) * r(22)}" stroke="#fff" stroke-width="${r(3)}" stroke-linecap="round"/>
-    <circle cx="${x}" cy="${y}" r="${r(10)}" fill="#7a1f22" stroke="#fff" stroke-width="${r(2.5)}"/>
-    <text x="${x}" y="${y - r(16)}" text-anchor="middle" font-size="${r(12)}" font-weight="700" fill="#fff" stroke="#0b0d0f" stroke-width="${r(3)}" paint-order="stroke">bot</text></g>`;
+  const at = botAt(m, n); if (!at) return "";
+  const [x, y] = at, lx = n.land[0] * 1000, ly = n.land[1] * 1000, R = r(11), c = R / Math.SQRT2, d = R * Math.SQRT2, turn = d + r(13);
+  return `<line class="botline" x1="${lx}" y1="${ly}" x2="${x}" y2="${y}" stroke="${TC.flash}" stroke-width="${r(2)}" stroke-dasharray="${r(4)} ${r(4)}" pointer-events="none"/>
+    <g class="botmark" transform="translate(${x} ${y}) rotate(${-(n.bot.yaw || 0)})">
+      <g class="bothandle" data-h="move" style="cursor:grab"><title>Bot to blind: drag to move it</title>
+        <path d="M${d} 0L${c} ${-c}A${R} ${R} 0 1 0 ${c} ${c}Z" fill="${TC.flash}" stroke="#0b0d0f" stroke-width="${r(2)}" stroke-linejoin="round"/>
+        <circle r="${R * .42}" fill="#fff" stroke="#0b0d0f" stroke-width="${r(2)}"/></g>
+      <circle class="bothandle" data-h="turn" cx="${turn}" r="${r(5)}" fill="#fff" stroke="#0b0d0f" stroke-width="${r(2)}" style="cursor:grab"><title>Drag to turn the bot: where it looks</title></circle>
+    </g>`;
 }
 function fanSvg(f, sel, r) {
   let h = `<g class="fan">`;
@@ -1359,9 +1365,9 @@ function act([x, y]) {
     const n = nade(), rd = M().radar, mine = n && n.id === ui.botFor && rd && n.game && n.game.pos; ui.botFor = null; toolCursor();
     if (mine) {
       snap();
-      const bx = Math.round(rd.pos_x + x / 1000 * 1024 * rd.scale), by = Math.round(rd.pos_y - y / 1000 * 1024 * rd.scale), g = n.game.pos;
+      const [bx, by] = mapToWorld(rd, x, y), g = n.game.pos;
       n.bot = { pos: [bx, by], yaw: Math.round(Math.atan2(g[1] - by, g[0] - bx) * 180 / Math.PI), crouch: false };
-      save(); ui_(); return say("Bot placed. In the trainer this flash now counts when it blinds the bot, wherever it pops. /flashbot here in game puts it exactly where you stand.");
+      save(); ui_(); return say("Bot placed, looking at where the flash is thrown from. Drag the white handle past its point to turn it, the pin to move it. In the trainer this flash now counts when it blinds the bot.");
     }
   }
   if (ui.startFor) {   // the start of a jump or boost
@@ -1546,9 +1552,11 @@ const inMap = ([x, y]) => x >= 0 && y >= 0 && x <= 1000 && y <= 1000;
 let down = null, stroke = null;
 const pxu = () => ui.vb.s / Math.min(svg.clientWidth || 1000, svg.clientHeight || 1000);   // map units per screen pixel
 svg.oncontextmenu = e => { if (ui.tool === "move") e.preventDefault(); };   // right-drag pans while drawing
-let coneDrag = null;
+let coneDrag = null, botDrag = null;
 svg.onpointerdown = e => {
   svg.setPointerCapture(e.pointerId);
+  const bh = e.target.closest && e.target.closest(".bothandle");
+  if (bh && e.button === 0 && nade() && nade().bot) { snap(); botDrag = bh.dataset.h; return; }
   const hd = e.target.closest && e.target.closest(".conehandle");
   if (hd && e.button === 0) { snap(); coneDrag = hd.dataset.h; return; }
   if (ui.routeEdit && !down) {
@@ -1578,6 +1586,13 @@ svg.onpointerdown = e => {
   if (e.button === 0) slide = grabKey(toPt(e));   // only a click: handled like any other click
 };
 svg.onpointermove = e => {
+  if (botDrag) {
+    const m = M(), n = nade(), at = botAt(m, n); if (!at || !m.radar) return;
+    const q = toPt(e);
+    if (botDrag === "turn") { if (Math.hypot(q[0] - at[0], q[1] - at[1]) > 1e-6) n.bot.yaw = Math.round(-Math.atan2(q[1] - at[1], q[0] - at[0]) * 180 / Math.PI); }
+    else if (inMap(q)) n.bot.pos = mapToWorld(m.radar, q[0], q[1]);   // the plugin finds the floor there
+    draw(); return;
+  }
   if (coneDrag) {
     const m = M(), l = nade(); if (!l || !l.cone) return;
     const [x, y] = fxCenter(m, l), q = toPt(e), a = Math.atan2(q[1] - y, q[0] - x) * 180 / Math.PI;
@@ -1615,6 +1630,7 @@ svg.onpointermove = e => {
 };
 svg.onpointerup = e => {
   svg.classList.remove("pan");
+  if (botDrag) { const t = botDrag; botDrag = null; save(); ui_(); return say(t === "turn" ? `The bot looks that way (${nade().bot.yaw}°).` : "Bot moved."); }
   if (coneDrag) { coneDrag = null; save(); ui_(); return; }
   if (bend) { const b = bend; bend = null; if (b.moved) { pin(b.pa.pts[b.i]); b.pace(); save(); ui_(); } return; }
   if (slide) { const k = slide; slide = null; if (k.moved) { down = null; ui.hot = null; save(); ui_(); return; } }
@@ -1636,7 +1652,7 @@ svg.onpointerup = e => {
   if (down && down.moved < 5 && !(ui.tool === "move" && e.button !== 0)) act(toPt(e));
   down = null;
 };
-svg.onpointercancel = () => { svg.classList.remove("pan"); if (slide) { const k = slide; slide = null; if (k.moved) { ui.hot = null; save(); ui_(); } } if (coneDrag) { coneDrag = null; save(); ui_(); } if (bend) { const b = bend; bend = null; if (b.moved) { b.pace(); save(); ui_(); } } if (stroke) { stroke = null; save(); ui_(); } down = null; };
+svg.onpointercancel = () => { svg.classList.remove("pan"); if (botDrag) { botDrag = null; save(); ui_(); } if (slide) { const k = slide; slide = null; if (k.moved) { ui.hot = null; save(); ui_(); } } if (coneDrag) { coneDrag = null; save(); ui_(); } if (bend) { const b = bend; bend = null; if (b.moved) { b.pace(); save(); ui_(); } } if (stroke) { stroke = null; save(); ui_(); } down = null; };
 svg.addEventListener("pointerleave", fanClose);
 // A diamond under the mouse on the map lights up on the timeline too.
 svg.addEventListener("pointerover", e => {

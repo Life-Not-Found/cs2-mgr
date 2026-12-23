@@ -39,13 +39,27 @@ const api = async (method, path, body) => { const r = await fetch(BASE + path, {
   const yaw = Math.round(Math.atan2(600 - wy, -1000 - wx) * 180 / Math.PI);
   ok(b && b.yaw === yaw && b.crouch === false, `facing where the flash is thrown from: ${b && b.yaw} (${yaw})`);
   ok(w.eval("ui.lineup") === "Pop flash", "the click did not pick anything else");
-  ok($("map").querySelector(".botmark") && Math.abs(+$("map").querySelector(".botmark circle").getAttribute("cx") - 600) < 1, "the map draws the bot");
+  const pin = () => { const t = $("map").querySelector(".botmark").getAttribute("transform").match(/translate\(([-\d.]+) ([-\d.]+)\) rotate\(([-\d.]+)\)/); return t.slice(1).map(Number); };
+  ok($("map").querySelector(".botmark path") && Math.abs(pin()[0] - 600) < 1 && Math.abs(pin()[1] - 300) < 1, "the map draws the bot as a pin: " + pin());
+  ok(pin()[2] === -yaw, "its point is where it looks");
+  ok($("map").querySelector(".botmark path").getAttribute("fill") === "#f5e663", "yellow, like flashes");
+  // Turn: drag the handle past the point; up on the map is world yaw 90.
+  const on = (el, type, x, y) => { const e = new w.MouseEvent(type, { button: 0, bubbles: true }); e.mx = x; e.my = y; e.pointerId = 1; el.dispatchEvent(e); };
+  on($("map").querySelector('.bothandle[data-h="turn"]'), "pointerdown", 0, 0); ev("pointermove", 600, 200); ev("pointerup", 600, 200);
+  ok(bot().yaw === 90 && pin()[2] === -90 && $("hint").textContent.includes("90°"), "dragging the handle turns it: " + bot().yaw);
+  on($("map").querySelector('.bothandle[data-h="turn"]'), "pointerdown", 0, 0); ev("pointermove", 500, 300); ev("pointerup", 500, 300);
+  ok(Math.abs(bot().yaw) === 180, "and the other way: " + bot().yaw);
+  ok(JSON.stringify(bot().pos) === JSON.stringify([wx, wy]), "turning does not move it");
+  // Move: drag the pin.
+  on($("map").querySelector('.bothandle[data-h="move"] path'), "pointerdown", 0, 0); ev("pointermove", 650, 350); ev("pointerup", 650, 350);
+  ok(bot().pos[0] === Math.round(radar.pos_x + 0.65 * 1024 * radar.scale) && Math.abs(bot().yaw) === 180 && w.eval("ui.lineup") === "Pop flash", "dragging the pin moves it, still looking the same way");
+  w.eval("undo()"); ok(bot().pos[0] === wx, "undo puts it back");
   ok($("fbot").textContent === "Move bot" && !$("fbotx").hidden && !$("fbotn").hidden, "then Move bot, Remove bot and a note");
   sel("Window smoke"); ok(!$("map").querySelector(".botmark"), "only the selected flash draws its bot"); sel("Pop flash");
 
-  await until(async () => { const t = (await api("GET", "/api/trainer")).j; const l = t && t.maps[0] && t.maps[0].lineups.find(x => x.id === "Pop flash"); return l && l.target; }, 4000, "saved");
+  await until(async () => { const t = (await api("GET", "/api/trainer")).j; const l = t && t.maps[0] && t.maps[0].lineups.find(x => x.id === "Pop flash"); return l && l.target && Math.abs(l.targetYaw) === 180 && l.target[0] === wx; }, 4000, "saved");
   const t = (await api("GET", "/api/trainer")).j.maps[0].lineups;
-  ok(JSON.stringify(t.find(x => x.id === "Pop flash").target) === JSON.stringify([wx, wy]) && t.find(x => x.id === "Pop flash").targetYaw === yaw, "the trainer feed carries it as the target");
+  ok(JSON.stringify(t.find(x => x.id === "Pop flash").target) === JSON.stringify([wx, wy]) && Math.abs(t.find(x => x.id === "Pop flash").targetYaw) === 180, "the trainer feed carries it as the target, turned");
   ok(!("target" in t.find(x => x.id === "Window smoke")), "the smoke has none");
 
   // /flashbot in game
