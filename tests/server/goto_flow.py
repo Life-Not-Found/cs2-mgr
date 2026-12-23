@@ -63,7 +63,7 @@ try:
     game = lambda x: {"pos": [x, 2, 3], "ang": [-10, 90, 0], "land": [4, 5, 6]}
     call("PUT", "/api/db", {"maps": {
         "de_mirage": {"lineups": [{"id": "win", "name": "Window", "type": "smoke", "how": "Jump throw", "game": game(1)}, {"id": "drawn", "type": "smoke", "throw": [0.1, 0.1]}]},
-        "de_nuke": {"lineups": [{"id": "out", "name": "Outside", "type": "flash", "game": game(7)}],
+        "de_nuke": {"lineups": [{"id": "out", "name": "Outside", "type": "flash", "game": game(7), "bot": {"pos": [100, 200], "yaw": 45}}],
                     "jumps": [{"id": "bo", "name": "Heaven", "game": {**game(9), "hops": [], "bases": [{"pos": [9, 2, -51], "yaw": 90, "crouch": True}]}}]}}})
 
     # ---- go to a lineup
@@ -84,6 +84,8 @@ try:
     ok(r["action"] == "changelevel" and r["map"] == "de_nuke", "other map: changes map")
     wait(lambda: "got: changelevel de_nuke" in log_text(), 3, "changelevel")
     ok(call("GET", "/api/server/goto")[1]["lineup"]["id"] == "out", "the newest lineup is the one waiting")
+    w = call("GET", "/api/server/goto")[1]["lineup"]
+    ok(w["target"] == [100.0, 200.0] and w["targetYaw"] == 45.0, "a flash with a bot to blind brings the bot's spot (the plugin puts a bot there)")
     code, r = call("POST", "/api/server/goto", {"jump": "bo"})
     g = call("GET", "/api/server/goto")[1]
     ok(code == 200 and r["action"] == "now" and r["name"] == "Heaven" and g["map"] == "de_nuke" and "lineup" not in g and g["jump"]["pos"] == [9, 2, 3] and g["jump"]["bases"][0]["crouch"] is True, "a boost: its start and the teammate's place wait for the plugin: " + json.dumps(g))

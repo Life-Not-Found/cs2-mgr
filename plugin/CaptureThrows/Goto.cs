@@ -52,7 +52,8 @@ public partial class CaptureThrowsPlugin
             if (targets.Count == 0) return;   // keep it waiting for the next spawn
             foreach (var t in targets)
             {
-                if (g.Jump != null) GoToJump(t, g.Jump); else GoTo(t, g.Lineup!, true);
+                if (g.Jump != null) GoToJump(t, g.Jump);
+                else { GoTo(t, g.Lineup!, true); GotoBot(t, g.Lineup!); }
             }
             Delete("/api/server/goto");
         });

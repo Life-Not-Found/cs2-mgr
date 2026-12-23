@@ -26,6 +26,7 @@ public partial class CaptureThrowsPlugin
       if (e.Userid is { IsValid: true, IsBot: true, UserId: { } id } && _placed.TryGetValue(id, out var spot) && spot.TrainFor != 0
           && e.Attacker is { IsValid: true } a && a.SteamID == spot.TrainFor)
         State(a).Blinded = (Server.CurrentTime, e.BlindDuration);
+      if (e.Userid is { IsValid: true, IsBot: true } b && e.Attacker is { IsValid: true, IsBot: false } by) SayBlind(b, by, e.BlindDuration);
       return HookResult.Continue;
     });
   }
@@ -38,17 +39,59 @@ public partial class CaptureThrowsPlugin
     if (t == null || t.MapDone || t.Index >= here.Count || t.Map != Server.MapName) return null;
     var l = here[t.Index];
     if (l.Type != "flash") return null;
+    return BotSpot(l) != null ? l : null;
+  }
+
+  /// <summary>
+  /// Where a lineup's bot stands (a wallbang's target, a flash's bot to blind). One placed on the radar has no height:
+  /// the floor near the heights the lineup knows (where it is thrown, where it pops), worked out once.
+  /// </summary>
+  private static float[]? BotSpot(Lineup l)
+  {
     if (l.Target is { Length: 2 } xy)
     {
-      // Placed on the radar: the floor near the heights the lineup knows (where it is thrown, where it pops).
       float[]? at = null;
       foreach (var z in new[] { l.Pos[2], l.Land[2] })
         foreach (var up in new[] { 20f, 72f, 140f, 260f })
           if (at == null) at = GroundAt(xy[0], xy[1], z + up, up + 600);
-      if (at == null) Console.WriteLine($"[CaptureThrows] no floor for the bot of flash {l.Id} at {xy[0]} {xy[1]}: judged by the hit radius");
+      if (at == null) Console.WriteLine($"[CaptureThrows] no floor for the bot of {l.Id} at {xy[0]} {xy[1]}");
       l.Target = at;
     }
-    return l.Target is { Length: 3 } ? l : null;
+    return l.Target is { Length: 3 } t ? t : null;
+  }
+
+  /// <summary>
+  /// Go to in CS2 on a lineup with a bot: a /bot-style bot of the other team there (looking the saved way), unless one
+  /// already stands on that spot. /kickbot removes it like any other.
+  /// </summary>
+  private void GotoBot(CCSPlayerController p, Lineup l)
+  {
+    if (BotSpot(l) is not { } at) return;
+    if (_placed.Values.Concat(_pendingBots).Any(b => JumpTrack.Flat(b.Pos, at) < 24 && MathF.Abs(b.Pos[2] - at[2]) < 64)) return;
+    if (!AddBot(p, new Placed { Pos = at, Yaw = l.TargetYaw, Crouch = l.TargetCrouch, Team = Enemy(p) })) return;
+    p.PrintToChat(Tag + (l.Type == "wallbang" ? "A bot stands where the hit one stood." : "A bot stands where this flash should blind: chat says how long it is blinded.")
+      + " \u0004/kickbot\u0001 removes it.");
+  }
+
+  // Bots one flash blinded, per thrower: said in one line on the next frame (every player_blind of a flash comes in one tick).
+  private readonly Dictionary<ulong, List<string>> _blindLines = new();
+
+  /// <summary>A bot blinded by a player's flash: chat tells the thrower which one and how long, unless the trainer judges it.</summary>
+  private void SayBlind(CCSPlayerController bot, CCSPlayerController by, float seconds)
+  {
+    if (seconds <= 0) return;
+    if (bot.UserId is { } id && _placed.TryGetValue(id, out var spot) && spot.TrainFor == by.SteamID && TrainingFlashBot(by) != null) return;   // "Hit: blinded 2.3 s"
+    if (!_blindLines.TryGetValue(by.SteamID, out var lines))
+    {
+      _blindLines[by.SteamID] = lines = new();
+      var steamId = by.SteamID;
+      Server.NextFrame(() =>
+      {
+        if (!_blindLines.Remove(steamId, out var said) || Utilities.GetPlayerFromSteamId(steamId) is not { IsValid: true } who) return;
+        who.PrintToChat(Tag + "Blinded: " + string.Join(", ", said));
+      });
+    }
+    lines.Add($"\u0004{bot.PlayerName}\u0001 {seconds:0.0} s");
   }
 
   /// <summary>
