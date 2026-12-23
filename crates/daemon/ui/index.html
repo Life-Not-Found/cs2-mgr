@@ -3867,13 +3867,21 @@ function fitView(x0, y0, x1, y1) {
   ui.vb = { s, x: cx - s / 2, y: cy - s / 2 }; draw();
 }
 $("look").onclick = () => { const n = nade(); if (n) lookAt(n); };
-/* the view on a lineup (throw, landing, flight) or a skill jump or boost (start, landing, the way there) */
+/* The view on a lineup (throw, landing, flight and what it covers: the smoke, the fire, the HE's reach; a flash its
+   core) or a skill jump or boost (start, landing, the way there), with a quarter more room around it. */
 function lookAt(n) {
   const m = M(), g = n.game || {}, pts = n.throw && n.land ? [n.throw, n.land] : [];
   if (m.radar) [g.pos, g.land, ...(Array.isArray(g.path) ? g.path : [])].forEach(q => { const w = Array.isArray(q) && q.length >= 2 && worldToNorm(m, q); if (w) pts.push(w); });
   if (!pts.length) return;
   const xs = pts.map(q => q[0] * 1000), ys = pts.map(q => q[1] * 1000);
-  fitView(Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys));
+  const fx = FX[n.type], c = fx && n.land ? (m.radar && Array.isArray(g.land) && worldToNorm(m, g.land)) || n.land : null;
+  if (c) {
+    const R = (n.type === "flash" ? FX.smoke.r : fx.r) * 1000 / ((m.radar ? m.radar.scale : 5) * 1024);
+    xs.push(c[0] * 1000 - R, c[0] * 1000 + R); ys.push(c[1] * 1000 - R, c[1] * 1000 + R);
+  }
+  let [x0, y0, x1, y1] = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+  const gx = Math.max(x1 - x0, 120) * .125, gy = Math.max(y1 - y0, 120) * .125;
+  fitView(x0 - gx, y0 - gy, x1 + gx, y1 + gy);
 }
 function addThrow(j) {
   const ok = v => Array.isArray(v) && v.length === 2 && v.every(Number.isFinite);
