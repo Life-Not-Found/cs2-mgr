@@ -125,7 +125,11 @@ public partial class CaptureThrowsPlugin
             float F(int n) => float.Parse(i.GetArg(n), CultureInfo.InvariantCulture);
             var at = new[] { F(1), F(2), F(3) };
             for (var k = 0; k < 5; k++)
-                Console.WriteLine("[CaptureThrows] near: " + (NearSpot(at, null) is { } g ? $"{g[0]:0} {g[1]:0} {g[2]:0} ({MathF.Sqrt(Sq(g[0] - at[0]) + Sq(g[1] - at[1])):0} units, {g[2] - at[2]:0} up)" : "none"));
+            {
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                var g = NearSpot(at, null);
+                Console.WriteLine("[CaptureThrows] near: " + (g != null ? $"{g[0]:0} {g[1]:0} {g[2]:0} ({MathF.Sqrt(Sq(g[0] - at[0]) + Sq(g[1] - at[1])):0} units, {g[2] - at[2]:0} up)" : "none") + $" {sw.Elapsed.TotalMilliseconds:0.0} ms");
+            }
         });
         AddCommand("css_train", "Lineup trainer on/off; /train jumps, /train boosts [number]: the skill jump and boost trainers; /train reset (back to the spot), /train easy|medium|hard", (p, i) => Cmd(p, i, () =>
         {
@@ -344,8 +348,8 @@ public partial class CaptureThrowsPlugin
     }
 
     /// <summary>
-    /// easy: on the spot, aimed. medium: on the spot, the player's own view. hard: somewhere near the spot on the same
-    /// floor, with their own view: they find both (NearSpot).
+    /// easy: on the spot, aimed. medium: on the spot, the player's own view. hard: 500-1000 units from the spot, somewhere
+    /// they can walk back from, with their own view: they find both (NearSpot).
     /// </summary>
     private void Place(CCSPlayerController p, Lineup l, string mode)
     {
@@ -364,53 +368,62 @@ public partial class CaptureThrowsPlugin
         GiveGrenade(p, l.Type);
     }
 
-    /// <summary>Hard's start: how far from the spot (units), and how far below or above it the floor there may be.</summary>
-    private const float NearMin = 120f, NearMax = 320f, NearBelow = 64f, NearAbove = 18f;
+    /// <summary>Hard's start: how far from the spot in a straight line (units).</summary>
+    private const float NearMin = 500f, NearMax = 1000f;
 
     /// <summary>
-    /// A random place on the floor 120-320 units from the spot that a player can walk to from it in a straight line
-    /// (a body-sized trace, lifted over steps; the floor there no more than 64 below or 18 above). A spot in a tight
-    /// place (on a box, in a corner) gets a second go: 60 units or more, the floor up to 160 below. Null when neither
-    /// finds one in 24 tries.
+    /// A random place 500-1000 units from the spot (in a straight line) that a player can walk to: a random walk from
+    /// the spot in straight hops of 150-400 units along the floor, until it is past a distance picked at random for that
+    /// walk (so starts spread over the whole range). Each hop is a body-sized trace lifted over steps and ends on floor
+    /// at most 64 below or 18 above where it started, so it never lands on a roof or behind a clip brush. 128 walks of
+    /// up to 12 hops; the farthest place in range any of them reached when none got past its distance; null when
+    /// none came within 500.
     /// </summary>
-    private static float[]? NearSpot(float[] spot, CCSPlayerPawn? pawn) =>
-        NearSpot(spot, pawn, NearMin, NearBelow) ?? NearSpot(spot, pawn, 60f, 160f);
-
-    private static float[]? NearSpot(float[] spot, CCSPlayerPawn? pawn, float min, float below)
+    private static float[]? NearSpot(float[] spot, CCSPlayerPawn? pawn)
     {
-        // Where a body fits at the spot: lifted over steps, else from the feet (a window, under a ledge), else a few
-        // units off a wall it is pressed against (a saved spot can touch a clip brush).
-        Vector? from = null;
+        var mins = new Vector(-16, -16, 0);
+        var maxs = new Vector(16, 16, 54);
+        bool Fits(Vector at) => !Trace.TraceHullShape(at, at, mins, maxs, pawn!, WorldOnly()).IsAllSolid;
+        // Where a body fits at the spot: as it is, else a few units off a wall it is pressed against (a saved spot can
+        // touch a clip brush).
+        float[]? start = null;
         foreach (var off in new[] { 0f, 4f, 8f, 16f })
         {
-            foreach (var k in off == 0 ? new[] { 0 } : Enumerable.Range(0, 8).ToArray())
+            for (var k = 0; k < (off == 0 ? 1 : 8) && start == null; k++)
             {
-                var (ox, oy) = (off * MathF.Cos(k * MathF.PI / 4), off * MathF.Sin(k * MathF.PI / 4));
-                foreach (var up in new[] { NearAbove, 2f })
-                {
-                    var at = new Vector(spot[0] + ox, spot[1] + oy, spot[2] + up);
-                    if (!Trace.TraceHullShape(at, at, new Vector(-16, -16, 0), new Vector(16, 16, 54), pawn!, WorldOnly()).IsAllSolid) { from = at; break; }
-                }
-                if (from != null) break;
+                var at = new Vector(spot[0] + off * MathF.Cos(k * MathF.PI / 4), spot[1] + off * MathF.Sin(k * MathF.PI / 4), spot[2] + 2);
+                if (Fits(at)) start = new[] { at.X, at.Y, spot[2] };
             }
-            if (from != null) break;
+            if (start != null) break;
         }
-        if (from == null) return null;
-        for (var i = 0; i < 24; i++)
+        if (start == null) return null;
+        float[]? best = null;
+        for (var walk = 0; walk < 128; walk++)
         {
-            var a = Rng.NextDouble() * Math.PI * 2;
-            var d = min + (float)Rng.NextDouble() * (NearMax - min);
-            var (dx, dy) = ((float)Math.Cos(a), (float)Math.Sin(a));
-            var to = new Vector(from.X + dx * d, from.Y + dy * d, from.Z);
-            var tr = Trace.TraceHullShape(from, to, new Vector(-16, -16, 0), new Vector(16, 16, 54), pawn!, WorldOnly());
-            if (tr.IsAllSolid) continue;
-            var got = d * tr.Fraction - 8f;   // a little back from any wall
-            if (got < min) continue;
-            var g = GroundAt(from.X + dx * got, from.Y + dy * got, from.Z, from.Z - spot[2] + below);
-            if (g == null || g[2] < spot[2] - below) continue;
-            return g;
+            var at = start;
+            var want = NearMin + (float)Rng.NextDouble() * (NearMax - NearMin);
+            for (var hop = 0; hop < 12; hop++)
+            {
+                var a = Rng.NextDouble() * Math.PI * 2;
+                var d = 150f + (float)Rng.NextDouble() * 250f;
+                var (dx, dy) = ((float)Math.Cos(a), (float)Math.Sin(a));
+                // Lifted over steps when there is head room for it.
+                var from = new Vector(at[0], at[1], at[2] + 18);
+                if (!Fits(from)) from = new Vector(at[0], at[1], at[2] + 2);
+                var tr = Trace.TraceHullShape(from, new Vector(from.X + dx * d, from.Y + dy * d, from.Z), mins, maxs, pawn!, WorldOnly());
+                if (tr.IsAllSolid) continue;
+                var got = d * tr.Fraction - 8f;   // a little back from any wall
+                if (got < 48f) continue;
+                if (GroundAt(from.X + dx * got, from.Y + dy * got, from.Z, from.Z - at[2] + 64) is not { } g) continue;
+                at = g;
+                var far = JumpTrack.Flat(at, spot);
+                if (far > NearMax) break;   // overshot: a new walk
+                if (far < NearMin) continue;
+                if (far >= want) return at;
+                if (best == null || far > JumpTrack.Flat(best, spot)) best = at;
+            }
         }
-        return null;
+        return best;
     }
 
     /// <summary>A trainee who moved into the throw (tap W, running) goes back to the spot this long after it.</summary>
