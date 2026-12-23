@@ -43,7 +43,7 @@ public partial class CaptureThrowsPlugin
     new("Trainer", "hint", "", "trainer: help with this one", "Lineups: on hard how to throw it, then the spot, then the aim; on medium the aim. Jumps and boosts: on hard where it ends, then the trail; on medium the trail. Only for the one you are on."),
     new("Trainer", "jumps", "", "this map's skill jumps, numbered"),
     new("Trainer", "boosts", "", "this map's boosts, numbered", "/train boosts trains them."),
-    new("Maps", "map", "[number|next] [-f]", "the maps; /map 2 starts a vote to change", "Everyone votes !yes or !no for 20 s. Alone on the server it changes at once.",
+    new("Maps", "map", "[number|name|next] [-f]", "the maps; /map 2 or /map mirage starts a vote to change", "Everyone votes !yes or !no for 20 s. Alone on the server it changes at once.",
       "Admins: -f changes at once."),
     new("Admin", "rcon", "<command>", "run a server command"),
   };

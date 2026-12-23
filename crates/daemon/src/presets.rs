@@ -1302,6 +1302,74 @@ pub fn write_server_files(install_dir: &Path, game_alias: &str, plan: Option<&Pl
     Ok(())
 }
 
+/// The playlist entry a player means (`/map mirage`, `/map kitsune`). An exact name or title beats one without its
+/// prefix ("de_", "surf_", a title's first word), which beats a part of one (3 letters or more). Several different
+/// maps at the best level: Err with them; none: Err(empty).
+pub fn find_map(query: &str, maps: &[PlaylistMap]) -> Result<usize, Vec<usize>> {
+    fn compact(s: &str) -> String {
+        s.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
+    }
+    fn rest(s: &str) -> &str {
+        s.split_once(|c: char| c == '_' || c == ' ').map(|(_, r)| r).unwrap_or("")
+    }
+    let q = compact(query);
+    if q.is_empty() {
+        return Err(vec![]);
+    }
+    let level = |m: &PlaylistMap| -> Option<u8> {
+        let names: Vec<String> = [&m.map, &m.title].into_iter().filter(|n| !n.is_empty()).map(|n| n.to_lowercase()).collect();
+        if names.iter().any(|n| compact(n) == q) {
+            Some(0)
+        } else if names.iter().any(|n| !rest(n).is_empty() && compact(rest(n)) == q) {
+            Some(1)
+        } else if q.len() >= 3 && names.iter().any(|n| compact(n).contains(&q)) {
+            Some(2)
+        } else {
+            None
+        }
+    };
+    let Some(best) = maps.iter().filter_map(level).min() else { return Err(vec![]) };
+    let mut found: Vec<usize> = Vec::new();
+    for (i, m) in maps.iter().enumerate() {
+        if level(m) == Some(best) && !found.iter().any(|&f| maps[f].map == m.map) {
+            found.push(i);
+        }
+    }
+    if found.len() == 1 { Ok(found[0]) } else { Err(found) }
+}
+
+#[cfg(test)]
+mod find_map_tests {
+    use super::*;
+    fn m(map: &str, title: &str) -> PlaylistMap {
+        PlaylistMap { map: map.into(), title: title.into() }
+    }
+
+    #[test]
+    fn finds_playlist_maps_by_what_players_type() {
+        let maps = ["de_ancient", "de_ancient_night", "de_dust2", "de_inferno", "de_mirage", "cs_office"].iter().map(|s| m(s, ""))
+            .chain([m("3076153623", "surf_kitsune"), m("3121168339", "Grotto KZ")]).collect::<Vec<_>>();
+        let at = |q: &str| find_map(q, &maps).map(|i| maps[i].map.clone());
+        assert_eq!(at("mirage").unwrap(), "de_mirage");
+        assert_eq!(at("Inferno").unwrap(), "de_inferno");
+        assert_eq!(at("de_inferno").unwrap(), "de_inferno");
+        assert_eq!(at("dust 2").unwrap(), "de_dust2");
+        assert_eq!(at("ancient").unwrap(), "de_ancient");
+        assert_eq!(at("ancient night").unwrap(), "de_ancient_night");
+        assert_eq!(at("kitsune").unwrap(), "3076153623");
+        assert_eq!(at("3076153623").unwrap(), "3076153623");
+        assert_eq!(at("grotto").unwrap(), "3121168339");
+        assert_eq!(at("offi").unwrap(), "cs_office");
+        assert_eq!(at("nuke"), Err(vec![]));
+        assert_eq!(at("an"), Err(vec![]));
+        assert_eq!(at("  "), Err(vec![]));
+        let two = [m("1", "surf_beginner"), m("2", "bhop_beginner"), m("1", "surf_beginner")];
+        assert_eq!(find_map("beginner", &two), Err(vec![0, 1]));
+        let two = [m("1", "surf_kitsune"), m("2", "surf_kitsune_2")];
+        assert_eq!(find_map("kitsune", &two), Ok(0));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

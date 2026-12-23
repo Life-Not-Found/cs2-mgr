@@ -142,6 +142,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/server/playlist", get(server_playlist).put(server_playlist_order))
         .route("/server/goto", get(goto_pending).post(goto_item).delete(goto_done))
         .route("/server/map", post(server_map))
+        .route("/server/map/find", get(server_map_find))
         .route("/server/match-end", post(server_match_end))
         .route("/workshop/search", get(workshop_search))
         .route("/workshop/details", get(workshop_details))
@@ -1172,6 +1173,18 @@ async fn server_map(State(s): State<Arc<AppState>>, body: axum::body::Bytes) -> 
     let map = b.get("map").and_then(Value::as_str);
     let label = s.server.change_map(index, map).await.map_err(|e| fail(StatusCode::CONFLICT, e))?;
     Ok(Json(json!({ "map": label, "playlist": s.server.playlist() })))
+}
+
+/// ?q=mirage: the running playlist's entry a player means by a name (plugin /map <name>): {index, map, title}, or
+/// {matches: [{index, map, title}]} with the candidates (empty: none, or no server).
+async fn server_map_find(State(s): State<Arc<AppState>>, axum::extract::Query(q): axum::extract::Query<std::collections::HashMap<String, String>>) -> Json<Value> {
+    let q = q.get("q").map(|s| s.chars().take(80).collect::<String>()).unwrap_or_default();
+    let maps: Vec<presets::PlaylistMap> = s.server.playlist().get("maps").and_then(|m| serde_json::from_value(m.clone()).ok()).unwrap_or_default();
+    let entry = |i: usize| json!({ "index": i, "map": maps[i].map, "title": maps[i].title });
+    match presets::find_map(&q, &maps) {
+        Ok(i) => Json(entry(i)),
+        Err(v) => Json(json!({ "matches": v.into_iter().take(6).map(entry).collect::<Vec<_>>() })),
+    }
 }
 
 /// The plugin saw the end of a match (cs_win_panel_match).

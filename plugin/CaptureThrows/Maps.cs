@@ -6,7 +6,7 @@ using CounterStrikeSharp.API.Core;
 namespace CaptureThrows;
 
 /// <summary>
-/// The gamemode's map playlist, run by CS2 Manager. /map lists it; /map N or /map next starts a vote (!yes / !no,
+/// The gamemode's map playlist, run by CS2 Manager. /map lists it; /map N, /map <name> (mirage, kitsune) or /map next starts a vote (!yes / !no,
 /// 20 s; it passes with more yes than no, at once when more than half the players said yes); alone on the server the
 /// map just changes. /map N -f (full admins) changes at once. The proposer or an admin cancels with /c. Map changes go
 /// through the manager so its rotation stays right. The end of a match is reported to the manager, which changes map
@@ -29,7 +29,7 @@ public partial class CaptureThrowsPlugin
 
     private void LoadMaps()
     {
-        AddCommand("css_map", "The map playlist; /map <number> or /map next starts a vote (-f: change now, full admins)", (p, i) => Cmd(p, i, () => MapCommand(p!, Arg(i))));
+        AddCommand("css_map", "The map playlist; /map <number>, /map <name> or /map next starts a vote (-f: change now, full admins)", (p, i) => Cmd(p, i, () => MapCommand(p!, Arg(i))));
         foreach (var (cmd, yes) in new[] { ("css_yes", true), ("css_y", true), ("css_no", false) })
             AddCommand(cmd, yes ? "Vote yes on a map change" : "Vote no on a map change", (p, _) => { if (p is { IsValid: true }) MapVoteCast(p, yes); });
         // /n is short for both: no while a vote runs, else the trainer's next one.
@@ -47,11 +47,29 @@ public partial class CaptureThrowsPlugin
         var words = arg.Split(' ', StringSplitOptions.RemoveEmptyEntries).ToList();
         var force = words.RemoveAll(w => w.Equals("-f", StringComparison.OrdinalIgnoreCase)) > 0;
         if (words.Count == 0) { Get("/api/server/playlist", body => { if (p.IsValid) ListMaps(p, body); }); return; }
-        if (force && !IsRoot(p)) { p.PrintToChat(Tag + "Only full admins force it: \u0004/map " + words[0] + "\u0001 starts a vote."); return; }
-        var next = words[0].Equals("next", StringComparison.OrdinalIgnoreCase);
-        if (!next && !(int.TryParse(words[0], out var n) && n >= 1)) { p.PrintToChat(Tag + "Which one? \u0004/map\u0001 lists them, then e.g. \u0004/map 2\u0001 or \u0004/map next"); return; }
+        var what = string.Join(' ', words);
+        if (force && !IsRoot(p)) { p.PrintToChat(Tag + "Only full admins force it: \u0004/map " + what + "\u0001 starts a vote."); return; }
         if (_mapVote != null && !force) { p.PrintToChat(Tag + $"A vote for \u0004{_mapVote.Title}\u0001 is running: \u0004!yes\u0001 or \u0004!no"); return; }
         if (_voteMaps != null) { p.PrintToChat(Tag + "The vote for the next map is running: type its number, e.g. \u0004!1"); return; }
+        var next = what.Equals("next", StringComparison.OrdinalIgnoreCase);
+        if (!next && !int.TryParse(what, out _))
+        {
+            // A name: the manager finds the playlist entry (mirage = de_mirage, kitsune = surf_kitsune).
+            Get("/api/server/map/find?q=" + Uri.EscapeDataString(what), body =>
+            {
+                if (!p.IsValid) return;
+                JsonElement r = default;
+                try { if (body != null) r = JsonDocument.Parse(body).RootElement; } catch { /* below */ }
+                if (r.ValueKind != JsonValueKind.Object) { p.PrintToChat(Tag + "Could not reach CS2 Manager."); return; }
+                if (r.TryGetProperty("index", out var ix) && ix.TryGetInt32(out var at)) { ChangeOrVote(p, $"{{\"index\":{at}}}", Title(r), force); return; }
+                var found = r.TryGetProperty("matches", out var ms) ? ms.EnumerateArray().Select(m => $"\u0004{m.GetProperty("index").GetInt32() + 1}\u0001 {Title(m)}").ToList() : new();
+                p.PrintToChat(Tag + (found.Count == 0
+                    ? $"No \u0004{what}\u0001 in the map list: \u0004/map\u0001 lists them."
+                    : $"Which one? {string.Join(", ", found)}: \u0004/map <number>"));
+            });
+            return;
+        }
+        if (!next && !(int.TryParse(what, out var n) && n >= 1)) { p.PrintToChat(Tag + "Which one? \u0004/map\u0001 lists them, then e.g. \u0004/map 2\u0001, \u0004/map mirage\u0001 or \u0004/map next"); return; }
         Get("/api/server/playlist", body =>
         {
             if (!p.IsValid) return;
@@ -64,31 +82,38 @@ public partial class CaptureThrowsPlugin
             }
             var count = maps.GetArrayLength();
             var index = pl.TryGetProperty("index", out var ix) && ix.TryGetInt32(out var cur) ? cur : -1;
-            var to = next ? (index + 1) % count : int.Parse(words[0]) - 1;
+            var to = next ? (index + 1) % count : int.Parse(what) - 1;
             if (to >= count) { p.PrintToChat(Tag + $"There {(count == 1 ? "is 1 map" : $"are {count} maps")}: \u0004/map\u0001 lists them."); return; }
-            var e = maps[to];
-            var title = e.TryGetProperty("title", out var t) && t.GetString() is { Length: > 0 } tt ? tt : e.GetProperty("map").GetString() ?? "?";
-            var req = next ? "{}" : $"{{\"index\":{to}}}";
-            if (force || Humans().Count() <= 1)
-            {
-                if (_mapVote != null) { _mapVote.Timer?.Kill(); _mapVote = null; }
-                Server.PrintToChatAll(Tag + $"{p.PlayerName} is changing the map to \u0004{title}\u0001...");
-                Post("/api/server/map", req);
-                return;
-            }
-            if (_mapVote != null) return;
-            var v = _mapVote = new MapVote { By = p.SteamID, Body = req, Title = title, Ends = Server.CurrentTime + MapVoteSeconds };
-            v.Yes.Add(p.SteamID);
-            Server.PrintToChatAll(Tag + $"{p.PlayerName} wants to change the map to \u0004{title}\u0001: \u0004!yes\u0001 or \u0004!no\u0001 ({MapVoteSeconds:0} s).");
-            var warned = false;
-            v.Timer = AddTimer(1f, () =>
-            {
-                if (_mapVote != v) return;
-                var left = v.Ends - Server.CurrentTime;
-                if (left <= 0) { EndMapVote(); return; }
-                if (left <= 5 && !warned) { warned = true; Server.PrintToChatAll(Tag + $"5 seconds left to vote on \u0004{title}\u0001: \u0004!yes\u0001 or \u0004!no"); }
-            }, CounterStrikeSharp.API.Modules.Timers.TimerFlags.REPEAT | CounterStrikeSharp.API.Modules.Timers.TimerFlags.STOP_ON_MAPCHANGE);
+            ChangeOrVote(p, next ? "{}" : $"{{\"index\":{to}}}", Title(maps[to]), force);
         });
+    }
+
+    private static string Title(JsonElement e) =>
+        e.TryGetProperty("title", out var t) && t.GetString() is { Length: > 0 } tt ? tt : e.GetProperty("map").GetString() ?? "?";
+
+    /// Changes now (forced, or alone on the server) or starts the !yes / !no vote. <paramref name="req"/> is the body for
+    /// POST /api/server/map.
+    private void ChangeOrVote(CCSPlayerController p, string req, string title, bool force)
+    {
+        if (force || Humans().Count() <= 1)
+        {
+            if (_mapVote != null) { _mapVote.Timer?.Kill(); _mapVote = null; }
+            Server.PrintToChatAll(Tag + $"{p.PlayerName} is changing the map to \u0004{title}\u0001...");
+            Post("/api/server/map", req);
+            return;
+        }
+        if (_mapVote != null) return;
+        var v = _mapVote = new MapVote { By = p.SteamID, Body = req, Title = title, Ends = Server.CurrentTime + MapVoteSeconds };
+        v.Yes.Add(p.SteamID);
+        Server.PrintToChatAll(Tag + $"{p.PlayerName} wants to change the map to \u0004{title}\u0001: \u0004!yes\u0001 or \u0004!no\u0001 ({MapVoteSeconds:0} s).");
+        var warned = false;
+        v.Timer = AddTimer(1f, () =>
+        {
+            if (_mapVote != v) return;
+            var left = v.Ends - Server.CurrentTime;
+            if (left <= 0) { EndMapVote(); return; }
+            if (left <= 5 && !warned) { warned = true; Server.PrintToChatAll(Tag + $"5 seconds left to vote on \u0004{title}\u0001: \u0004!yes\u0001 or \u0004!no"); }
+        }, CounterStrikeSharp.API.Modules.Timers.TimerFlags.REPEAT | CounterStrikeSharp.API.Modules.Timers.TimerFlags.STOP_ON_MAPCHANGE);
     }
 
     private void MapVoteCast(CCSPlayerController p, bool yes)
@@ -139,7 +164,7 @@ public partial class CaptureThrowsPlugin
             return;
         }
         var index = pl.TryGetProperty("index", out var ix) && ix.TryGetInt32(out var n) ? n : -1;
-        p.PrintToChat(Tag + "Maps: \u0004/map <number>\u0001" + (maps.GetArrayLength() > 1 ? " or \u0004/map next\u0001" : "") + " starts a vote"
+        p.PrintToChat(Tag + "Maps: \u0004/map <number or name>\u0001" + (maps.GetArrayLength() > 1 ? " or \u0004/map next\u0001" : "") + " starts a vote"
             + (IsRoot(p) ? " (add -f to change now)." : "."));
         var i = 0;
         foreach (var e in maps.EnumerateArray())
