@@ -1,3 +1,4 @@
+using CounterStrikeSharp.API.Modules.Commands;
 using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Modules.Admin;
 using CounterStrikeSharp.API.Modules.Cvars;
@@ -12,13 +13,15 @@ namespace CaptureThrows;
 /// </summary>
 public partial class CaptureThrowsPlugin
 {
-  private record HelpCmd(string Group, string Name, string Args, string What, string More = "", string AdminMore = "", string Alias = "");
+  /// More: for everyone; SaverMore: only for admins who may record (/undo, /adjust, /flashbot, /s replacing a recording); AdminMore: only for
+  /// full admins (-f).
+  private record HelpCmd(string Group, string Name, string Args, string What, string More = "", string AdminMore = "", string Alias = "", string SaverMore = "");
 
   private static readonly HelpCmd[] HelpCmds =
   {
     new("General", "help", "[command]", "this list; /help <command>: how to use it and the commands that go with it", "While training it lists the trainer's commands; /help all lists every one.", Alias: "menu"),
-    new("General", "s", "[name]", "stop and keep what you're doing", "Keeps your /rec recording or your last throw. Training jumps or boosts: the last try you made replaces the recording (admins; /undo brings the old one back). Stops the lineup trainer.", Alias: "save"),
-    new("General", "undo", "", "back to the recording your /s replaced", "The jump, boost or wallbang you train, else the last one you replaced (admins). Again: the newer one."),
+    new("General", "s", "[name]", "stop and keep what you're doing", "Keeps your /rec recording or your last throw. Stops the lineup trainer.", Alias: "save", SaverMore: "Training jumps or boosts: the last try you made replaces the recording; /undo brings the old one back."),
+    new("General", "undo", "", "back to the recording your /s replaced", "The jump, boost or wallbang you train, else the last one you replaced. Again: the newer one."),
     new("General", "c", "", "cancel what's running", "A round restart countdown, your map vote, your recording, the trainer.", Alias: "cancel"),
     new("Practice", "noclip", "", "fly through walls, on/off", "Keeps your speed when it turns off.", Alias: "nc"),
     new("Practice", "waypoint", "", "remember this spot", "One spot, until the map changes. /w takes you back to it."),
@@ -49,16 +52,16 @@ public partial class CaptureThrowsPlugin
     new("Trainer", "train flashes", "", "the lineup trainer, flashes only (on/off)", "Map after map, only maps with a flash. Same difficulty as /train. A flash with a bot (/flashbot) counts when it blinds the bot."),
     new("Trainer", "train mollies", "", "the lineup trainer, molotovs and incendiaries only (on/off)", "Map after map, only maps with one. Same difficulty as /train."),
     new("Trainer", "train he", "", "the lineup trainer, HE grenades only (on/off)", "Map after map, only maps with one. Same difficulty as /train.", Alias: "train grenades"),
-    new("Trainer", "train wall", "", "the wallbang trainer (on/off)", "A bot stands where the hit one stood; kill it through the wall (the circle shows where the recorded hits went through). easy: on the spot, aimed, the circle, players through walls; medium: on the spot, the circle; hard: near the spot, nothing. /adjust (admins) changes the recording.", Alias: "train wallbangs"),
-    new("Trainer", "train jumps", "[number]", "the skill jump trainer (on/off)", "This map's skill jumps (/train jumps 2 starts at the second), map after map. You go back to the start after every try. easy draws a trail to follow and a green circle where it ends, medium only the circle, hard nothing. /s: your last made try replaces the recording (admins)."),
+    new("Trainer", "train wall", "", "the wallbang trainer (on/off)", "A bot stands where the hit one stood; kill it through the wall (the circle shows where the recorded hits went through). easy: on the spot, aimed, the circle, players through walls; medium: on the spot, the circle; hard: near the spot, nothing.", SaverMore: "/adjust changes the recording.", Alias: "train wallbangs"),
+    new("Trainer", "train jumps", "[number]", "the skill jump trainer (on/off)", "This map's skill jumps (/train jumps 2 starts at the second), map after map. You go back to the start after every try. easy draws a trail to follow and a green circle where it ends, medium only the circle, hard nothing.", SaverMore: "/s: your last made try replaces the recording; /undo brings the old one back."),
     new("Trainer", "train boosts", "[number]", "the boost trainer (on/off)", "Like /train jumps, with a bot standing in for your teammate."),
     new("Trainer", "next", "", "trainer: the next one", "Skips this lineup, wallbang, jump or boost. /n votes no while a map vote runs.", Alias: "n"),
-    new("Trainer", "adjust", "", "wallbang trainer: change the recording (admins)", "Walls on, nothing counts: stand where you like and spray the bot until you are happy, then /s keeps your last spray that hit it. /undo brings the old one back; /adjust again or /c stops."),
+    new("Trainer", "adjust", "", "wallbang trainer: change the recording", "Walls on, nothing counts: stand where you like and spray the bot until you are happy, then /s keeps your last spray that hit it. /undo brings the old one back; /adjust again or /c stops."),
     new("Trainer", "hint", "", "trainer: help with this one", "Lineups: on hard how to throw it, then the spot, then the aim; on medium the aim. Jumps and boosts: on hard where it ends, then the trail; on medium the trail. Only for the one you are on."),
     new("Maps", "map", "[number|name|next] [-f]", "the maps; /map 2 or /map mirage starts a vote to change", "Everyone votes !yes or !no for 20 s. Alone on the server it changes at once.",
       "Admins: -f changes at once."),
-    new("Maps", "round", "[-f]", "a round with normal times (15 s freeze, 1:55), to time things", "Everyone is told and it restarts in 10 s (anyone's /c stops the countdown). When the time is up you are back in this gamemode's round; /c (yours, or an admin's) ends it early.",
-      "Admins: -f starts it at once."),
+    new("Maps", "round", "[-f]", "a round with normal times (15 s freeze, 1:55), to time things", "Everyone is told and it restarts in 10 s (anyone's /c stops the countdown). When the time is up you are back in this gamemode's round; /c ends it early if you started it.",
+      "Admins: /c ends anyone's; -f starts it at once."),
     new("Admin", "rcon", "<command>", "run a server command"),
   };
 
@@ -105,13 +108,13 @@ public partial class CaptureThrowsPlugin
   /// <summary>Commands this player can use right now: allowed for them in the gamemode, /rcon for full admins.</summary>
   private IEnumerable<HelpCmd> HelpFor(CCSPlayerController p) => HelpCmds.Where(c =>
     (c.Group == "Admin" ? IsRoot(p) : CanUse(p, c.Name))
-    && (c.Name != "flashbot" || MaySave(p))
+    && (c.Name is not ("flashbot" or "undo" or "adjust") || MaySave(p))
     && (c.Name != "rethrow" || ConVar.Find("sv_cheats")?.GetPrimitiveValue<bool>() == true));
 
   /// <summary>Admin parts of a command (the -f force) are left out for everyone else.</summary>
   private static string Use(HelpCmd c, bool admin)
   {
-    var args = admin ? c.Args : c.Args.Replace(" [-f]", "");
+    var args = admin ? c.Args : System.Text.RegularExpressions.Regex.Replace(c.Args, @"\s*\[-f\]", "").Trim();
     return Names(c) + (args == "" ? "" : $" {ChatColors.Grey}{args}{ChatColors.Default}");
   }
 
@@ -122,28 +125,36 @@ public partial class CaptureThrowsPlugin
   /// <summary>Shown to admins after commands that only admins may use in this gamemode.</summary>
   private string AdminTag(HelpCmd c) => c.Group != "Admin" && CmdLevel(c.Name) == 2 ? $" {ChatColors.Grey}(admins){ChatColors.Default}" : "";
 
-  private static string MoreFor(HelpCmd c, bool admin) => admin && c.AdminMore != "" ? (c.More + " " + c.AdminMore).Trim() : c.More;
+  private string MoreFor(HelpCmd c, CCSPlayerController p) =>
+    string.Join(" ", new[] { c.More, MaySave(p) ? c.SaverMore : "", IsRoot(p) ? c.AdminMore : "" }.Where(t => t != ""));
 
-  private void Menu(CCSPlayerController p, string arg)
+  /// <summary>Where /menu and /help answer: the console when typed there (css_help), else chat.</summary>
+  private static Action<string> MenuOut(CCSPlayerController p, CommandInfo i) =>
+    i.CallingContext == CommandCallingContext.Console ? t => p.PrintToConsole(Plain(t)) : p.PrintToChat;
+
+  /// <summary>Chat colours (control characters) out, for the console.</summary>
+  private static string Plain(string t) => System.Text.RegularExpressions.Regex.Replace(t, "[\x01-\x10]", "");
+
+  private void Menu(CCSPlayerController p, string arg, Action<string> say)
   {
     var cmds = HelpFor(p).ToList();
     var admin = IsRoot(p);
     var a = arg.Trim().TrimStart('/').ToLowerInvariant();
     if (a.StartsWith("css_")) a = a[4..];
 
-    if (a == "" && TrainingMenu(p)) return;
+    if (a == "" && TrainingMenu(p, say)) return;
     if (a is "" or "all")
     {
       // Every command of use here, one line each with what it does, under its group's name.
-      p.PrintToChat(Tag + $"Commands  {ChatColors.Grey}/help <command>: how to use it and what goes with it{ChatColors.Default}");
+      say(Tag + $"Commands  {ChatColors.Grey}/help <command>: how to use it and what goes with it{ChatColors.Default}");
       foreach (var g in HelpGroups)
       {
         var rows = cmds.Where(c => c.Group == g && Applies(p, c)).ToList();
         if (rows.Count == 0) continue;
-        p.PrintToChat($" {ChatColors.Gold}{g.ToUpperInvariant()}{ChatColors.Default}");
-        foreach (var c in rows) p.PrintToChat($"  {Names(c)}  {Extra(p, c)}{AdminTag(c)}");
+        say($" {ChatColors.Gold}{g.ToUpperInvariant()}{ChatColors.Default}");
+        foreach (var c in rows) say($"  {Names(c)}  {Extra(p, c)}{AdminTag(c)}");
       }
-      if (cmds.Count == 0) p.PrintToChat(" No commands in this gamemode.");
+      if (cmds.Count == 0) say(" No commands in this gamemode.");
       return;
     }
 
@@ -151,42 +162,43 @@ public partial class CaptureThrowsPlugin
     if (group != null)
     {
       var rows = cmds.Where(c => c.Group == group && Applies(p, c)).ToList();
-      p.PrintToChat(Tag + $"{ChatColors.Gold}{group.ToUpperInvariant()}{ChatColors.Default}");
-      if (rows.Count == 0) p.PrintToChat(" Switched off in this gamemode.");
-      foreach (var c in rows) p.PrintToChat($" {Use(c, admin)}  {Extra(p, c)}{AdminTag(c)}");
+      say(Tag + $"{ChatColors.Gold}{group.ToUpperInvariant()}{ChatColors.Default}");
+      if (rows.Count == 0) say(" Switched off in this gamemode.");
+      foreach (var c in rows) say($" {Use(c, admin)}  {Extra(p, c)}{AdminTag(c)}");
       return;
     }
 
     // Admin commands do not exist for everyone else, not even as "admins only".
     var cmd = HelpCmds.FirstOrDefault(c => (c.Name == a || c.Alias == a) && (c.Group != "Admin" || IsRoot(p)));
-    if (cmd == null) { p.PrintToChat(Tag + $"No command {ChatColors.Green}/{a}{ChatColors.Default}. {ChatColors.Green}/help{ChatColors.Default} lists them."); return; }
+    if (cmd == null) { say(Tag + $"No command {ChatColors.Green}/{a}{ChatColors.Default}. {ChatColors.Green}/help{ChatColors.Default} lists them."); return; }
     if (!cmds.Contains(cmd))
     {
-      p.PrintToChat(Tag + $"{ChatColors.Green}/{cmd.Name}{ChatColors.Default} is not available here"
+      say(Tag + $"{ChatColors.Green}/{cmd.Name}{ChatColors.Default} is not available here"
         + (cmd.Name == "rethrow" && CanUse(p, "rethrow") ? " (needs cheats on)."
+          : cmd.Name is "flashbot" or "undo" or "adjust" && CanUse(p, cmd.Name) ? ": for admins who record."
           : CmdLevel(cmd.Name) == 2 ? ": for admins in this gamemode." : ": switched off in this gamemode."));
       return;
     }
-    p.PrintToChat(Tag + $"{Use(cmd, admin)}  {Extra(p, cmd)}{AdminTag(cmd)}");
-    var more = MoreFor(cmd, admin);
-    if (more != "") p.PrintToChat($" {ChatColors.Grey}{more}{ChatColors.Default}");
-    p.PrintToChat($" {ChatColors.Grey}Key: bind <key> \"css_{cmd.Name}\"{ChatColors.Default}");
+    say(Tag + $"{Use(cmd, admin)}  {Extra(p, cmd)}{AdminTag(cmd)}");
+    var more = MoreFor(cmd, p);
+    if (more != "") say($" {ChatColors.Grey}{more}{ChatColors.Default}");
+    say($" {ChatColors.Grey}Key: bind <key> \"css_{cmd.Name}\"{ChatColors.Default}");
     var related = Related.Where(set => set.Contains(cmd.Name)).SelectMany(set => set).Where(n => n != cmd.Name).Distinct()
       .Select(n => cmds.FirstOrDefault(c => c.Name == n)).OfType<HelpCmd>().ToList();
     if (related.Count == 0) return;
-    p.PrintToChat($" {ChatColors.Gold}Goes with{ChatColors.Default}");
-    foreach (var c in related) p.PrintToChat($"  {Use(c, admin)}  {Extra(p, c)}{AdminTag(c)}");
+    say($" {ChatColors.Gold}Goes with{ChatColors.Default}");
+    foreach (var c in related) say($"  {Use(c, admin)}  {Extra(p, c)}{AdminTag(c)}");
   }
 
   /// <summary>While training, /menu only shows what is of use there; /menu all shows the rest. False when not training.</summary>
-  private bool TrainingMenu(CCSPlayerController p)
+  private bool TrainingMenu(CCSPlayerController p, Action<string> say)
   {
     var s = State(p);
     if (s.Jump == null && s.Train == null || !CanUse(p, "train")) return false;
     var one = s.Jump != null ? Things(s.Jump.Boosts, 1) : s.Train?.Bangs == true ? "wallbang" : NadeName(s.Train?.Only);
     var mode = s.Jump == null ? ModeFor(p) : JumpMode(p, s.Jump);
-    void Row(string cmd, string what) => p.PrintToChat($" {ChatColors.Green}{cmd}{ChatColors.Default}  {what}");
-    p.PrintToChat(Tag + $"Training {(s.Jump != null ? Things(s.Jump.Boosts) : s.Train?.Bangs == true ? "wallbangs" : NadeName(s.Train?.Only, true))}  {ChatColors.Grey}/help all for every command{ChatColors.Default}");
+    void Row(string cmd, string what) => say($" {ChatColors.Green}{cmd}{ChatColors.Default}  {what}");
+    say(Tag + $"Training {(s.Jump != null ? Things(s.Jump.Boosts) : s.Train?.Bangs == true ? "wallbangs" : NadeName(s.Train?.Only, true))}  {ChatColors.Grey}/help all for every command{ChatColors.Default}");
     Row("/n, /next", $"next {one}");
     Row("/train reset", s.Jump == null ? "back on the spot and aim" : "back to the start");
     if (mode != "easy") Row("/hint", s.Jump == null ? "help with this lineup" : mode == "hard" ? "show where it ends" : "show the trail");
