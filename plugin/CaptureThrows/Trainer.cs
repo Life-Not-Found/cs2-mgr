@@ -227,7 +227,7 @@ public partial class CaptureThrowsPlugin
         "smoke" or "smokes" => "smoke",
         "flash" or "flashes" or "flashbang" or "flashbangs" => "flash",
         "molly" or "mollies" or "mollys" or "molotov" or "molotovs" or "inc" or "incs" or "incendiary" or "incendiaries" or "fire" or "fires" => "molly",
-        "he" or "hes" or "hegrenade" or "hegrenades" => "he",
+        "he" or "hes" or "hegrenade" or "hegrenades" or "grenade" or "grenades" => "he",
         _ => null,
     };
 
