@@ -50,16 +50,6 @@ default = 0
 apply = "live"
 group = "Round"
 
-[settings.endless]
-label = "Never-ending practice"
-type = "enum"
-options = [ { label = "Endless round (trainer and overlays stay on screen)", value = "mp_warmup_end" },
-            { label = "Endless warmup (CS2 shows its Warmup text in the middle)", value = "mp_warmup_start" } ]
-default = "mp_warmup_end"
-apply = "map"
-group = "Round"
-help = "Both never end: the round ignores win conditions and lasts 60 minutes per round, the warmup timer is paused. In warmup CS2 keeps its own text where the trainer shows its status, so with Endless round the plugin ends any warmup CS2 starts (it does when a player joins an empty server)."
-
 [settings.train_hits]
 label = "Hits needed (lineup, jump or boost)"
 type = "int"
@@ -172,15 +162,11 @@ mp_buytime = "9999"
 mp_maxmoney = "60000"
 mp_startmoney = "60000"
 mp_freezetime = "0"
-mp_roundtime = "60"
-mp_roundtime_defuse = "60"
 mp_limitteams = "0"
 mp_autoteambalance = "0"
 mp_respawn_on_death_ct = "1"
 mp_respawn_on_death_t = "1"
-mp_ignore_round_win_conditions = "1"
-mp_warmuptime = "999999"
-mp_warmup_pausetimer = "1"
+cs2m_endless_round = "1"
 cs2m_train_hits = "{train_hits}"
 cs2m_train_radius = "{train_radius}"
 cs2m_train_flash_blind = "{train_flash_blind}"
@@ -191,13 +177,13 @@ cs2m_train_mode_jumps = "{train_mode_jumps}"
 cs2m_train_mode_boosts = "{train_mode_boosts}"
 cs2m_train_mode_wallbangs = "{train_mode_wallbangs}"
 cs2m_normal_movement = "{normal_movement}"
-cs2m_no_warmup = "{endless}"
+cs2m_no_warmup = "1"
 bot_quota_mode = "normal"
 bot_quota = "{bots}"
 
 [commands]
-# A round that ignores win conditions, or a warmup with the timer paused (setting endless): practice never ends.
-after = ["{endless}"]
+# The endless round (server setting Endless round) starts after any warmup CS2 began.
+after = ["mp_warmup_end"]
 
 [launch]
 game_alias = "competitive"

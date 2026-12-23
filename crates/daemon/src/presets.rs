@@ -487,6 +487,24 @@ impl Plan {
     }
 }
 
+/// Server setting "Endless round" (cs2m_endless_round, Match): on, the round ignores win conditions and lasts 60 minutes.
+/// It wins over the rules' values of the same cvars, not over the gamemode's own server settings; off adds nothing, so the
+/// game mode's own round comes back (at the next map, like any setting taken away). The plugin reads it too (/round).
+pub const ENDLESS_ROUND: [(&str, &str); 4] =
+    [("mp_ignore_round_win_conditions", "1"), ("mp_roundtime", "60"), ("mp_roundtime_defuse", "60"), ("mp_roundtime_hostage", "60")];
+
+fn endless_round(cvars: &mut Vec<(String, String)>, overrides: &Map<String, Value>) {
+    if !cvars.iter().any(|(k, v)| k == "cs2m_endless_round" && matches!(v.trim(), "1" | "true")) {
+        return;
+    }
+    for (k, v) in ENDLESS_ROUND.into_iter().filter(|(k, _)| !overrides.contains_key(*k)) {
+        match cvars.iter_mut().find(|(n, _)| n == k) {
+            Some(c) => c.1 = v.into(),
+            None => cvars.push((k.into(), v.into())),
+        }
+    }
+}
+
 pub fn plan(mode: &Mode, preset: &Preset) -> Result<Plan, String> {
     let (values, mut notes) = normalize_saved(mode, &preset.values);
     // A preset without maps of its own uses the gamemode's.
@@ -531,6 +549,7 @@ pub fn plan(mode: &Mode, preset: &Preset) -> Result<Plan, String> {
             None => cvars.push((k.clone(), text)),
         }
     }
+    endless_round(&mut cvars, &overrides);
     if playlist.votes() {
         cvars.retain(|(k, _)| k != "cs2m_vote_seconds");
         cvars.push(("cs2m_vote_seconds".into(), playlist.vote_seconds.to_string()));
@@ -675,6 +694,9 @@ pub fn preset_changes(mode: &Mode, old: &Preset, new: &Preset) -> Changes {
     let nv = normalize_saved(mode, &new.values).0;
     let mut c = changes(mode, &normalize_saved(mode, &old.values).0, &nv);
     let (oo, no) = (overrides_saved(&old.overrides).0, overrides_saved(&new.overrides).0);
+    // What the server runs before and after: a removed override goes back to it, and Endless round's cvars follow it.
+    let (op, np) = (plan(mode, old).ok(), plan(mode, new).ok());
+    let planned = |p: &Option<Plan>, k: &str| p.as_ref().and_then(|p| p.cvars.iter().find(|(n, _)| n == k).map(|(_, v)| v.clone()));
     let mut keys: Vec<&String> = oo.keys().chain(no.keys()).collect();
     keys.sort();
     keys.dedup();
@@ -685,8 +707,8 @@ pub fn preset_changes(mode: &Mode, old: &Preset, new: &Preset) -> Changes {
         // A removed override goes back to the gamemode's value, or without one to the server's default (settle).
         let val = match no.get(k) {
             Some(v) => cvar_text(v),
-            None => match mode.cvars.iter().find(|(n, _)| n == k) {
-                Some((_, t)) => subst(t, &nv),
+            None => match planned(&np, k).or_else(|| mode.cvars.iter().find(|(n, _)| n == k).map(|(_, t)| subst(t, &nv))) {
+                Some(v) => v,
                 None => {
                     c.unset(k, k, Wait { key: format!("o:{k}"), label: label_of(mode, k), was: oo.get(k).map(cvar_text).unwrap_or_default(), ..Default::default() });
                     continue;
@@ -696,6 +718,20 @@ pub fn preset_changes(mode: &Mode, old: &Preset, new: &Preset) -> Changes {
         c.live.push(k.clone());
         c.done.push(format!("o:{k}"));
         c.console.push(format!("{k} \"{val}\""));
+    }
+    for (k, _) in ENDLESS_ROUND.into_iter().filter(|(k, _)| !oo.contains_key(*k) && !no.contains_key(*k)) {
+        let (was, now) = (planned(&op, k), planned(&np, k));
+        if was == now {
+            continue;
+        }
+        match now {
+            Some(v) => {
+                c.live.push(k.into());
+                c.done.push(format!("o:{k}"));
+                c.console.push(format!("{k} \"{v}\""));
+            }
+            None => c.unset(k, k, Wait { key: format!("o:{k}"), label: label_of(mode, k), was: was.unwrap_or_default(), ..Default::default() }),
+        }
     }
     let added: Vec<String> = new.commands.iter().filter(|l| !is_comment(l) && !old.commands.contains(l) && valid_command(l).is_ok()).cloned().collect();
     if !added.is_empty() {
@@ -1496,11 +1532,23 @@ mod tests {
         let want = "// Written by CS2 Manager for preset \"P\" (gamemode practice). Change the preset in CS2 Manager; this file is replaced.\n\
 sv_cheats \"1\"\nmp_team_intro_type \"none\"\nsv_infinite_ammo \"1\"\nammo_grenade_limit_total \"5\"\nsv_grenade_trajectory_prac_trailtime \"5\"\n\
 sv_grenade_trajectory_prac_pipreview \"1\"\nmp_buy_anywhere \"1\"\n\
-mp_buytime \"9999\"\nmp_maxmoney \"60000\"\nmp_startmoney \"60000\"\nmp_freezetime \"0\"\nmp_roundtime \"60\"\nmp_roundtime_defuse \"60\"\n\
-mp_limitteams \"0\"\nmp_autoteambalance \"0\"\nmp_respawn_on_death_ct \"1\"\nmp_respawn_on_death_t \"1\"\nmp_ignore_round_win_conditions \"1\"\n\
-mp_warmuptime \"999999\"\nmp_warmup_pausetimer \"1\"\ncs2m_train_hits \"5\"\ncs2m_train_radius \"80\"\ncs2m_train_flash_blind \"1.5\"\ncs2m_train_miss_resets \"1\"\ncs2m_train_trail \"1\"\ncs2m_train_mode \"easy\"\ncs2m_train_mode_jumps \"easy\"\ncs2m_train_mode_boosts \"easy\"\ncs2m_train_mode_wallbangs \"easy\"\ncs2m_normal_movement \"1\"\ncs2m_no_warmup \"mp_warmup_end\"\n\
-bot_quota_mode \"normal\"\nbot_quota \"2\"\nmp_warmup_end\n";
+mp_buytime \"9999\"\nmp_maxmoney \"60000\"\nmp_startmoney \"60000\"\nmp_freezetime \"0\"\n\
+mp_limitteams \"0\"\nmp_autoteambalance \"0\"\nmp_respawn_on_death_ct \"1\"\nmp_respawn_on_death_t \"1\"\ncs2m_endless_round \"1\"\n\
+cs2m_train_hits \"5\"\ncs2m_train_radius \"80\"\ncs2m_train_flash_blind \"1.5\"\ncs2m_train_miss_resets \"1\"\ncs2m_train_trail \"1\"\n\
+cs2m_train_mode \"easy\"\ncs2m_train_mode_jumps \"easy\"\ncs2m_train_mode_boosts \"easy\"\ncs2m_train_mode_wallbangs \"easy\"\ncs2m_normal_movement \"1\"\n\
+cs2m_no_warmup \"1\"\nbot_quota_mode \"normal\"\nbot_quota \"2\"\n\
+mp_ignore_round_win_conditions \"1\"\nmp_roundtime \"60\"\nmp_roundtime_defuse \"60\"\nmp_roundtime_hostage \"60\"\nmp_warmup_end\n";
         assert_eq!(p.cfg(), want);
+        // Endless round off (a server setting over the rules' 1): the game mode's own round; on again: live.
+        let mut off = preset("practice", json!({"map": "de_mirage"}));
+        off.overrides = normalize_overrides(json!({"cs2m_endless_round": false}).as_object().unwrap()).unwrap();
+        let cfg = plan(&mode("practice"), &off).unwrap().cfg();
+        assert!(cfg.contains("cs2m_endless_round \"0\"") && !cfg.contains("mp_ignore_round_win_conditions") && !cfg.contains("mp_roundtime"));
+        let on = preset("practice", json!({"map": "de_mirage"}));
+        let c = preset_changes(&mode("practice"), &off, &on);
+        assert!(c.console.contains(&"mp_ignore_round_win_conditions \"1\"".to_string()) && c.console.contains(&"mp_roundtime \"60\"".to_string()), "{:?}", c.console);
+        let c = preset_changes(&mode("practice"), &on, &off);
+        assert_eq!(c.unset.iter().map(|u| u.cvar.as_str()).collect::<Vec<_>>(), ENDLESS_ROUND.map(|(k, _)| k), "turning it off: the game mode's round at the next map");
     }
 
     #[test]

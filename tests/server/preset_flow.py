@@ -78,7 +78,7 @@ try:
     wait(lambda: "Server started" in log_text(), 5, "server output")
     ok(last_args() == "FAKE-CS2 args: -dedicated -console -usercon -port 27962 -maxplayers 10 +game_alias competitive +map de_ancient +sv_lan 1 +sv_cheats 1", "launch line from the preset: " + last_args()[15:])
     active = open(os.path.join(cfgdir, "cs2m", "active.cfg")).read()
-    ok(active.splitlines()[1] == 'sv_cheats "1"' and 'bot_quota "0"' in active and active.endswith("mp_warmup_end\n") and 'mp_warmup_pausetimer "1"' in active and 'cs2m_train_hits "5"' in active, "active.cfg: sv_cheats first, the mode's cvars, then commands")
+    ok(active.splitlines()[1] == 'sv_cheats "1"' and 'bot_quota "0"' in active and active.endswith("mp_warmup_end\n") and 'cs2m_endless_round "1"' in active and 'mp_ignore_round_win_conditions "1"' in active and 'cs2m_train_hits "5"' in active, "active.cfg: sv_cheats first, the mode's cvars, then commands")
     scfg = open(os.path.join(cfgdir, "server.cfg")).read()
     ok(scfg.startswith('hostname "mine"\n') and scfg.count("exec cs2m/active.cfg") == 1, "server.cfg keeps the user's lines and gets one managed exec block")
     ok("exec cs2m/active.cfg" in open(os.path.join(cfgdir, "gamemode_competitive_server.cfg")).read(), "gamemode_competitive_server.cfg execs it too (it runs after the gamemode's own cfg)")

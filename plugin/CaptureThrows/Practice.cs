@@ -558,22 +558,23 @@ public partial class CaptureThrowsPlugin
 
     /// <summary>
     /// /rec round [-f] [name]: the recording waits for the round start (round times). The round restarts in 10 s
-    /// (anyone's /c stops the countdown; /rec round again proposes it again) with a 3 s freeze; -f (full admins)
-    /// restarts at once.
+    /// (anyone's /c stops the countdown; /rec round again proposes it again) with a 3 s freeze; -f (full admins), or
+    /// alone on the server, restarts at once.
     /// </summary>
     private void RecRound(CCSPlayerController p, List<string> words)
     {
         var s = State(p);
         var force = words.RemoveAll(w => w.Equals("-f", StringComparison.OrdinalIgnoreCase)) > 0;
         var rest = Short(string.Join(' ', words.Skip(1)));
-        if (force && !IsRoot(p)) { p.PrintToChat(Tag + "Only full admins force it: \u0004/rec round\u0001 restarts in 10 seconds."); return; }
+        var alone = Humans().Count() <= 1;
+        if (force && !IsRoot(p) && !alone) { p.PrintToChat(Tag + "Only full admins force it: \u0004/rec round\u0001 restarts in 10 seconds."); return; }
         if (s.Route is { Armed: false }) { p.PrintToChat(Tag + "You are recording: \u0004/s\u0001 keeps it first, \u0004/c\u0001 drops it."); return; }
         // Already waiting (a restart was cancelled): keep it and propose the restart again.
         s.Arm = Arm.Off; s.Landed = null;
         s.Route ??= new RouteRec { Armed = true, FromRound = true, Rec = true };
         if (rest.Length > 0) s.Route.Name = rest;
         p.PrintToChat(Tag + "You record from the moment players can move, with round times. \u0004/s\u0001 keeps it, the round end or your death too.");
-        if (force)
+        if (force || alone)   // alone on the server: nobody to warn
         {
             StopRouteRestart();
             RestartForRoute();

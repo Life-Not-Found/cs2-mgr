@@ -18,7 +18,6 @@
     "values": {
       "bots": 0,
       "buy_anywhere": true,
-      "endless": "mp_warmup_end",
       "infinite_ammo": true,
       "map": "de_dust2",
       "pip_preview": true,

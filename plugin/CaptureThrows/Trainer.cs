@@ -694,10 +694,13 @@ public partial class CaptureThrowsPlugin
         }
         _changingMap = true;
         _changeTo = next;
-        _changeAt = Server.CurrentTime + MapChangeDelay;
+        // Alone on the server: no one to warn, so at once (a moment for the line to arrive).
+        var delay = Humans().Count() <= 1 ? 0.5f : MapChangeDelay;
+        _changeAt = Server.CurrentTime + delay;
         var kinds = trainees.Select(WhatOf).Distinct().Select(k => k + "s").ToList();
-        Server.PrintToChatAll(Tag + $"Moving to \u0004{next}\u0001 to practice its {string.Join(" and ", kinds)} in {MapChangeDelay:0} seconds. \u0004/c\u0001 stays here.");
-        _changeTimer = AddTimer(MapChangeDelay, () =>
+        Server.PrintToChatAll(Tag + $"Moving to \u0004{next}\u0001 to practice its {string.Join(" and ", kinds)}"
+            + (delay < 1 ? "." : $" in {MapChangeDelay:0} seconds. \u0004/c\u0001 stays here."));
+        _changeTimer = AddTimer(delay, () =>
         {
             _changeTimer = null;
             if (!_changingMap) return;

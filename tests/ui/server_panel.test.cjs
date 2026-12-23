@@ -31,7 +31,7 @@ class ES { constructor() {} addEventListener() {} close() {} }
   await until(() => $("presets").childElementCount === 5, 3000, "presets");
   ok([...$("presets").children].map(b => b.querySelector("strong").textContent).join(",") === "Practice,Competitive,Surf,KZ,Prophunt", "starter preset cards");
   ok($("presets").children[0].classList.contains("sel") && $("ptitle").textContent === "Practice" && $("spick").value === "practice", "Practice is selected, in the Server tab's picker and the Gamemodes tab's form");
-  ok($("pf-bots") && $("pf-bots").type === "number" && $("pf-pip_preview").type === "checkbox" && !$("pform").textContent.includes("live") && $("pform").textContent.includes("next map") && $("pform").querySelector(".q[data-tip]"), "form generated from the rules: only map/restart badges, help behind ?");
+  ok($("pf-bots") && $("pf-bots").type === "number" && $("pf-pip_preview").type === "checkbox" && !$("pform").textContent.includes("live") && $("pform").querySelector(".q[data-tip]"), "form generated from the rules: only map/restart badges, help behind ?");
   ok($("sconnect").getAttribute("aria-disabled") === "true", "Connect is disabled while the server is not running");
   ok($("sstart").disabled && $("sstop").disabled, "Start and Stop are disabled before install");
   type("sdir", INST); type("ssteam", FAKE); type("sport", "27020"); type("shost", "127.0.0.1");

@@ -37,9 +37,10 @@ public partial class CaptureThrowsPlugin
     new("Practice", "clear", "", "remove smokes and fires"),
     new("Practice", "rethrow", "", "throw your last grenade again", "Needs cheats on (the Practice gamemode)."),
     new("Practice", "shots", "", "show where your bullets hit (on/off)", "A box where each bullet hits, and lines where one goes through a wall. Only you see them."),
+    new("Practice", "bomb", "", "show the bomb's blast radius at each bomb site", "CS2's own map_showbombradius: outside the circle you survive the bomb, also around a planted one. Needs cheats on. Nothing shows? Type cl_debug_overlays_broadcast 1 in your console once (CS2 forgets it when it closes)."),
     new("Practice", "last", "", "back to where you threw your last grenade"),
     new("Lineups", "rec", "[round [-f]] [name]", "record a lineup, route, boost, skill jump or wallbang; /s keeps it",
-      "Throw, run-up included: a lineup (the last throw from a spot). Walk without throwing: a route. Walk far (1200 units) and throw: both. Stand still, jump on someone's head and go on from there: a boost, up to where you stand when you /s. Stand still, jump somewhere and stop there: a skill jump. Spray through a wall into a /bot behind it: a wallbang (the last spray from a spot; only the bullets that hit make it). Missed? Try again, the last try counts. Saved as the wrong one? /s jump or /s route changes it. /rec round starts it with the round (10 s restart, 3 s freeze). /c drops it.",
+      "Throw, run-up included: a lineup (the last throw from a spot). Walk without throwing: a route. Walk far (1200 units) and throw: both. Stand still, jump on someone's head and go on from there: a boost, up to where you stand when you /s. Stand still, jump somewhere and stop there: a skill jump. Spray through a wall into a /bot behind it: a wallbang (the last spray from a spot; only the bullets that hit make it). Missed? Try again, the last try counts. Saved as the wrong one? /s jump or /s route changes it. /rec round starts it with the round (10 s restart, at once when you are alone; 3 s freeze). /c drops it.",
       "Admins: /rec round -f restarts at once."),
     new("Lineups", "name", "<name>", "rename the lineup you saved last"),
     new("Lineups", "lineups", "", "this map's lineups, numbered"),
@@ -60,7 +61,7 @@ public partial class CaptureThrowsPlugin
     new("Trainer", "hint", "", "trainer: help with this one", "Lineups: on hard how to throw it, then the spot, then the aim; on medium the aim. Jumps and boosts: on hard where it ends, then the trail; on medium the trail. Only for the one you are on."),
     new("Maps", "map", "[number|name|next] [-f]", "the maps; /map 2 or /map mirage starts a vote to change", "Everyone votes !yes or !no for 20 s. Alone on the server it changes at once.",
       "Admins: -f changes at once."),
-    new("Maps", "round", "[-f]", "a round with normal times (15 s freeze, 1:55), to time things", "Everyone is told and it restarts in 10 s (anyone's /c stops the countdown). When the time is up you are back in this gamemode's round; /c ends it early if you started it.",
+    new("Maps", "round", "[-f]", "a round with normal times (3 s freeze, 1:55), to time things", "Everyone is told and it restarts in 10 s (anyone's /c stops the countdown); alone on the server, at once. When the time is up the next round is this gamemode's again (with Endless round on, back to it); /c ends it early if you started it.",
       "Admins: /c ends anyone's; -f starts it at once."),
     new("Admin", "rcon", "<command>", "run a server command"),
   };
@@ -109,7 +110,7 @@ public partial class CaptureThrowsPlugin
   private IEnumerable<HelpCmd> HelpFor(CCSPlayerController p) => HelpCmds.Where(c =>
     (c.Group == "Admin" ? IsRoot(p) : CanUse(p, c.Name))
     && (c.Name is not ("flashbot" or "undo" or "adjust") || MaySave(p))
-    && (c.Name != "rethrow" || ConVar.Find("sv_cheats")?.GetPrimitiveValue<bool>() == true));
+    && (c.Name is not ("rethrow" or "bomb") || ConVar.Find("sv_cheats")?.GetPrimitiveValue<bool>() == true));
 
   /// <summary>Admin parts of a command (the -f force) are left out for everyone else.</summary>
   private static string Use(HelpCmd c, bool admin)
@@ -174,7 +175,7 @@ public partial class CaptureThrowsPlugin
     if (!cmds.Contains(cmd))
     {
       say(Tag + $"{ChatColors.Green}/{cmd.Name}{ChatColors.Default} is not available here"
-        + (cmd.Name == "rethrow" && CanUse(p, "rethrow") ? " (needs cheats on)."
+        + (cmd.Name is "rethrow" or "bomb" && CanUse(p, cmd.Name) ? " (needs cheats on)."
           : cmd.Name is "flashbot" or "undo" or "adjust" && CanUse(p, cmd.Name) ? ": for admins who record."
           : CmdLevel(cmd.Name) == 2 ? ": for admins in this gamemode." : ": switched off in this gamemode."));
       return;
