@@ -32,11 +32,15 @@ const api = async (method, path, body) => { const r = await fetch(BASE + path, {
   ok(!fanned().length, "no ring before hovering");
   ev("pointermove", 502, 503);
   ok(fanned().join() === "a,b,c", "hovering the pile spreads its three lineups: " + fanned().join());
+  const bAt = () => { const c = $("map").querySelector('.fanned[data-id="b"] circle[r="11"]'); return c && [+c.getAttribute("cx"), +c.getAttribute("cy")]; };
+  const b0 = bAt(); await sleep(300); const b1 = bAt();
+  ok(b0 && b1 && Math.hypot(b0[0] - 505, b0[1] - 500) < Math.hypot(b1[0] - 505, b1[1] - 500) - 5, `the markers slide out from their spot: ${b0} -> ${b1}`);
+  ok(!$("map").querySelector(".fan > circle"), "no dark disc behind the ring");
   ok(!fanned().includes("d"), "the lone one stays out");
   ok($("map").querySelector(".fan").textContent.includes("Deep flash"), "with their names");
   ok($("map").querySelectorAll(".fan line").length === 3, "each with a line back to where it lands");
   const [bx, by] = spot("b");
-  ok(Math.hypot(bx - 505, by - 500) > 30, "spread away from the spot");
+  ok(Math.hypot(bx - 505, by - 500) > 15 && Math.hypot(bx - 505, by - 500) < 35, "spread a little away from the spot");
   ev("pointermove", bx, by);
   ok(fanned().length === 3, "moving onto a spread marker keeps the ring open");
   click(bx, by);
@@ -45,7 +49,9 @@ const api = async (method, path, body) => { const r = await fetch(BASE + path, {
   click(500, 500);
   ok(w.eval("ui.lineup") === "b", "a click inside the ring beside the markers changes nothing");
   ev("pointermove", 900, 900);
-  ok(!fanned().length && w.eval("ui.lineup") === "b", "leaving closes it, the pick stays");
+  ok(fanned().length === 3, "leaving slides it back in");
+  await sleep(300);
+  ok(!fanned().length && w.eval("ui.lineup") === "b", "then it is closed, the pick stays");
   ok(/<line[^>]*stroke="#f5e663"/.test($("map").innerHTML), "the picked flash draws its throw line");
 
   // No hover first (touch): the first tap opens the ring, the second picks.
@@ -53,7 +59,7 @@ const api = async (method, path, body) => { const r = await fetch(BASE + path, {
   ok(fanned().length === 3 && w.eval("ui.lineup") === "b", "a tap on the pile opens the ring without picking");
   const [cx, cy] = spot("c"); click(cx, cy);
   ok(w.eval("ui.lineup") === "c", "a tap on a spread marker picks it");
-  $("map").dispatchEvent(new w.MouseEvent("pointerleave"));
+  $("map").dispatchEvent(new w.MouseEvent("pointerleave")); await sleep(300);
   ok(!fanned().length, "the pointer leaving the map closes it");
 
   ev("pointermove", 200, 200);

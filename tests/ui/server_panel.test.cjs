@@ -130,7 +130,18 @@ class ES { constructor() {} addEventListener() {} close() {} }
   ok($("scmd").value === "status ", "Tab takes the first one");
   type("scmd", "status"); $("ssend").click(); await until(() => $("slog").textContent.includes("got: status"), 4000, "command");
   ok($("slog").textContent.includes("got: status"), "console command sent from the panel reaches the server");
-  $("sstop").click(); await until(() => $("sstat").textContent === "Installed, stopped", 12000, "stop");
+  ok($("hint").textContent.startsWith("Starting Practice"), "Start says it is starting: " + $("hint").textContent);
+  $("sstop").click();
+  ok($("sstop").classList.contains("busy") && $("sstop").textContent === "Stopping…" && $("sstop").disabled && $("ptxt").textContent === "Stopping…", "Stop spins and the pill says Stopping… until the manager answers");
+  await until(() => $("sstat").textContent === "Installed, stopped", 12000, "stop");
+  ok($("hint").textContent === "Server stopped." && !$("sstop").classList.contains("busy") && $("sstop").textContent === "Stop", "then a message says it stopped: " + $("hint").textContent);
+  // The fake never opens the game port: the end of a start is checked with made-up states.
+  w.eval('job = { kind: "start", name: "Practice", pid: null, t0: Date.now(), sent: true }; var s0 = ss; ss = { ...s0, running: true, listening: false, pid: 7, session: { map: "de_dust2" } }; checkJob()');
+  ok(w.eval("!!job"), "still starting while nothing listens");
+  w.eval('ss = { ...ss, listening: true }; checkJob()');
+  ok(!w.eval("job") && $("hint").textContent === "Practice is up on de_dust2: players can connect.", "listening: a message says it is up: " + $("hint").textContent);
+  w.eval('job = { kind: "start", name: "", pid: null, t0: Date.now(), sent: true }; ss = { ...s0, running: false, installing: false, lastExit: { hint: "Port 27015 is in use." } }; checkJob(); ss = s0');
+  ok($("hint").textContent === "The server did not start: Port 27015 is in use.", "an exit says why: " + $("hint").textContent);
   ok($("sstat").textContent === "Installed, stopped" && $("sconnect").getAttribute("aria-disabled") === "true", "stopped; Connect disabled again");
   pick("spick", "surf"); $("sedit").click(); await until(() => !$("gmp").hidden && $("ptitle").textContent === "Surf", 3000, "edit from the Server tab");
   ok($("srvp").hidden && !$("gmp").hidden && $("presets").querySelector(".sel strong").textContent === "Surf" && $("prules").value === "surf" && $("prules").options.length === 6, "Edit gamemode opens it in the Gamemodes tab, with its rules");

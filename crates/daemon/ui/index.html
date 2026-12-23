@@ -108,7 +108,7 @@ label.inl{flex-direction:row;align-items:center;gap:6px;font-size:12px;white-spa
 .setsteps li.done{color:var(--ink)}.setsteps li.done::before{content:"\2713";border-color:var(--acc);color:var(--acc)}
 .setsteps li.now{color:var(--ink);font-weight:600}.setsteps li.now::before{border:2px solid var(--acc);border-right-color:transparent;border-radius:50%;animation:spin 1s linear infinite}
 .setsteps li.bad{color:#e5484d;font-weight:600}.setsteps li.bad::before{content:"\2715";border-color:#e5484d;color:#e5484d}
-@keyframes spin{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){.setsteps li.now::before{animation:none}}
+@keyframes spin{to{transform:rotate(360deg)}}button.busy::before{content:"";display:inline-block;width:9px;height:9px;margin-right:7px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin .8s linear infinite;vertical-align:-1px}@media(prefers-reduced-motion:reduce){button.busy::before{animation-duration:2.4s}}@media(prefers-reduced-motion:reduce){.setsteps li.now::before{animation:none}}
 #setbar{width:100%;height:8px;accent-color:var(--acc)}.seterr{border-left:3px solid #e5484d;padding:6px 10px;background:color-mix(in srgb,#e5484d 10%,transparent);line-height:1.45}
 #sgf{line-height:1.45}
 .card h3{font:600 13px var(--head);letter-spacing:.08em;text-transform:uppercase;margin:0;display:flex;align-items:center}.card h3::before{content:"// ";color:var(--acc);white-space:pre}.mute{color:var(--mute)}small.mute,.card small{color:var(--mute);font-size:12px}
@@ -943,8 +943,11 @@ function draw() {
     }
     h += fxArea(m, l, age, k);
   });
-  const fan = !pv && fanOut(k), fanned = new Set(fan ? fan.at.map(q => q.l.id) : []);
-  if (!fan) ui.fan = null;   // another tool, playback or a preview closed it
+  let fan = !pv && fanOut(k);
+  if (fan && fan.closing && !fan.moving) fan = null;   // slid back in
+  if (!fan) ui.fan = null;   // that, or another tool, playback or a preview closed it
+  else if (fan.moving && !fanOut.raf) fanOut.raf = requestAnimationFrame(() => { fanOut.raf = 0; draw(); });
+  const fanned = new Set(fan ? fan.at.map(q => q.l.id) : []);
   if (ui.show) m.lineups.filter(showL).forEach(l => {
     const on = l.id === sel, c = TC[l.type], lx = l.land[0] * 1000, ly = l.land[1] * 1000, tx = l.throw[0] * 1000, ty = l.throw[1] * 1000;
     const st = ls(l);
@@ -1300,29 +1303,37 @@ function pileAt(x, y, k) {
   for (let i = 0; i < pile.length; i++) ls.forEach(l => { if (!pile.includes(l) && d(l, pile[i].land[0] * 1000, pile[i].land[1] * 1000) < 26 * k) pile.push(l); });
   return pile.length > 1 ? pile.sort((a, b) => all.indexOf(a) - all.indexOf(b)) : null;
 }
-function fanOut(k) {   // the open ring: its centre, radius and where each marker sits
+// The ring slides out from the spots when it opens and back in when it closes (fan.t0: when that began).
+const FAN_MS = 180, fanMs = () => matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : FAN_MS;
+function fanOut(k) {   // the open ring: its centre, radius and where each marker sits (x, y; px, py while it moves)
   const ls = fanOk() && ui.fan && ui.fan.ids.map(id => M().lineups.find(l => l.id === id)).filter(Boolean);
   if (!ls || ls.length < 2) return null;
   const cx = ls.reduce((s, l) => s + l.land[0], 0) / ls.length * 1000, cy = ls.reduce((s, l) => s + l.land[1], 0) / ls.length * 1000;
-  const R = Math.max(40, ls.length * 36 / (2 * Math.PI)) * k;
-  return { cx, cy, R, at: ls.map((l, i) => { const a = -Math.PI / 2 + i * 2 * Math.PI / ls.length; return { l, a, x: cx + R * Math.cos(a), y: cy + R * Math.sin(a) }; }) };
+  const R = Math.max(24, ls.length * 28 / (2 * Math.PI)) * k, d = fanMs(), q = d ? Math.min(1, Math.max(0, (performance.now() - ui.fan.t0) / d)) : 1;
+  const e = 1 - Math.pow(1 - q, 3), p = ui.fan.closing ? 1 - e : e;
+  return { cx, cy, R, p, moving: q < 1, closing: !!ui.fan.closing, at: ls.map((l, i) => {
+    const a = -Math.PI / 2 + i * 2 * Math.PI / ls.length, x = cx + R * Math.cos(a), y = cy + R * Math.sin(a), lx = l.land[0] * 1000, ly = l.land[1] * 1000;
+    return { l, a, x, y, px: lx + (x - lx) * p, py: ly + (y - ly) * p };
+  }) };
 }
+function fanClose() { if (ui.fan && !ui.fan.closing) { ui.fan = { ...ui.fan, closing: true, t0: performance.now() }; draw(); } }
 function fanHover([x, y]) {
   const k = ui.vb.s / 1000, f = fanOut(k);
-  if (f && Math.hypot(x - f.cx, y - f.cy) < f.R + 30 * k) return;   // inside the ring it stays open
+  if (f && !f.closing && Math.hypot(x - f.cx, y - f.cy) < f.R + 24 * k) return;   // inside the ring it stays open
   const p = pileAt(x, y, k), ids = p ? p.map(l => l.id) : null;
-  if (String(ids) === String(ui.fan ? ui.fan.ids : null)) return;
-  ui.fan = ids && { ids }; draw();
+  if (!ids) return fanClose();
+  if (ui.fan && !ui.fan.closing && String(ids) === String(ui.fan.ids)) return;
+  ui.fan = { ids, t0: performance.now() }; draw();
 }
 function fanSvg(f, sel, r) {
-  let h = `<g class="fan"><circle cx="${f.cx}" cy="${f.cy}" r="${f.R + r(26)}" fill="#0b0d0f" opacity=".6"/>`;
-  f.at.forEach(({ l, a, x, y }) => {
+  let h = `<g class="fan">`;
+  f.at.forEach(({ l, a, px: x, py: y }) => {
     const on = l.id === sel, c = TC[l.type], lx = l.land[0] * 1000, ly = l.land[1] * 1000, is = r(on ? 20 : 16), cs = Math.cos(a), sn = Math.sin(a);
-    const anchor = cs > .3 ? "start" : cs < -.3 ? "end" : "middle", tx = x + cs * r(18), ty = y + sn * r(18) + (sn > .3 ? r(10) : sn < -.3 ? 0 : r(4));
-    h += `<g class="fanned" data-id="${l.id}" style="cursor:pointer"><line x1="${lx}" y1="${ly}" x2="${x}" y2="${y}" stroke="${c}" stroke-width="${r(1.5)}"/><circle cx="${lx}" cy="${ly}" r="${r(3)}" fill="${c}"/>
+    const anchor = cs > .3 ? "start" : cs < -.3 ? "end" : "middle", tx = x + cs * r(16), ty = y + sn * r(16) + (sn > .3 ? r(10) : sn < -.3 ? 0 : r(4));
+    h += `<g class="fanned" data-id="${l.id}" style="cursor:pointer"><line x1="${lx}" y1="${ly}" x2="${x}" y2="${y}" stroke="${c}" stroke-width="${r(1.5)}" opacity="${f.p.toFixed(2)}"/><circle cx="${lx}" cy="${ly}" r="${r(3)}" fill="${c}"/>
       <circle cx="${x}" cy="${y}" r="${r(on ? 13 : 11)}" fill="#161d26" stroke="${on ? "#fff" : c}" stroke-width="${r(on ? 3 : 2.5)}"/>
       <use href="#i-${l.type}" x="${x - is / 2}" y="${y - is / 2}" width="${is}" height="${is}" style="color:#fff"/>
-      <text x="${tx}" y="${ty}" text-anchor="${anchor}" font-size="${r(12)}" font-weight="${on ? 700 : 500}" fill="#fff" stroke="#0b0d0f" stroke-width="${r(3)}" paint-order="stroke">${esc(l.name || "Untitled")}</text></g>`;
+      <text x="${tx}" y="${ty}" text-anchor="${anchor}" font-size="${r(12)}" font-weight="${on ? 700 : 500}" fill="#fff" stroke="#0b0d0f" stroke-width="${r(3)}" paint-order="stroke" opacity="${(f.p * f.p).toFixed(2)}">${esc(l.name || "Untitled")}</text></g>`;
   });
   return h + "</g>";
 }
@@ -1335,11 +1346,11 @@ function act([x, y]) {
   }
   if (!ui.pending) {
     if (T === "look" && ui.show) {
-      const f = fanOut(k), fh = f && f.at.find(q => Math.hypot(q.x - x, q.y - y) < 16 * k);
+      const f0 = fanOut(k), f = f0 && !f0.closing ? f0 : null, fh = f && f.at.find(q => Math.hypot(q.x - x, q.y - y) < 16 * k);
       if (fh) { ui.lineup = fh.l.id; ui.jump = ui.text = null; return ui_(); }
-      if (f && Math.hypot(x - f.cx, y - f.cy) < f.R + 26 * k) return;   // inside the ring, beside the markers
+      if (f && Math.hypot(x - f.cx, y - f.cy) < f.R + 16 * k) return;   // inside the ring, beside the markers
       const pile = pileAt(x, y, k);
-      if (pile) { ui.fan = { ids: pile.map(l => l.id) }; return draw(); }
+      if (pile) { ui.fan = { ids: pile.map(l => l.id), t0: performance.now() }; return draw(); }
       const cl = M().lineups.find(l => { const b = shown(l) && chipBox(l, k); return b && x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h; });
       if (cl) { ui.lineup = cl.id; ui.text = null; ui_(); return openViewer(0); }
       const hit = M().lineups.find(l => shown(l) && Math.hypot(l.land[0] * 1000 - x, l.land[1] * 1000 - y) < 18 * k);
@@ -1602,7 +1613,7 @@ svg.onpointerup = e => {
   down = null;
 };
 svg.onpointercancel = () => { svg.classList.remove("pan"); if (slide) { const k = slide; slide = null; if (k.moved) { ui.hot = null; save(); ui_(); } } if (coneDrag) { coneDrag = null; save(); ui_(); } if (bend) { const b = bend; bend = null; if (b.moved) { b.pace(); save(); ui_(); } } if (stroke) { stroke = null; save(); ui_(); } down = null; };
-svg.addEventListener("pointerleave", () => { if (ui.fan) { ui.fan = null; draw(); } });
+svg.addEventListener("pointerleave", fanClose);
 // A diamond under the mouse on the map lights up on the timeline too.
 svg.addEventListener("pointerover", e => {
   const k = e.target.closest && keyOf(e.target.closest(".keypt"));
@@ -2135,6 +2146,35 @@ document.addEventListener("scroll", hideTip, true);
 function helpBtn(t) { const b = Object.assign(document.createElement("button"), { type: "button", className: "q", textContent: "?" }); b.dataset.tip = t; b.setAttribute("aria-label", "Help"); return b; }
 
 /* status pill, on every tab */
+/* Start, Stop and Restart: the buttons and the status pill say what is happening until the server gets there, then a
+   message says how it went (up, stopped, or why not). */
+let job = null;   // { kind: "start" | "stop", name, pid (the server it replaces), t0, sent (the manager answered) }
+const jobVerb = () => job.kind === "stop" ? "Stopping" : job.pid ? "Restarting" : "Starting";
+function setJob(kind, name) { job = { kind, name, pid: ss && ss.running ? ss.pid : null, t0: Date.now(), sent: false }; srvShow(); }
+function endJob(m) { job = null; if (m) say(m); srvShow(); }
+function srvShow() { if (!ss) return; if (!$("srvp").hidden) renderServer(); else { renderPill(); renderLaunch(); } }
+function checkJob() {
+  if (!job || !job.sent || !ss) return;
+  const s = ss, where = s.session ? s.session.mapTitle || s.session.map : "", age = Date.now() - job.t0;
+  const why = () => s.diagnosis || (s.install && s.install.error) || (s.lastExit && s.lastExit.hint) || "the console above says why.";
+  let m = null;
+  if (job.kind === "stop") { if (!s.running && !s.leftover) m = "Server stopped."; else if (age > 60e3) m = "Still stopping after a minute: Stop again ends it."; }
+  else if (s.running && s.pid !== job.pid && s.listening) m = `${job.name || "The server"} is up${where ? " on " + where : ""}: players can connect.`;
+  else if (s.running && s.diagnosis) m = s.diagnosis;
+  else if (!s.running && !s.installing) m = "The server did not start: " + why();
+  else if (age > 300e3) m = "Still starting after 5 minutes: the console shows where it is.";
+  if (m) { job = null; say(m); }
+}
+function showJob() {
+  // A start shows on the buttons until the manager answers; the status line says Starting… after that.
+  const now = job && (!job.sent || job.kind === "stop") ? job : null, v = now && jobVerb() + "…", st = !!now && now.kind !== "stop", sp = !!now && now.kind === "stop";
+  [["sstart", st], ["plaunch", st], ["sstop", sp], ["pstop", sp]].forEach(([id, on]) => {
+    const b = $(id); if (!b) return;
+    b.classList.toggle("busy", on); if (on) b.textContent = v; else if (id === "sstop" || id === "pstop") b.textContent = "Stop";
+    if (now) b.disabled = true; else if (id === "pstop") b.disabled = false;
+  });
+  if (now) { $("ptxt").textContent = [v, job.name].filter(Boolean).join(" "); $("pdot").className = "dot wait"; if (sp) $("pstop").hidden = false; }
+}
 function renderPill() {
   if (!ss) return;
   const s = ss.session, run = ss.running;
@@ -2144,9 +2184,24 @@ function renderPill() {
   const a = $("pconnect"); a.href = ss.connect.url; a.hidden = !run; a.setAttribute("aria-disabled", String(!run));
   a.title = run && !ss.listening ? "The server is still starting; connecting now will probably time out" : "";
   $("pstop").hidden = !run;
+  checkJob(); showJob();
 }
 async function pillPoll(force) { if (document.body.dataset.tab === "server" && !force) return; try { ss = await srvCall("GET", "/api/server"); renderPill(); renderLaunch(); const run = (ss.session && ss.session.presetId) || null; if (run !== presetsSt.running) { presetsSt.running = run; if (document.body.dataset.tab === "modes") renderPresets(); } } catch (e) { /* manager gone */ } }
-$("pstop").onclick = () => { $("pstop").disabled = true; srvAct("POST", "/api/server/stop").finally(() => { $("pstop").disabled = false; }); };
+async function stopServer() {
+  if (job && job.kind === "stop") return say("Wait: the server is stopping.");
+  setJob("stop", "");
+  try { ss = await srvCall("POST", "/api/server/stop"); job.sent = true; }
+  catch (e) { job = null; say("Could not stop: " + e.message); }
+  srvShow(); if (!$("srvp").hidden) srvRefresh();
+}
+async function startServer() {   // no gamemodes at all: the profile's old map settings
+  if (job && !job.sent) return say(`Wait: the server is ${jobVerb().toLowerCase()}.`);
+  setJob("start", "");
+  try { ss = await srvCall("POST", "/api/server/start"); job.sent = true; say(ss.installing ? "Updating CS2 first, then starting…" : "Starting…"); }
+  catch (e) { job = null; $("serr").hidden = false; $("serr").textContent = e.message; say("Could not start: " + e.message); }
+  srvShow(); srvRefresh();
+}
+$("pstop").onclick = stopServer;
 
 function renderServer() {
   const c = ss.config, i = ss.install, s = ss.session; renderLaunch();
@@ -2217,10 +2272,16 @@ function renderSpick() {
 }
 $("spick").onchange = () => { spTouched = true; renderSpick(); renderWizard(); };
 $("sedit").onclick = () => { const id = $("spick").value; if (id && id !== selPreset && !draftDirty) { selPreset = id; draft = null; } tab("modes"); };
-const srvAct = (method, path, body) => srvCall(method, path, body).then(j => { ss = j; renderServer(); srvRefresh(); }).catch(e => { $("serr").hidden = false; $("serr").textContent = e.message; });
+// A server call from a button: the button spins until the manager answers, then a message says it worked (msg) or why not.
+const srvAct = (method, path, body, msg, b) => {
+  if (b) { b.classList.add("busy"); b.disabled = true; }
+  return srvCall(method, path, body).then(j => { ss = j; renderServer(); srvRefresh(); if (msg) say(typeof msg === "function" ? msg(j) : msg); return true; })
+    .catch(e => { $("serr").hidden = false; $("serr").textContent = e.message; say(e.message); return false; })
+    .finally(() => { if (b) { b.classList.remove("busy"); if (ss) renderServer(); } });
+};
 $("sform").addEventListener("input", () => { sDirty = true; });
-$("sinstall").onclick = () => srvAct("POST", "/api/server/install", {});
-$("svalidate").onclick = () => srvAct("POST", "/api/server/install", { validate: true });
+$("sinstall").onclick = () => srvAct("POST", "/api/server/install", {}, j => (j.gameFiles || {}).source === "cs2" ? "Bringing over what Steam changed in your CS2…" : "Updating the server: the bar below shows how far it is.", $("sinstall"));
+$("svalidate").onclick = () => srvAct("POST", "/api/server/install", { validate: true }, "Checking every server file against Steam: the bar below shows how far it is.", $("svalidate"));
 $("wzinstall").onclick = () => $("setgo").focus();
 
 /* Set up the server: where the game files come from, the in-game plugin, then the job's steps with progress.
@@ -2393,23 +2454,23 @@ function confirmPlan(lines) {
 $("sstart").onclick = () => {
   // Start runs the picked gamemode (no gamemodes at all: the profile's old map settings).
   const id = $("spick").value; spTouched = false;
-  if (!id) return srvAct("POST", "/api/server/start");
+  if (!id) return startServer();
   launch(id);
 };
 $("sstop").onclick = () => {
   const on = ((ss && ss.players && ss.players.list) || []).length;
   if (on && !confirmTwice("stop", `${on} player${on === 1 ? " is" : "s are"} on the server: Stop ends it for them. Click Confirm to stop.`)) return;
-  $("sstop").disabled = true; srvAct("POST", "/api/server/stop");
+  stopServer();
 };
 $("scapinst").onclick = () => {
   const cp = (ss && ss.capture) || {};
   if (!cp.installed && !confirmTwice("capinst", "Downloads Metamod and CounterStrikeSharp (about 50 MB, with its .NET runtime) into the server and adds our plugin: chat commands, lineup capture, Go to, trainer, map vote. Click Confirm to install.")) return;
-  srvAct("POST", "/api/server/capture/install");
+  srvAct("POST", "/api/server/capture/install", j => j.capture && j.capture.installed ? "Plugin installed. It loads with the next start." : "", $("scapinst"));
 };
-$("scapon").onchange = () => srvAct("PUT", "/api/server/config", { capture: $("scapon").checked });
-$("scapwho").onchange = () => srvAct("PUT", "/api/server/config", { captureOpen: $("scapwho").value === "all" }).then(() => say(ss.running ? "Saved. Restart the server to apply." : "Saved."));
+$("scapon").onchange = () => srvAct("PUT", "/api/server/config", { capture: $("scapon").checked }, () => ($("scapon").checked ? "In-game plugin on." : "In-game plugin off.") + (ss.running ? " Restart the server to apply." : ""));
+$("scapwho").onchange = () => srvAct("PUT", "/api/server/config", { captureOpen: $("scapwho").value === "all" }).then(ok => ok && say(ss.running ? "Saved. Restart the server to apply." : "Saved."));
 const LEVEL = { player: "Can join", lineups: "Lineups", full: "Full admin" };
-$("sprivate").onchange = () => srvAct("PUT", "/api/server/config", { private: $("sprivate").checked }).then(() => say($("sprivate").checked ? "Private: only people on your list can join." : "Not private: anyone who finds the server can join."));
+$("sprivate").onchange = () => srvAct("PUT", "/api/server/config", { private: $("sprivate").checked }).then(ok => ok && say($("sprivate").checked ? "Private: only people on your list can join." : "Not private: anyone who finds the server can join."));
 const setAdmin = (steamid, name, level) => srvAct("PUT", "/api/server/admins/" + steamid, { name, level });
 const delAdmin = steamid => srvAct("DELETE", "/api/server/admins/" + steamid);
 function renderPeople() {
@@ -2674,6 +2735,7 @@ function renderLaunch() {
   b.textContent = !run ? (ss && ss.running ? "Switch to it" : "Start") : re ? "Restart" : "Reload map";
   b.title = !run ? (ss && ss.running ? "Changes the gamemode and map on the running server; players stay connected (a restart only when it needs more player slots)." : "Start the server with this gamemode")
     : re ? "Some saved changes only apply after a restart: this restarts the server (players are dropped)." : "Some saved changes apply when a map loads: this loads the current map again now (players stay connected).";
+  showJob();
 }
 /* the little button that puts a setting back */
 function resetBtn(st, title, f) {
@@ -2797,15 +2859,19 @@ function rulesNote(j) {
 async function launch(id) {
   if (id === selPreset && draftDirty && !(await savePreset())) return;
   if (id === presetsSt.running && waiting().length && !waiting().some(x => x.restart)) return reloadMap();   // only next-map changes wait
+  if (job && !job.sent) return say(`Wait: the server is ${jobVerb().toLowerCase()}.`);
   $("pmsg").replaceChildren();
+  setJob("start", presetName(id));
   try {
-    ss = await srvCall("POST", "/api/presets/" + encodeURIComponent(id) + "/launch"); renderServer(); await loadPresets();
+    ss = await srvCall("POST", "/api/presets/" + encodeURIComponent(id) + "/launch");
+    if (ss.launch === "switch") job = null; else job.sent = true;
+    renderServer(); await loadPresets();
     say(ss.launch === "switch" ? "Switched to " + presetName(id) + ": changing map, players stay connected." : (ss.launch === "restart" ? "Restarting with " : "Starting ") + presetName(id) + (ss.rejoin ? "… CS2 rejoins when it is up." : "…"));
     renderPresets();
     if (ss.rejoin && ss.connect) gotoConnect(ss.connect.url);
     srvRefresh();
   }
-  catch (e) { $("pmsg").textContent = "Could not start: " + e.message; $("serr").hidden = false; $("serr").textContent = e.message; say("Could not start: " + e.message); }
+  catch (e) { job = null; srvShow(); $("pmsg").textContent = "Could not start: " + e.message; $("serr").hidden = false; $("serr").textContent = e.message; say("Could not start: " + e.message); }
 }
 $("prules").onchange = async () => {
   const p = curPreset(), to = $("prules").value; if (!p || to === p.mode) return;
