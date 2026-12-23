@@ -176,7 +176,7 @@ a.btn[aria-disabled=true]{opacity:.45;pointer-events:none;background:transparent
 #sinfo{margin-top:6px;overflow-wrap:anywhere}.pbar{position:sticky;bottom:-14px;margin:10px -14px -14px;padding:10px 14px;display:flex;align-items:center;gap:6px;background:var(--bg);border-top:1px solid var(--line);z-index:5}.pbar>#pnote{flex:1;color:var(--mute);margin-left:8px}.pbar.dirty{border-top:2px solid var(--acc);background:color-mix(in srgb,var(--acc) 12%,var(--bg))}.pbar.dirty>#pnote{color:var(--acc);font-weight:600}.pbar.dirty>#pnote::before{content:"⚠ "}.pbar[hidden]{display:none}.foldh{cursor:pointer;user-select:none}.foldh::after{content:"▼";order:-1;margin-right:7px;color:var(--ink);font-size:10px}.folded .foldh::after{content:"▶"}.folded>:not(.foldhead){display:none!important}.folded .foldhead:not(h3)>:not(h3){display:none}.cardfold>summary{font:600 13px var(--head);letter-spacing:.08em;color:var(--ink);display:flex;align-items:center;list-style:none;white-space:pre}.cardfold>summary::-webkit-details-marker{display:none}.cardfold>summary::before{content:"// ";color:var(--acc)}.cardfold>summary::after{content:"▶";order:-1;margin-right:7px;color:var(--ink);font-size:10px}.cardfold[open]>summary::after{content:"▼"}
 #sprog{width:100%}
 #inbox{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--mute)}
-.cap{border:1px solid var(--line);border-radius:0;padding:6px;display:flex;flex-direction:column;gap:4px;color:var(--ink);font-size:14px}.cap small{color:var(--mute)}.cap:hover,.cap:focus-within{border-color:var(--acc)}
+.cap{cursor:pointer;border:1px solid var(--line);border-radius:0;padding:6px;display:flex;flex-direction:column;gap:4px;color:var(--ink);font-size:14px}.cap small{color:var(--mute)}.cap:hover,.cap:focus-within{border-color:var(--acc)}
 #tl{max-height:34vh;overflow:auto;display:flex;flex-direction:column;gap:4px;border-top:1px solid var(--line);padding-top:6px}#tl[hidden]{display:none}#tl h2{margin:0}
 #bfold{padding:3px 9px;flex:none}.bc #tl{display:none}
 body:not(.bc) #bar.hastl #scrub{display:none}
@@ -1751,7 +1751,8 @@ function renderInbox() {
     const imp = btn("Import", false, () => route ? importRoute(c, imp) : jmp ? importJump(c) : importCapture(c));
     row.append(imp, btn("Discard", false, () => discardCapture(c.id)));
     if (c.alt) row.append(btn(c.alt.type === "route" ? "It's a route" : isBoost(c.alt) ? "It's a boost" : "It's a skill jump", false, () => swapCapture(c)));
-    w.title = "Shown on its map while the pointer is here. Import keeps that map open.";
+    w.title = "Shown on its map while the pointer is here; a click zooms to it (opening its map). Import keeps that map open.";
+    w.onclick = e => { if (!e.target.closest("button")) lookAtCapture(c); };
     w.onmouseenter = w.onfocusin = () => previewCapture(c);
     w.onmouseleave = w.onfocusout = () => leaveCapture(c);
     w.append(head, row); return w;
@@ -1930,6 +1931,11 @@ function importCapture(c) {
     if (c.map && c.map !== ui.map && (catalog[c.map] || db.maps[c.map])) { useMap(c.map); showMapName(c.map); }
     const l = addThrow(c); discardCapture(c.id); lookAt(l);
   } catch (e) { say("Could not import that capture: " + e.message); }
+}
+/* a click on a capture card: its map opens (when it is another one) and the view moves to it */
+function lookAtCapture(c) {
+  if (c.map && c.map !== ui.map && (catalog[c.map] || db.maps[c.map])) { clearTimeout(capLeave); useMap(c.map); showMapName(c.map); previewCapture(c); }
+  lookAt(c);
 }
 function discardCapture(id) { if (ui.preview && ui.preview.id === id) previewCapture(null); api("/api/inbox/" + encodeURIComponent(id), { method: "DELETE" }).catch(() => {}); inbox = inbox.filter(c => c.id !== id); renderInbox(); }
 /* A newer release on GitHub: a link to its page in the header. Where the manager can install it (Windows), it asks once
@@ -3874,7 +3880,7 @@ function lookAt(n) {
   if (m.radar) [g.pos, g.land, ...(Array.isArray(g.path) ? g.path : [])].forEach(q => { const w = Array.isArray(q) && q.length >= 2 && worldToNorm(m, q); if (w) pts.push(w); });
   if (!pts.length) return;
   const xs = pts.map(q => q[0] * 1000), ys = pts.map(q => q[1] * 1000);
-  const fx = FX[n.type], c = fx && n.land ? (m.radar && Array.isArray(g.land) && worldToNorm(m, g.land)) || n.land : null;
+  const fx = FX[n.type], c = fx ? (m.radar && Array.isArray(g.land) && worldToNorm(m, g.land)) || n.land : null;
   if (c) {
     const R = (n.type === "flash" ? FX.smoke.r : fx.r) * 1000 / ((m.radar ? m.radar.scale : 5) * 1024);
     xs.push(c[0] * 1000 - R, c[0] * 1000 + R); ys.push(c[1] * 1000 - R, c[1] * 1000 + R);

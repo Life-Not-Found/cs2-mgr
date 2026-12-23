@@ -63,6 +63,16 @@ const api = async (method, path, body) => { const r = await fetch(BASE + path, {
   ok(!selLine() && svg().includes("Mirage smoke"), "previewing another capture hides the selected one's details");
   hover("Mirage smoke", "mouseleave");
   ok(selLine(), "and they come back after");
+  // A click on a card (not its buttons) zooms to it; one from another map opens that map first.
+  w.eval('ui.vb = { x: 0, y: 0, s: 1000 }; draw()');
+  hover("Mirage smoke", "mouseenter"); card("Mirage smoke").querySelector("div").click();
+  ok(w.eval("ui.vb.s") < 1000 && w.eval("ui.map") === "de_mirage", "clicking a capture card zooms to it: " + box());
+  await api("POST", "/api/throw", { type: "smoke", map: "de_dust2", name: "Dust smoke", game: { pos: [-500, 1000, 64], land: [-100, 1400, 0] } });
+  w.eval('api("/api/inbox").then(r => r.json()).then(j => { inbox = j; renderInbox(); })'); await until(() => card("Dust smoke"), 3000, "a capture on another map");
+  hover("Dust smoke", "mouseenter"); card("Dust smoke").querySelector("div").click(); hover("Dust smoke", "mouseleave"); await sleep(300);
+  ok(w.eval("ui.map") === "de_dust2" && $("mapsel").value === "de_dust2" && w.eval("ui.vb.s") < 1000, "one from another map opens that map and zooms to it: " + box());
+  const vb = box(); [...card("Dust smoke").querySelectorAll("button")].find(b => b.textContent === "Discard").click();
+  ok(box() === vb, "its buttons do not zoom");
   // The list has a heading per grenade, in a fixed order.
   w.eval('M().lineups = ["he", "molly", "smoke", "flash", "smoke"].map((type, i) => ({ id: "g" + i, name: "n" + i, type, throw: [.1, .1], land: [.2, .2] })); ui_()');
   ok([...$("nades").children].map(e => e.textContent.trim()).join("|") === "Smokes (2)|n2|n4|Flashes (1)|n3|Mollies (1)|n1|HE (1)|n0", "lineups grouped: smokes, flashes, mollies, HE: " + [...$("nades").children].map(e => e.textContent.trim()).join("|"));
