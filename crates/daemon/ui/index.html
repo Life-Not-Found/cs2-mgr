@@ -907,6 +907,8 @@ function draw() {
   const pm = peekMap(); if (pm) return drawPeek(pm);
   const m = M(), p = cur(), v = ui.vb, k = v.s / 1000, r = n => +(n * k).toFixed(2);
   if (ui.lineup !== fxSel.id) { fxSel.id = ui.lineup; fxSel.t0 = performance.now(); }
+  // While a capture is previewed only it is shown in full: the selected lineup or jump steps back like the others.
+  const sel = ui.preview ? null : ui.lineup, selJ = ui.preview ? null : ui.jump;
   const pv = ui.t > 0 ? locate(ui.t) : null, dsteps = pv ? pv.q.slice(0, pv.i + 1).map(e => e.s) : visSteps();
   const inV = l => !p || dsteps.some(s => s.lineups.includes(l.id)), showL = l => inV(l) || (ui.others && !!p);
   const ls = l => {
@@ -933,8 +935,8 @@ function draw() {
       const si = dsteps.map(s => s.lineups.includes(l.id)).lastIndexOf(true);
       if (si >= 0) age = ui.t - (pv.q[si].o + ltime(dsteps[si], l.id));
       if (age === null || age < 0) return;
-    } else if (!(l.id === ui.lineup || (p && stp() && stp().lineups.includes(l.id)))) return;
-    else if (l.id === ui.lineup && l.type === "flash" && !l.cone) {
+    } else if (!(l.id === sel || (p && stp() && stp().lineups.includes(l.id)))) return;
+    else if (l.id === sel && l.type === "flash" && !l.cone) {
       // Just selected: play the burst once.
       const a = (performance.now() - fxSel.t0) / 1000;
       if (a < 1) { age = a; if (!fxSel.raf) fxSel.raf = requestAnimationFrame(() => { fxSel.raf = 0; draw(); }); }
@@ -942,7 +944,7 @@ function draw() {
     h += fxArea(m, l, age, k);
   });
   if (ui.show) m.lineups.filter(showL).forEach(l => {
-    const on = l.id === ui.lineup, c = TC[l.type], lx = l.land[0] * 1000, ly = l.land[1] * 1000, tx = l.throw[0] * 1000, ty = l.throw[1] * 1000;
+    const on = l.id === sel, c = TC[l.type], lx = l.land[0] * 1000, ly = l.land[1] * 1000, tx = l.throw[0] * 1000, ty = l.throw[1] * 1000;
     const st = ls(l);
     h += `<g opacity="${(inV(l) ? 1 : .35) * st.f * (m.lower && levelOf(m, l) !== (low ? "lower" : "upper") ? .25 : 1)}">`;
     if ((on || (p && inV(l))) && (st.f === 1 || st.fly !== undefined)) h += `<line x1="${tx}" y1="${ty}" x2="${lx}" y2="${ly}" stroke="${c}" stroke-width="${r(on ? 3.5 : 2)}" stroke-dasharray="${r(9)} ${r(7)}" opacity="${on ? 1 : .75}"/>
@@ -968,11 +970,11 @@ function draw() {
   h += capturePreview(m, r);
   // Without a play every skill jump and boost shows where it lands, like the lineups; the selected one in full.
   if (ui.show && !p) mapJumps(m).forEach(([j, x, y]) => {
-    if (j.id === ui.jump) return;
+    if (j.id === selJ) return;
     h += `<g class="jumpdot" opacity="${m.lower && levelOf(m, j) !== (low ? "lower" : "upper") ? .25 : 1}"><circle cx="${x}" cy="${y}" r="${r(10)}" fill="#161d26" stroke="var(--acc)" stroke-width="${r(2.5)}"/><use href="#i-${jumpIco(j)}" x="${x - r(8)}" y="${y - r(8)}" width="${r(16)}" height="${r(16)}" style="color:#fff"/></g>`;
   });
-  if (ui.show && jump() && m.radar) h += jumpPreview(m, r, jump());
-  { const n = !pv && ui.show && m.lineups.find(l => l.id === ui.lineup); if (n && n.type === "flash" && n.cone) h += coneHandles(m, n, k); }
+  if (ui.show && selJ && jump() && m.radar) h += jumpPreview(m, r, jump());
+  { const n = !pv && ui.show && m.lineups.find(l => l.id === sel); if (n && n.type === "flash" && n.cone) h += coneHandles(m, n, k); }
   if (ui.pending) h += `<rect x="${ui.pending[0] * 1000 - r(6)}" y="${ui.pending[1] * 1000 - r(6)}" width="${r(12)}" height="${r(12)}" fill="var(--acc)" stroke="#111" stroke-width="${r(2)}"/>`;
   // Player: a dark disc with a coloured ring and number.
   const player = (pa, t, at = "") => {
@@ -1920,13 +1922,13 @@ function importJump(c) {
   if (c.map && c.map !== ui.map && (catalog[c.map] || db.maps[c.map])) { useMap(c.map); showMapName(c.map); }
   snap();
   const m = M(), j = { id: uid(), name: c.name || "", notes: "", game: c.game };
-  m.jumps = (m.jumps || []).concat(j); ui.jump = j.id; save(); ui_(); discardCapture(c.id);
+  m.jumps = (m.jumps || []).concat(j); ui.jump = j.id; save(); ui_(); discardCapture(c.id); lookAt(j);
   say(`${isBoost(j) ? "Boost" : "Jump"} saved. Train it in game with ${trainCmd(m.jumps, j)}.`);
 }
 function importCapture(c) {
   try {
     if (c.map && c.map !== ui.map && (catalog[c.map] || db.maps[c.map])) { useMap(c.map); showMapName(c.map); }
-    addThrow(c); discardCapture(c.id);
+    const l = addThrow(c); discardCapture(c.id); lookAt(l);
   } catch (e) { say("Could not import that capture: " + e.message); }
 }
 function discardCapture(id) { if (ui.preview && ui.preview.id === id) previewCapture(null); api("/api/inbox/" + encodeURIComponent(id), { method: "DELETE" }).catch(() => {}); inbox = inbox.filter(c => c.id !== id); renderInbox(); }
@@ -3864,13 +3866,15 @@ function fitView(x0, y0, x1, y1) {
   const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2 - (top - bot) / 2 * k;   // the clear area's centre is off the element's centre
   ui.vb = { s, x: cx - s / 2, y: cy - s / 2 }; draw();
 }
-$("look").onclick = () => {
-  const n = nade(); if (!n) return;
-  const pts = [n.throw, n.land], m = M();
-  if (n.game && Array.isArray(n.game.path) && m.radar) n.game.path.forEach(q => { const w = worldToNorm(m, q); if (w) pts.push(w); });
+$("look").onclick = () => { const n = nade(); if (n) lookAt(n); };
+/* the view on a lineup (throw, landing, flight) or a skill jump or boost (start, landing, the way there) */
+function lookAt(n) {
+  const m = M(), g = n.game || {}, pts = n.throw && n.land ? [n.throw, n.land] : [];
+  if (m.radar) [g.pos, g.land, ...(Array.isArray(g.path) ? g.path : [])].forEach(q => { const w = Array.isArray(q) && q.length >= 2 && worldToNorm(m, q); if (w) pts.push(w); });
+  if (!pts.length) return;
   const xs = pts.map(q => q[0] * 1000), ys = pts.map(q => q[1] * 1000);
   fitView(Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys));
-};
+}
 function addThrow(j) {
   const ok = v => Array.isArray(v) && v.length === 2 && v.every(Number.isFinite);
   const w = a => Array.isArray(a) && a.length >= 2 ? worldToNorm(M(), a) : null;

@@ -53,6 +53,16 @@ const api = async (method, path, body) => { const r = await fetch(BASE + path, {
   w.eval('useMap("de_dust2"); showMapName("de_dust2")');
   hover("Mirage flash", "mouseenter"); click("Mirage flash", "Import");
   ok(w.eval("ui.map") === "de_mirage" && $("mapsel").value === "de_mirage" && w.eval("M().lineups.length") === 1 && !w.eval("ui.preview"), "importing a lineup stays on its map");
+  ok(box() !== "0 0 1000 1000" && w.eval("ui.vb.s") < 1000, "and the view moves to the imported lineup: " + box());
+  // Previewing another capture: the selected lineup steps back (no throw line, no selected ring), only the preview is in full.
+  await api("POST", "/api/throw", { type: "smoke", map: "de_mirage", name: "Mirage smoke", game: { pos: [200, 200, 0], land: [300, 300, 0] } });
+  w.eval('api("/api/inbox").then(r => r.json()).then(j => { inbox = j; renderInbox(); })'); await until(() => card("Mirage smoke"), 3000, "another capture");
+  const selLine = () => /<line[^>]*stroke="#f5e663"/.test(svg());
+  ok(w.eval("!!ui.lineup") && selLine(), "the imported flash is selected, its throw line drawn");
+  hover("Mirage smoke", "mouseenter");
+  ok(!selLine() && svg().includes("Mirage smoke"), "previewing another capture hides the selected one's details");
+  hover("Mirage smoke", "mouseleave");
+  ok(selLine(), "and they come back after");
   // The list has a heading per grenade, in a fixed order.
   w.eval('M().lineups = ["he", "molly", "smoke", "flash", "smoke"].map((type, i) => ({ id: "g" + i, name: "n" + i, type, throw: [.1, .1], land: [.2, .2] })); ui_()');
   ok([...$("nades").children].map(e => e.textContent.trim()).join("|") === "Smokes (2)|n2|n4|Flashes (1)|n3|Mollies (1)|n1|HE (1)|n0", "lineups grouped: smokes, flashes, mollies, HE: " + [...$("nades").children].map(e => e.textContent.trim()).join("|"));
