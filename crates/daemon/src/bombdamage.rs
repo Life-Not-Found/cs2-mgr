@@ -3,8 +3,9 @@
 //! per bomb site its box and the value where the damage is exactly 100, a grid of points (10 units apart, a few units
 //! over the floor) and per point and site a 4-byte value whose low 16 bits give the damage. The damage depends only on
 //! where the player stands and on which site the bomb is, not where in the site (measured with bots). The formula is the
-//! server's own (libserver.so, the function that reads these values): see `damage`. The other 16 bits are two angles
-//! (the blast's direction), not used here.
+//! server's own (libserver.so, the function that reads these values): see `damage`. The other 16 bits are the yaw
+//! and pitch (bytes, / 255 * 360) of the pressure wave's direction there; the plugin turns the damage by how the player
+//! faces it (BombView.cs Felt).
 //!
 //! GET /api/bombdamage/{map} serves the points and the damage of each per site; the plugin draws it (BombView.cs).
 
@@ -25,6 +26,8 @@ pub struct Data {
     pub points: Vec<[i16; 3]>,
     /// Per site, the damage at each point (0-255, the game clamps it to a byte).
     pub damage: Vec<Vec<u8>>,
+    /// Per site, the wave's yaw and pitch byte at each point (two bytes a point).
+    pub dirs: Vec<Vec<u8>>,
 }
 
 /// The server's formula (libserver.so): 0 = right by the bomb, exactly 100; up to 1800 the damage is 100 * at100 / v;
@@ -142,7 +145,8 @@ pub fn parse(file: &[u8]) -> Result<Data, String> {
         })
         .collect();
     let damage = (0..k).map(|s| (0..n).map(|i| damage(u16_at(values, (s * n + i) * 4).unwrap_or(0), sites[s].at100)).collect()).collect();
-    Ok(Data { sites, points, damage })
+    let dirs = (0..k).map(|s| (0..n).flat_map(|i| values.get((s * n + i) * 4 + 2..(s * n + i) * 4 + 4).unwrap_or(&[0, 0]).to_vec()).collect()).collect();
+    Ok(Data { sites, points, damage, dirs })
 }
 
 // ------------------------------------------------------------------ vpk
@@ -279,7 +283,8 @@ fn base64(b: &[u8]) -> String {
 }
 
 /// `{ map, sites: [{ mins, maxs, at100 }], points: base64 of int16 x y z per point, damage: [base64 of one byte per
-/// point, per site] }`. Site 0 is A, 1 is B (the order of the file, as the game's).
+/// point, per site], dirs: [base64 of the wave's yaw and pitch byte per point, per site] }`. Site 0 is A, 1 is B (the
+/// order of the file, as the game's).
 pub fn to_json(map: &str, d: &Data) -> Value {
     let sites: Vec<Value> = d.sites.iter().map(|site| json!({ "mins": site.mins, "maxs": site.maxs, "at100": site.at100 })).collect();
     let pts: Vec<u8> = d.points.iter().flat_map(|p| p.iter().flat_map(|c| c.to_le_bytes())).collect();
@@ -288,6 +293,7 @@ pub fn to_json(map: &str, d: &Data) -> Value {
         "sites": sites,
         "points": base64(&pts),
         "damage": d.damage.iter().map(|v| base64(v)).collect::<Vec<_>>(),
+        "dirs": d.dirs.iter().map(|v| base64(v)).collect::<Vec<_>>(),
     })
 }
 
@@ -333,5 +339,6 @@ mod tests {
         // Measured with bots: 166 at 1425 705 135 from A (lookup point 36 over the feet picks the same point there).
         let i = d.points.iter().position(|p| *p == [1425, 705, 135]).unwrap();
         assert_eq!(d.damage[0][i], 166);
+        assert_eq!(d.dirs[0].len(), 2 * d.points.len());
     }
 }

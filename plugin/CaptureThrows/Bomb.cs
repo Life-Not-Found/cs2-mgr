@@ -23,6 +23,7 @@ public partial class CaptureThrowsPlugin
   private const float BombHold = 3600f;   // seconds the blow time is kept ahead
   private uint? _bomb;   // entity index of the bomb /bomb planted
   private Timer? _bombHold;
+  private int _bombUnsent = -1;   // the exploding bomb's entity: sent to nobody
   private const float BlastSeconds = 5f;   // god mode stays off this long after /explode
   private float _blastUntil;   // server time the last /explode's blast is over
   private ulong _blastFor;   // SteamID of whoever typed /explode: their god mode is off until _blastUntil (Rules.cs GodFor); 0 = nobody's
@@ -38,13 +39,18 @@ public partial class CaptureThrowsPlugin
       var god = GodOutsideBlast(p!);
       p!.PrintToChat(Tag + (ExplodeBomb(p) ?? (god ? $"Bomb going off: your god mode is off for {BlastSeconds:0} s." : "Bomb going off.")));
     }));
-    RegisterListener<Listeners.OnMapEnd>(() => { _bomb = null; _bombHold?.Kill(); _bombHold = null; _blastUntil = 0; _blastFor = 0; });
+    RegisterListener<Listeners.OnMapEnd>(() => { _bomb = null; _bombHold?.Kill(); _bombHold = null; _blastUntil = 0; _blastFor = 0; _bombUnsent = -1; });
+    RegisterListener<Listeners.CheckTransmit>(infos =>
+    {
+      if (_bombUnsent < 0) return;
+      foreach (var (info, _) in infos) info.TransmitEntities.Remove(_bombUnsent);
+    });
     RegisterEventHandler<EventPlayerHurt>((e, _) =>
     {
       if (Blasting && e.Userid is { IsValid: true } h && h.PlayerPawn.Value is { IsValid: true } hp && hp.AbsOrigin is { } at)
       {
-        var predicted = _grid?.Map == Server.MapName && OurBomb()?.AbsOrigin is { } c4 ? _grid.At(SiteOf(_grid, c4), at) : null;
-        var (before, msg) = (_blastHp.GetValueOrDefault(h.Slot), $"[CaptureThrows] bomb hurt slot {h.Slot} weapon {e.Weapon} at {at.X:0} {at.Y:0} {at.Z:0} health {e.DmgHealth} armor {e.DmgArmor} predicted {predicted?.ToString() ?? "-"}");
+        var predicted = _grid?.Map == Server.MapName && OurBomb()?.AbsOrigin is { } c4 ? _grid.Felt(SiteOf(_grid, c4), at, hp.EyeAngles, IsDucked(hp)) : null;
+        var (before, msg) = (_blastHp.GetValueOrDefault(h.Slot), $"[CaptureThrows] bomb hurt slot {h.Slot} weapon {e.Weapon} at {at.X:0} {at.Y:0} {at.Z:0} health {e.DmgHealth} armor {e.DmgArmor} eyes {hp.EyeAngles.X:0.0} {hp.EyeAngles.Y:0.0} crouched {IsDucked(hp)} predicted {predicted?.ToString() ?? "-"} move {hp.MoveType} column {(OurBomb()?.AbsOrigin is { } c4b ? Column(SiteOf(_grid!, c4b), at) : "")}");
         Server.NextFrame(() => Console.WriteLine(msg + (hp.IsValid ? $" lost {before - hp.Health} of {before}" : "")));
       }
       if (Blasting && e.Weapon == "planted_c4" && e.Userid is { IsValid: true, IsBot: false } v)
@@ -103,12 +109,41 @@ public partial class CaptureThrowsPlugin
         Console.WriteLine($"[CaptureThrows] bomb floor: none {none}, over the floor by: " + string.Join(" ", hist.Select(h => $"{h.Key}:{h.Value}")));
         return;
       }
-      if (a == "explode") { Console.WriteLine("[CaptureThrows] bomb: " + (ExplodeBomb(null) ?? "going off")); return; }
+      if (a == "explode")
+      {
+        // css_cs2m_bomb explode [slot]: as if that player typed /explode (their god mode off for the blast)
+        var by = i.ArgCount > 2 && int.TryParse(i.GetArg(2), out var slot) ? Utilities.GetPlayerFromSlot(slot) : null;
+        Console.WriteLine("[CaptureThrows] bomb: " + (ExplodeBomb(by is { IsValid: true } ? by : null) ?? "going off"));
+        return;
+      }
+      if (a == "arrows") { ArrowsTest(Enumerable.Range(2, Math.Max(0, i.ArgCount - 2)).Select(k => i.GetArg(k).ToLowerInvariant()).ToArray()); return; }
+      // css_cs2m_bomb float slot on|off: noclip (holds a player in the air), or walking again
+      if (a == "float" && i.ArgCount > 3 && Utilities.GetPlayerFromSlot(int.Parse(i.GetArg(2))) is { IsValid: true } fl && AlivePawn(fl) is { } fp)
+      {
+        SetMove(fp, i.GetArg(3) == "on" ? MoveType_t.MOVETYPE_NOCLIP : MoveType_t.MOVETYPE_WALK);
+        Console.WriteLine($"[CaptureThrows] bomb float: slot {fl.Slot} {fp.MoveType}");
+        return;
+      }
+      // css_cs2m_bomb face slot x y z pitch yaw: puts a player (bots and people) there, looking that way
+      if (a == "face" && i.ArgCount > 7 && Utilities.GetPlayerFromSlot(int.Parse(i.GetArg(2))) is { IsValid: true } who && AlivePawn(who) is { } wp)
+      {
+        var f = Enumerable.Range(3, 5).Select(k => float.Parse(i.GetArg(k), System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+        wp.Teleport(new Vector(f[0], f[1], f[2]), new QAngle(f[3], f[4], 0), new Vector(0, 0, 0));
+        Console.WriteLine($"[CaptureThrows] bomb face: slot {who.Slot} at {f[0]} {f[1]} {f[2]} looking {f[3]} {f[4]}");
+        return;
+      }
       Console.WriteLine("[CaptureThrows] bomb: " + (a == "off" ? (RemoveBomb() ? "removed" : "none") : PlantBomb(a == "b", null) ?? "planted"));
       if (a != "off") FetchGrid(() => Console.WriteLine($"[CaptureThrows] bomb damage data: {(_grid?.Map == Server.MapName ? $"{_grid.Points.Length / 3} points, {_grid.Sites.Count} sites" : "none")}"));
       if (OurBomb() is { } b)
         Console.WriteLine($"[CaptureThrows] bomb at {b.AbsOrigin} site {b.BombSite} ticking {b.BombTicking} blows in {b.C4Blow - Server.CurrentTime:0} s exploded {b.HasExploded} rules planted {(Rules() && _rules!.BombPlanted)}");
     });
+  }
+
+  /// <summary>Test: the grid points in the 10-unit column at these feet, low to high, as z:side-on damage.</summary>
+  private string Column(int site, Vector feet)
+  {
+    if (_grid?.Map != Server.MapName || !_grid.Cols.TryGetValue(((int)Math.Floor(feet.X / 10), (int)Math.Floor(feet.Y / 10)), out var list)) return "none";
+    return string.Join(" ", list.OrderBy(i => _grid.Points[i * 3 + 2]).Select(i => $"{_grid.Points[i * 3]},{_grid.Points[i * 3 + 1]},{_grid.Points[i * 3 + 2]}:{_grid.Damage[site][i]}"));
   }
 
   private CPlantedC4? OurBomb() => _bomb is { } i && Utilities.GetEntityFromIndex<CPlantedC4>((int)i) is { IsValid: true } c && c.DesignerName == "planted_c4" ? c : null;
@@ -134,6 +169,7 @@ public partial class CaptureThrowsPlugin
     if ((spot ?? SiteCenter(siteB)) is not { } c) return $"This map has no bomb site {(siteB ? "B" : "A")}.";
     var at = GroundAt(c.X, c.Y, c.Z + 64, 800) ?? new[] { c.X, c.Y, c.Z };
     RemoveBomb();
+    _bombUnsent = -1;
     var bomb = Utilities.CreateEntityByName<CPlantedC4>("planted_c4");
     if (bomb == null) return "Could not make a bomb.";
     bomb.Teleport(new Vector(at[0], at[1], at[2]), new QAngle(0, 0, 0), new Vector(0, 0, 0));
@@ -148,7 +184,7 @@ public partial class CaptureThrowsPlugin
     if (Rules()) { _rules!.BombPlanted = true; _rules.BombDefused = false; }
     var e = new EventBombPlanted(true) { Site = SiteEntity(siteB) };
     if (by != null) e.Userid = by;
-    e.FireEvent(false);
+    e.FireEvent(true);   // to server plugins only: on a client it starts the music kit's bomb-planted music, one more every /bomb
     _bombHold?.Kill();
     _bombHold = AddTimer(30f, HoldBomb, TimerFlags.REPEAT | TimerFlags.STOP_ON_MAPCHANGE);
     return null;
@@ -177,11 +213,15 @@ public partial class CaptureThrowsPlugin
       ApplyRules(p, false);
       if (p.PlayerPawn.Value is { IsValid: true } pw) _blastHp[p.Slot] = pw.Health;
     }   // by's god off now, not at the next half second
+    // Players are no longer sent the bomb: a client that sees under 10 s left plays the music kit's ten-second warning
+    // (client-side, m_bTenSecWarning), one more on top every /explode. The blast, its damage and effects are the server's.
+    _bombUnsent = (int)b.Index;
     b.C4Blow = Server.CurrentTime;
     Utilities.SetStateChanged(b, "CPlantedC4", "m_flC4Blow");
     AddTimer(BlastSeconds + 0.05f, () =>
     {
       _bomb = null;
+      _bombUnsent = -1;
       foreach (var p in Utilities.GetPlayers())
       {
         if (!p.IsValid) continue;
