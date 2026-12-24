@@ -233,7 +233,7 @@ public partial class CaptureThrowsPlugin
       {
         var hp = pawn.Health;
         var what = dm == 0 ? "safe here" : dm >= hp ? "kills you" : $"{hp - dm} health left";
-        html = $"Bomb on {name}: <font color='{BandHtml[Band(dm)]}'>{dm} damage</font> <font color='#aaa'>({what}, no armor)</font>";
+        html = $"Bomb on {name}: <font color='{BandHtml[Band(dm)]}'>{dm} damage</font> <font color='#aaa'>({what})</font>";
       }
       p.PrintToCenterHtml(html, 1);
     }
