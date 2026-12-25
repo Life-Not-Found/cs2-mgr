@@ -34,7 +34,7 @@ that installs, runs and trains you on them.
 - Practice commands: `/noclip`, `/god`, `/bot`, `/boost`, `/clear`, `/last` and more. `/menu` lists them all.
 
 **Tools**
-- Crosshair maker (reads and writes CS2 share codes), viewmodel editor and key binds.
+- Crosshair maker (reads and writes CS2 share codes), viewmodel editor (shows CS2's own weapons and hands once the server is set up) and key binds for every in-game command.
 
 ## Get started
 
@@ -93,7 +93,7 @@ Friends outside your home network need UDP port 27015 forwarded on your router a
 ## What has been tested
 
 - **Linux (NixOS)**: used regularly with a real server.
-- **Windows**: GitHub builds and tests the exe on Windows, but it has only been used under Wine so far. Reports are welcome.
+- **Windows**: GitHub builds and tests the exe on Windows. Setting up and running a real server was tried in a Windows 11 virtual machine with an earlier version. Reports are welcome.
 - Arch and other distributions: not tested.
 
 ## New versions
