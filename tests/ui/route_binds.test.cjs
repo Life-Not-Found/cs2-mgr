@@ -56,7 +56,7 @@ const api = async (method, path, body) => { const r = await fetch(BASE + path, {
   ok($("bdlist").querySelectorAll("input").length >= 8 && $("bdcopy").disabled, "the binds card lists the commands; nothing to copy yet");
   // Every command of the plugin's own /menu is in the page's list and, unless it needs something typed after it, in the key binds
   const cs = require("fs").readFileSync(require("path").join(__dirname, "../../plugin/CaptureThrows/Help.cs"), "utf8");
-  const cmds = [...cs.matchAll(/^    new\("\w+", "([^"]+)"(?:.*Alias: "([^"]+)")?/gm)].map(m => [m[1], m[2]]), typed = ["name", "rcon", "l"];
+  const cmds = [...cs.matchAll(/^    new\("\w+", "([^"]+)"(?:.*Alias: "([^"]+)")?/gm)].map(m => [m[1], m[2]]), typed = ["name", "rcon", "l", "team", "start"];
   const table = [...w.document.querySelectorAll("table.cmds code")].map(c => c.textContent).join(" , ").replace("/train smokes|flashes|mollies|he", "/train smokes , /train flashes , /train mollies , /train he") + " ";
   const noRow = cmds.flat().filter(c => c && !new RegExp("/" + c + "[ ,|]").test(table)), bound = w.eval("BINDS.map(b => b[0].slice(4))");
   const noKey = cmds.filter(([n, a]) => !typed.includes(n) && !bound.some(b => [n, a].includes(b) || b.startsWith(n + " "))).map(c => c[0]);

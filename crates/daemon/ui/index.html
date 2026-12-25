@@ -84,6 +84,15 @@ input[type=color]{width:42px;height:26px;padding:1px}
 label.inl{flex-direction:row;align-items:center;gap:6px;font-size:12px;white-space:nowrap;min-width:0}label.inl select{flex:1;min-width:0}#sfrcard .row>label.inl{flex:1}
 #bdlist{display:grid;grid-template-columns:1fr 1fr;gap:3px 12px}#bdlist h2{grid-column:1/-1;margin:8px 0 2px}label.bind{flex-direction:row;align-items:center;gap:6px;font-size:12px}label.bind span{flex:1;color:var(--ink);font-size:12px}label.bind input{width:5.5em;text-align:center;font:12px var(--mono);padding:2px 4px}
 .opts{gap:6px 16px}
+#toursum{margin-left:6px}.tseed{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(330px,100%),1fr));gap:6px}.tseed li{display:flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--floor);padding:5px 6px 5px 10px}.tseed .n{color:var(--mute);font:500 12px var(--mono);min-width:1.6em}
+.tseed .t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.tseed b,.tseed input{font:600 15px var(--head)}.tseed input{border-color:transparent;padding:0 4px;margin-left:-5px}.tseed input:hover,.tseed input:focus{border-color:var(--line)}.tseed .pl{display:flex;flex-wrap:wrap;gap:2px 10px;font-size:12px;color:var(--mute)}.tseed .x{border:0;padding:0 3px;color:var(--mute)}.tseed button:disabled{opacity:.3}
+.brk{display:flex;gap:30px;overflow-x:auto;padding-bottom:6px;align-items:stretch}.brk .half{display:flex;flex-direction:column;gap:14px}.brk .side{display:flex;flex:1}.brk .rnd{display:flex;flex-direction:column;width:196px;flex:none}.brk .fin{justify-content:center;display:flex}
+.brk h4{margin:0 14px 4px 0;font:600 11px var(--head);letter-spacing:.06em;text-transform:uppercase;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.brk .ms{flex:1;display:flex;flex-direction:column}.brk .mw{flex:1;display:flex;align-items:center;position:relative;padding:4px 14px 4px 0}
+.brk .rnd:not(:last-child) .mw::after{content:"";position:absolute;right:7px;width:7px;top:50%;border-top:1px solid var(--line)}.brk .rnd.pair .mw::after{height:50%;border-right:1px solid var(--line)}.brk .rnd.pair .mw:nth-child(even)::after{top:auto;bottom:50%;border-top:0;border-bottom:1px solid var(--line)}
+.brk .rnd:not(:first-child) .mw::before{content:"";position:absolute;left:-7px;width:7px;top:50%;border-top:1px solid var(--line)}.brk .mw.skip{visibility:hidden}
+.brk .m{width:100%;padding:0;text-align:left;background:var(--floor);display:block;position:relative;font-size:13px;cursor:default}.brk .m.can{cursor:pointer}.brk .m:not(.can):hover{border-color:var(--line)}.brk .m.now,.brk .m.now:hover{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}
+.brk .s{display:flex;gap:6px;padding:3px 7px;align-items:baseline}.brk .s+.s{border-top:1px solid var(--line)}.brk .s i{font:500 10px var(--mono);color:var(--mute);width:1.7em}.brk .s span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.brk .s b{font:600 13px var(--mono)}.brk .s.win{font-weight:600;color:var(--acc)}.brk .s.lost,.brk .s.open{color:var(--mute)}
+.tnow{border-left:3px solid var(--acc);padding:4px 10px;font-size:15px}.tnow b{font-family:var(--head)}
 .q{width:17px;height:17px;padding:0;font:600 10px/1 var(--mono);color:var(--mute);margin-left:5px;flex:none;display:inline-flex;align-items:center;justify-content:center;vertical-align:1px;text-transform:none;letter-spacing:0}
 .q:hover,.q:focus-visible{color:var(--acc);border-color:var(--acc)}
 #tip{position:fixed;z-index:50;max-width:320px;background:var(--solid);border:1px solid var(--acc);padding:6px 9px;font:12px/1.45 var(--font);color:var(--ink);pointer-events:none;box-shadow:0 4px 14px #0008;white-space:pre-line}
@@ -362,6 +371,14 @@ body:not([data-tab=playbook]) .grip{display:none!important}
     <div id="swait" class="row" hidden><span id="swaitt" class="grow"></span><button id="swaitm" title="Loads the current map again so the saved changes apply; players stay connected">Reload map</button><button id="swaitr" title="Restarts the server; players are dropped">Restart</button></div>
     <div id="serr" hidden></div>
   </section>
+  <section class="card wide" id="tourcard" data-fold hidden>
+    <h3>Tournament <span id="toursum" class="mute small"></span> <button type="button" class="q" data-tip="Players sign up in chat with /join. It starts by itself once everyone on the server is in and the teams are full; Start does not wait: everyone on a side plays, spectators who did not sign up stay out. A team is out after its second loss. Matches are played one after another. Click a match to set or correct its winner.">?</button></h3>
+    <div id="tournow" class="tnow" role="status" hidden></div>
+    <ol id="tourteams" class="tseed"></ol>
+    <div id="toursolo" class="row small"></div>
+    <div id="tourbrk" class="brk" tabindex="0" aria-label="Bracket"></div>
+    <div class="row"><button id="tourstart" class="primary">Start</button><button id="tourshuf" title="Draws the order of the teams">Shuffle seeding</button><button id="tourdraw" title="Puts everyone without a team into one now, so you can seed the teams">Draw teams</button><span class="grow"></span><button id="tourend">End tournament</button></div>
+  </section>
   <div class="scol" id="scolL">
   <section class="card" id="sdock">
     <details id="sconsole" open><summary>Console</summary>
@@ -427,7 +444,8 @@ body:not([data-tab=playbook]) .grip{display:none!important}
         <tr><th colspan="2">Bots</th></tr><tr><td><code>/bot</code></td><td>enemy bot on your spot with your weapon, which it does not fire (Settings, Bots: whether you can kill it, and its respawn time)</td></tr><tr><td><code>/kickbot, /k [all]</code></td><td>kick the bot you aim at, or every bot you placed</td></tr><tr><td><code>/crouch [all]</code></td><td>crouch or stand the bot you aim at, or all</td></tr><tr><td><code>/boost</code></td><td>a crouched bot where you look: get on its head and jump, and it stands up under you; looking down: right under you</td></tr><tr><td><code>/boost stand</code></td><td>a boost bot that stands and stays standing</td></tr><tr><td><code>/boost crouch</code></td><td>a boost bot that stays crouched</td></tr><tr><td><code>/flashbot [off]</code></td><td>admins, training a flash: a bot where you stand, looking where you look, that the flash must blind; off: none</td></tr>
         <tr><th colspan="2">Trainer</th></tr><tr><td><code>/train</code></td><td>on/off: land each grenade lineup, map after map</td></tr><tr><td><code>/train smokes|flashes|mollies|he</code></td><td>on/off: the same with only that grenade's lineups (<code>/train grenades</code> = HE); <code>/train lineups</code>: every grenade again</td></tr><tr><td><code>/train wall</code></td><td>on/off: the wallbangs, kill the bot through the wall (the circle shows where) (also <code>/train wallbangs</code>); easy: on the spot, aimed, circle, walls; medium: on the spot, circle; hard: near the spot, nothing</td></tr><tr><td><code>/adjust</code></td><td>wallbang trainer, admins: walls on, stand where you like and spray the bot, <code>/s</code> keeps your last spray that hit it (<code>/undo</code> brings the old one back)</td></tr><tr><td><code>/hint</code></td><td>on hard how to throw it, then the spot, then the aim; on medium the aim</td></tr><tr><td><code>/train reset</code></td><td>back on the spot and aim</td></tr><tr><td><code>/n, /next</code></td><td>next one</td></tr><tr><td><code>/train easy|medium|hard</code></td><td>spot and aim given, only the spot, or neither</td></tr>
         <tr><th colspan="2">Skill jumps and boosts</th></tr><tr><td><code>/train jumps</code></td><td>on/off: make each of the map's skill jumps, back to the start after every try</td></tr><tr><td><code>/train boosts</code></td><td>the same for the map's boosts, with a bot in your teammate's place</td></tr><tr><td><code>/s</code></td><td>the last try you made replaces the recording (admins)</td></tr><tr><td><code>/undo</code></td><td>back to the recording it replaced; again: the newer one (admins)</td></tr><tr><td><code>/train easy, medium, hard</code></td><td>jumps and boosts: a trail to follow and a green circle at the end, only the circle, or nothing; <code>/train jumps hard</code> sets one without starting it: lineups, wallbangs, jumps and boosts each keep their own, <code>/train mode</code> shows them</td></tr><tr><td><code>/jumps, /boosts</code></td><td>this map's skill jumps or boosts, numbered; <code>/train jumps 2</code> or <code>/train boosts 2</code> starts at one</td></tr>
-        <tr><th colspan="2">Maps</th></tr><tr><td><code>/map</code></td><td>the playlist; <code>/map 2</code>, <code>/map mirage</code> or <code>/map next</code> starts a vote (<code>!yes</code> / <code>!no</code>, 20 s; admins: <code>-f</code> changes now)</td></tr><tr><td><code>/round</code></td><td>a round with normal times (3 s freeze, 1:55) to time things; restarts in 10 s (<code>/c</code> cancels; alone or admins with <code>-f</code>: now), then back to the gamemode&#39;s round</td></tr><tr><td><code>/ready</code></td><td>Versus gamemode: ready for a series; in 1v1 the first two ready players play, from 2v2 on the players ready on your side are your team; the teams pick the maps in turns (teammates vote, a tie is drawn) by their pictures (A / D, USE) or number (<code>!3</code>), a draw decides the order; while it runs: its maps and the score (an admin&#39;s <code>/c</code> stops it); alone: <code>/ready bot</code>, then <code>/ready win</code> or <code>/ready lose</code> skips a map</td></tr>
+        <tr><th colspan="2">Maps</th></tr><tr><td><code>/map</code></td><td>the playlist; <code>/map 2</code>, <code>/map mirage</code> or <code>/map next</code> starts a vote (<code>!yes</code> / <code>!no</code>, 20 s; admins: <code>-f</code> changes now)</td></tr><tr><td><code>/round</code></td><td>a round with normal times (3 s freeze, 1:55) to time things; restarts in 10 s (<code>/c</code> cancels; alone or admins with <code>-f</code>: now), then back to the gamemode&#39;s round</td></tr>
+        <tr><th colspan="2">Versus</th></tr><tr><td><code>/ready</code></td><td>Versus gamemode: ready for a series; in 1v1 the first two ready players play, from 2v2 on the players ready on your side are your team; the teams pick the maps in turns (teammates vote, a tie is drawn) by their pictures (A / D, USE) or number (<code>!3</code>, <code>!0</code> for a random one), a draw decides the order; while it runs: its maps and the score (an admin&#39;s <code>/c</code> stops it); when someone leaves the players vote on waiting, playing on or giving up; in a tournament the same as <code>/join</code>; alone: <code>/ready bot</code>, then <code>/ready win</code> or <code>/ready lose</code> skips a map</td></tr><tr><td><code>/join [team]</code></td><td>tournament: sign up, or join a team (its number or part of its name); starts by itself once everyone is in</td></tr><tr><td><code>/team &lt;name&gt;</code></td><td>tournament: make a team others can join</td></tr><tr><td><code>/leave</code></td><td>tournament: take your sign-up back</td></tr><tr><td><code>/bracket</code></td><td>tournament: who plays now and next, who has a loss, who is out</td></tr><tr><td><code>/start [bots]</code></td><td>tournament, admins: start without waiting for the rest (spectators who did not sign up stay out), or go on after a match was stopped; alone: <code>/start bots</code></td></tr>
         <tr><th colspan="2">Admin</th></tr><tr><td><code>/rcon &lt;command&gt;</code></td><td>a server command (full admins)</td></tr>
       </table></details>
   </section>
@@ -2073,6 +2091,7 @@ async function connectServer() {
     es.addEventListener("change", e => changedCapture(JSON.parse(e.data)));
     es.addEventListener("jump", e => replacedJump(JSON.parse(e.data)));
     es.addEventListener("lineup", e => replacedLineup(JSON.parse(e.data)));
+    es.addEventListener("tournament", e => { const t = JSON.parse(e.data); if (t.error) say(t.error); else drawTour(t); });
     es.addEventListener("discard", e => { if (ui.preview && ui.preview.id === e.data) previewCapture(null); inbox = inbox.filter(c => c.id !== e.data); renderInbox(); });
     moveMediaToManager();
   } catch (e) { /* not served by the daemon: browser-only mode */ }
@@ -2233,6 +2252,8 @@ function renderServer() {
   $("ssession").textContent = ss.running && s ? [s.presetName || "no gamemode", s.mapTitle || s.map].filter(Boolean).join(" · ") : "";
   $("snext").hidden = !(ss.running && s && s.playlist);
   renderQueue(ss.running && s && s.playlist ? s : null);
+  const tk = ss.running && s ? s.presetId + "|" + s.map : "";
+  if (tk !== drawTour.key) { drawTour.key = tk; if (tk) srvCall("GET", "/api/tournament").then(drawTour).catch(() => { drawTour.key = ""; }); else $("tourcard").hidden = true; }
   $("saddr").textContent = ss.connect.console.replace(/^connect /, "");
   $("sinfo").textContent = `${{ windows: "Windows", linux: "Linux", macos: "macOS" }[ss.platform.os] || ss.platform.os}${ss.platform.distro ? " / " + ss.platform.distro : ""}.` + ((ss.gameFiles || {}).source === "cs2" ? "" : ` SteamCMD: ${ss.steamcmd.found || "not found, the manager will download it"}.`);
   const gfs = (ss.gameFiles || {}).source === "cs2";
@@ -2696,7 +2717,7 @@ function draftNote() {
 function changedDraft() {
   const p = curPreset(), m = p && modeOf(p); if (!p || !draft) return false;
   const pick = (o, k) => o && o[k], keys = (a, b) => [...new Set([...Object.keys(a || {}), ...Object.keys(b || {})])], def = k => { const st = m && m.settings.find(x => x.id === k); return st ? st.default : undefined; };
-  const val = (o, k) => pick(o, k) === undefined ? def(k) : o[k], pl = x => { x = x || {}; return J([(x.maps || []).map(e => e.map), !!x.shuffle, x.minutes || 0, x.matchEnd !== false, x.vote !== false, !!x.draft, x.voteSeconds || 25, x.teamSize || 1, x.bestOf || 3]); };
+  const val = (o, k) => pick(o, k) === undefined ? def(k) : o[k], pl = x => { x = x || {}; return J([(x.maps || []).map(e => e.map), !!x.shuffle, x.minutes || 0, x.matchEnd !== false, x.vote !== false, !!x.draft, x.voteSeconds || 25, x.teamSize || 1, x.bestOf || 3, !!x.randomMaps, x.waitMinutes || 3, !!x.tournament, x.finalBestOf || 3, !!x.secondFinal, !!x.randomTeams]); };
   return draft.name.trim() !== p.name || (draft.gameAlias || null) !== (p.gameAlias || null) || (draft.maxPlayers || null) !== (p.maxPlayers || null) || keys(draft.values, p.values).some(k => J(val(draft.values, k)) !== J(val(p.values, k)))
     || keys(draft.overrides, p.overrides).some(k => J(pick(draft.overrides, k)) !== J(pick(p.overrides, k)))
     || J(cmdLines(draft.commands)) !== J(p.commands || []) || pl(draft.playlist) !== pl(p.playlist);
@@ -2708,7 +2729,7 @@ function renderPresetForm() {
   if (!p) return;
   const m = modeOf(p);
   if (!draft) {
-    draft = { name: p.name, gameAlias: p.gameAlias || null, maxPlayers: p.maxPlayers || null, values: clone(p.values), overrides: clone(p.overrides || {}), commands: (p.commands || []).join("\n"), playlist: clone(p.playlist || { maps: [], shuffle: false, minutes: 0, matchEnd: true, vote: true, voteSeconds: 25, teamSize: 1, bestOf: 3 }) };
+    draft = { name: p.name, gameAlias: p.gameAlias || null, maxPlayers: p.maxPlayers || null, values: clone(p.values), overrides: clone(p.overrides || {}), commands: (p.commands || []).join("\n"), playlist: clone(p.playlist || { maps: [], shuffle: false, minutes: 0, matchEnd: true, vote: true, voteSeconds: 25, teamSize: 1, bestOf: 3, randomMaps: false, waitMinutes: 3, tournament: false, finalBestOf: 3, secondFinal: false, randomTeams: false }) };
     draftDirty = false; $("plnotes").textContent = "";
   }
   $("ptitle").textContent = p.name;
@@ -2997,7 +3018,13 @@ function mapUi(pre, listId, wsId, list, changed, label) {
   $("wsdlg").before(dlg);   // before it, so the Workshop window opens on top
   $(pre + "ui").innerHTML = `<div class="row"><button id="${pre}open">+ Add maps</button></div><ol id="${listId}" class="mrows"></ol>
     <div class="row opts"><label class="inl">When a match ends <select id="${pre}when"><option value="vote">players vote for the next map</option><option value="end">go to the next map</option><option value="">stay on the same map</option><option value="draft">Versus: the teams pick the maps</option></select></label><button type="button" class="q" data-tip="The vote offers the next five maps in the list; players type !1 to !5. Any time during a match, players can also start a vote with /map next or /map 2 (who may is under Settings, Player commands). Both need the in-game plugin. Versus (1v1 to 5v5): the players type /ready, the teams pick the maps from this list in turns, and a draw decides the order. Everyone else watches.">?</button>
-      <span id="${pre}serl" class="row opts" hidden><label class="inl">Players per team <select id="${pre}team">${[1, 2, 3, 4, 5].map(n => `<option value="${n}">${n}v${n}</option>`).join("")}</select></label><label class="inl">Best of <select id="${pre}bo"><option value="1">1 map</option><option value="3">3 maps</option><option value="5">5 maps</option></select></label><button type="button" class="q" data-tip="1v1: the first two who type /ready play. From 2v2 on, the players ready on a side are its team; the maps need enough spawns. Both teams pick the same number of maps, one more in all than can be needed: 2, 4 or 6. A change counts from the next series on.">?</button></span>
+      <span id="${pre}serl" class="row opts" hidden><label class="inl">Players per team <select id="${pre}team">${[1, 2, 3, 4, 5].map(n => `<option value="${n}">${n}v${n}</option>`).join("")}</select></label><label class="inl">Best of <select id="${pre}bo"><option value="1">1 map</option><option value="3">3 maps</option><option value="5">5 maps</option></select></label><button type="button" class="q" data-tip="1v1: the first two who type /ready play. From 2v2 on, the players ready on a side are its team; the maps need enough spawns. Both teams pick the same number of maps, one more in all than can be needed: 2, 4 or 6. A change counts from the next series on.">?</button>
+        <label class="chk"><input id="${pre}rnd" type="checkbox"> Random maps</label><button type="button" class="q" data-tip="The maps are drawn from the list, nobody picks. Off: the teams pick, and !0 picks a random one.">?</button>
+        <label class="inl">Wait for a player <input id="${pre}wait" type="number" min="1" max="15" step="1" style="width:3.5em"> min</label><button type="button" class="q" data-tip="When someone leaves during a match it is paused this long. If they are not back by then the players vote: !1 wait as long again, !2 play on without them, !3 give up.">?</button>
+        <label class="chk"><input id="${pre}tour" type="checkbox"> Tournament</label><button type="button" class="q" data-tip="Winners' and losers' bracket: a team is out after its second loss. 3 to 32 teams, one match at a time, everyone else watches. Players sign up with /join; the bracket is on the Server tab.">?</button></span>
+      <span id="${pre}tourl" class="row opts" hidden><label class="inl">Final best of <select id="${pre}fbo"><option value="1">1 map</option><option value="3">3 maps</option><option value="5">5 maps</option></select></label>
+        <label class="chk"><input id="${pre}f2" type="checkbox"> Deciding second final</label><button type="button" class="q" data-tip="The team from the winners' bracket has not lost yet when the final starts. On: if it loses the final, a second one decides. Off: one final decides.">?</button>
+        <label class="chk" id="${pre}rtl"><input id="${pre}rt" type="checkbox"> Random teams</label></span>
       <label class="inl" id="${pre}minl">Time limit <input id="${pre}min" type="number" min="0" max="1440" step="1" style="width:4em" aria-label="Minutes per map"> min per map</label><button type="button" class="q" data-tip="Time per map, whatever the match is doing: when it is up, the vote starts (or the next map comes), with a warning in chat a minute before. 0 = no limit.">?</button>
       <label class="inl" id="${pre}secl"><span style="color:inherit;font-size:inherit">Vote lasts</span> <input id="${pre}vs" type="number" min="10" max="120" step="5" style="width:4em"> s</label>
       <label class="inl" id="${pre}ordl">Order <select id="${pre}shuf"><option value="">as listed</option><option value="1">shuffled</option></select></label><span id="${pre}need" class="mute small" role="status"></span></div>`;
@@ -3038,6 +3065,11 @@ function mapUi(pre, listId, wsId, list, changed, label) {
   $(pre + "when").onchange = () => { const v = $(pre + "when").value; list().matchEnd = !!v; list().vote = v === "vote"; list().draft = v === "draft"; if (!v || v === "draft") list().minutes = 0; changed(); if (curPreset()) renderSettings(modeOf(curPreset())); };
   $(pre + "team").onchange = () => { list().teamSize = +$(pre + "team").value; changed(); };
   $(pre + "bo").onchange = () => { list().bestOf = +$(pre + "bo").value; changed(); };
+  for (const [id, k] of [["rnd", "randomMaps"], ["f2", "secondFinal"], ["rt", "randomTeams"]]) $(pre + id).onchange = () => { list()[k] = $(pre + id).checked; changed(); };
+  $(pre + "fbo").onchange = () => { list().finalBestOf = +$(pre + "fbo").value; changed(); };
+  $(pre + "wait").onchange = () => { list().waitMinutes = Math.max(1, Math.min(15, Math.round(+$(pre + "wait").value || 3))); changed(); };
+  // Matches are short in a tournament: one map each, the final longer.
+  $(pre + "tour").onchange = () => { const on = $(pre + "tour").checked; list().tournament = on; list().bestOf = on ? 1 : 3; changed(); };
   $(pre + "vs").onchange = () => { list().voteSeconds = Math.max(10, Math.min(120, Math.round(+$(pre + "vs").value || 25))); changed(); };
   $(pre + "min").oninput = () => { list().minutes = Math.max(0, Math.min(1440, Math.round(+$(pre + "min").value || 0))); changed(); };
 }
@@ -3094,7 +3126,10 @@ function drawMaps(pre, now) {
   if (document.activeElement !== $(pre + "vs")) $(pre + "vs").value = pl.voteSeconds || 25;
   $(pre + "minl").hidden = !!pl.draft || !pl.matchEnd && !pl.minutes; $(pre + "minl").nextElementSibling.hidden = $(pre + "minl").hidden; $(pre + "secl").hidden = !pl.draft && !(pl.matchEnd && pl.vote); $(pre + "secl").firstChild.textContent = pl.draft ? "Time per pick" : "Vote lasts"; $(pre + "ordl").hidden = !!pl.draft;
   $(pre + "serl").hidden = !pl.draft; $(pre + "team").value = String(pl.teamSize || 1); $(pre + "bo").value = String(pl.bestOf || 3);
-  const need = pl.bestOf === 5 ? 6 : 4;
+  $(pre + "rnd").checked = !!pl.randomMaps; $(pre + "tour").checked = !!pl.tournament; $(pre + "f2").checked = !!pl.secondFinal; $(pre + "rt").checked = !!pl.randomTeams; $(pre + "fbo").value = String(pl.finalBestOf || 3);
+  if (document.activeElement !== $(pre + "wait")) $(pre + "wait").value = pl.waitMinutes || 3;
+  $(pre + "tourl").hidden = !pl.draft || !pl.tournament; $(pre + "rtl").hidden = (pl.teamSize || 1) < 2; if (pl.draft) $(pre + "secl").hidden = !!pl.randomMaps;
+  const need = pl.bestOf === 5 || pl.tournament && pl.finalBestOf === 5 ? 6 : 4;
   $(pre + "need").textContent = pl.draft && pl.maps.length < need ? `Needs at least ${need} maps${need > 4 ? " for a best of 5" : ""} (${pl.maps.length} now).` : "";
   const n = pl.maps.length;
   $(pre + "sum").textContent = n ? `(${n} map${n > 1 ? "s" : ""}, ${pl.shuffle ? "shuffled" : "starts on " + mapTitle(pl.maps[0])})` : "(empty)";
@@ -3211,6 +3246,60 @@ function renderQueue(s) {
   renderQueue.key = key;
   srvCall("GET", "/api/server/playlist").then(drawQueue).catch(() => { renderQueue.key = ""; });
 }
+/* The tournament of a Versus gamemode (tournament.rs holds it): sign-ups and seeding, then the bracket. */
+const tourDo = body => srvCall("POST", "/api/tournament", body).then(j => { drawTour(j.tournament); if (j.message) say(j.message); }).catch(e => say(e.message));
+function drawTour(t) {
+  if (!t || !t.state) return;
+  drawTour.now = t;
+  $("tourcard").hidden = !t.on || !(ss && ss.running);
+  const up = t.state === "signup", set = t.settings || { teamSize: 1 }, team = i => t.teams[i] ? t.teams[i].name : "?", el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+  const n = t.teams.length, people = t.solo.length + t.teams.reduce((k, x) => k + x.players.length, 0);
+  $("toursum").textContent = `(${set.teamSize}v${set.teamSize}, ` + (up ? `${people} signed up)` : t.state === "done" ? `${n} teams, finished)` : `${n} teams)`);
+  $("tourstart").hidden = $("tourshuf").hidden = $("tourdraw").hidden = !up; $("tourdraw").hidden ||= set.teamSize < 2;
+  $("tourshuf").disabled = n < 2; $("tourdraw").disabled = !t.solo.length; $("tourend").textContent = up ? "Clear sign-ups" : t.state === "done" ? "Open sign-ups again" : "End tournament"; $("tourend").disabled = up && !people;
+  const now = $("tournow"); now.hidden = false; now.replaceChildren();
+  const line = (...parts) => now.append(...parts.map((p, i) => i % 2 ? el("b", "", p) : p));
+  if (up) line(people ? "Sign-ups are open. The order below is the seeding: the first teams meet as late as possible" + (n && !t.seeded ? "; it is drawn at the start unless you set it." : ".") : "Sign-ups are open: players type /join in chat.");
+  else if (t.champion !== null && t.champion !== undefined) line("", team(t.champion), " won the tournament.");
+  else if (t.current) {
+    const c = t.current, l = t.live && t.live.match === c.id ? t.live : null;
+    line(l ? "Now: " : "Next: ", team(c.teams[0]), l ? ` ${l.maps[0]} : ${l.maps[1]} ` : " against ", team(c.teams[1]), `, ${c.title.toLowerCase()}, best of ${c.bestOf}` + (l && l.map ? `, on ${l.map}` : "") + (t.then ? ". After that: " : ""), ...(t.then ? [team(t.then.teams[0]), " against ", team(t.then.teams[1])] : []));
+  }
+  const list = $("tourteams"); list.hidden = !up || !n;
+  if (up && !list.contains(document.activeElement && document.activeElement.tagName === "INPUT" ? document.activeElement : null)) list.replaceChildren(...t.teams.map((x, i) => {
+    const li = el("li"), b = el("div", "t"), swap = k => { const o = t.teams.map((_, j) => j); [o[i], o[k]] = [o[k], o[i]]; tourDo({ do: "seed", order: o }); };
+    if (set.teamSize > 1) {
+      const nm = Object.assign(el("input"), { value: x.name, maxLength: 24, title: "Click to rename" }); nm.setAttribute("aria-label", "Team name");
+      nm.onchange = () => { const v = nm.value; nm.blur(); tourDo({ do: "rename", team: i, name: v }); }; b.append(nm);
+      const pl = el("div", "pl"); pl.append(...x.players.map(p => { const w = el("span", "", p.name + " "); w.append(out(p)); return w; }), ...(x.players.length < set.teamSize ? [el("span", "", `${x.players.length} of ${set.teamSize}`)] : [])); b.append(pl);
+    } else b.append(el("b", "", x.name));
+    const mv = (label, text, k) => { const m = btn(text, false, () => swap(k)); m.removeAttribute("aria-pressed"); m.title = label; m.setAttribute("aria-label", `${label}: ${x.name}`); m.disabled = k < 0 || k >= n; return m; };
+    li.append(el("span", "n", String(i + 1)), b, mv("Seed higher", "↑", i - 1), mv("Seed lower", "↓", i + 1));
+    if (set.teamSize === 1) li.append(out(x.players[0]));
+    return li;
+  }));
+  function out(p) { const x = btn("✕", false, () => tourDo({ do: "leave", steamid: p.steamid }), "x"); x.removeAttribute("aria-pressed"); x.title = "Take out"; x.setAttribute("aria-label", "Take out " + p.name); return x; }
+  $("toursolo").replaceChildren(...(up && t.solo.length ? [el("span", "mute", "No team yet:"), ...t.solo.map(p => { const w = el("span", "", p.name + " "); w.append(out(p)); return w; })] : []));
+  const brk = $("tourbrk"); brk.hidden = up; if (up) return brk.replaceChildren();
+  const left = brk.scrollLeft, cur = t.current && t.current.id;
+  const box = m => {
+    const w = el("div", "mw" + (m.skipped ? " skip" : "")), known = m.slots.every(s => s.team !== undefined), can = known && !m.skipped, b = el("button", "m" + (m.id === cur ? " now" : "") + (can ? " can" : ""));
+    const maps = m.maps || (t.live && t.live.match === m.id ? t.live.maps : null); b.type = "button"; b.dataset.id = m.id; b.title = m.skipped ? "" : `Match ${m.no}` + (m.why ? ` (${m.why})` : ""); if (!can) b.tabIndex = -1;
+    m.slots.forEach((s, k) => { const r = el("div", "s" + (s.team === undefined ? " open" : m.winner === null ? "" : m.winner === k ? " win" : " lost")); r.append(el("i", "", s.team !== undefined ? String(s.team + 1) : ""), el("span", "", s.team !== undefined ? team(s.team) : s.from || "")); if (maps && s.team !== undefined) r.append(el("b", "", String(maps[k]))); b.append(r); });
+    if (can) b.onclick = () => choose(b, m.winner === null ? "Who won?" : "Correct the winner", m.slots.map((s, k) => ({ label: team(s.team), note: m.winner === k ? "won" : "", act: () => m.winner !== k && tourDo({ do: "result", match: m.id, winner: k, why: "set by hand" }) })));
+    w.append(b); return w;
+  };
+  const side = c => {
+    const d = el("div", "side"), rounds = [...new Set(t.matches.filter(m => m.side === c).map(m => m.round))].map(r => t.matches.filter(m => m.side === c && m.round === r)).filter(ms => !ms.every(m => m.skipped) || c === "F" && ms[0].round === 1);
+    rounds.forEach((ms, i) => { const r = el("div", "rnd" + (rounds[i + 1] && rounds[i + 1].length < ms.length ? " pair" : "")), l = el("div", "ms"); l.append(...ms.map(box)); r.append(el("h4", "", ms[0].title), l); d.append(r); });
+    return d;
+  };
+  const half = el("div", "half"), fin = el("div", "fin"); half.append(side("W"), side("L")); fin.append(side("F")); brk.replaceChildren(half, fin); brk.scrollLeft = left;
+}
+$("tourstart").onclick = () => tourDo({ do: "start" });
+$("tourshuf").onclick = () => tourDo({ do: "shuffle" });
+$("tourdraw").onclick = () => tourDo({ do: "draw" });
+$("tourend").onclick = () => { const t = drawTour.now; if (t && t.state !== "done" && !confirmTwice("tour", t.state === "signup" ? "Everyone has to sign up again. Click Confirm to clear them." : "The bracket and its results go. Click Confirm to end it.")) return; tourDo({ do: "end" }); };
 const ordinal = k => k + (k % 100 >= 11 && k % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][k % 10] || "th");
 /* Drag a map (not the one playing) to change the order of this run; the gamemode's saved order stays. */
 function drawQueue(pl) {
@@ -3275,7 +3364,8 @@ const BIND_GROUPS = {
   Bots: [["css_bot", "Enemy bot on my spot", "j"], ["css_k", "Kick the bot I aim at", ""], ["css_kickbot all", "Kick all placed bots", ""], ["css_crouch", "Crouch / stand the bot I aim at", ""], ["css_crouch all", "Crouch / stand all placed bots", ""], ["css_boost", "Boost bot where I look", ""], ["css_boost stand", "Boost bot that stays standing", ""], ["css_boost crouch", "Boost bot that stays crouched", ""], ["css_flashbot", "Flash trainer: bot where I stand", ""], ["css_flashbot off", "Flash trainer: no bot", ""]],
   Lineups: [["css_rec", "Record a lineup, route, boost, skill jump or wallbang", ""], ["css_rec round", "Record from the next round start", ""], ["css_lineups", "List this map's lineups", ""], ["css_jumps", "List this map's skill jumps", ""], ["css_boosts", "List this map's boosts", ""]],
   Trainer: [["css_train", "Lineup trainer on/off", ""], ["css_train smokes", "Smoke trainer on/off", ""], ["css_train flashes", "Flash trainer on/off", ""], ["css_train mollies", "Molly trainer on/off", ""], ["css_train he", "HE trainer on/off", ""], ["css_train wall", "Wallbang trainer on/off", ""], ["css_train jumps", "Skill jump trainer on/off", ""], ["css_train boosts", "Boost trainer on/off", ""], ["css_next", "Next one", ""], ["css_train reset", "Back to the spot", ""], ["css_hint", "Hint", ""], ["css_train easy", "Difficulty: easy", ""], ["css_train medium", "Difficulty: medium", ""], ["css_train hard", "Difficulty: hard", ""], ["css_adjust", "Wallbang: adjust (then /s)", ""]],
-  Maps: [["css_map", "List the maps", ""], ["css_map next", "Vote for the next map", ""], ["css_round", "A round with normal times", ""], ["css_ready", "Versus: ready", ""]]
+  Maps: [["css_map", "List the maps", ""], ["css_map next", "Vote for the next map", ""], ["css_round", "A round with normal times", ""]],
+  Versus: [["css_ready", "Ready for a series", ""], ["css_join", "Tournament: sign up", ""], ["css_bracket", "Tournament: how it stands", ""], ["css_leave", "Tournament: take my sign-up back", ""]]
 };
 const BINDS = Object.values(BIND_GROUPS).flat();
 const bindKeys = () => { try { return JSON.parse(localStorage.getItem("cs2m-binds")) || {}; } catch (e) { return {}; } };

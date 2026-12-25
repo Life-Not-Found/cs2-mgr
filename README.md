@@ -26,7 +26,8 @@ that installs, runs and trains you on them.
 - Installs and updates the CS2 dedicated server and starts it with one click.
 - Gamemodes with settings you can change while it runs: Practice, Competitive, Surf, KZ, Prophunt and Versus, or make your own.
 - Map lists with a Workshop browser, and map votes in game.
-- Versus, 1v1 to 5v5, best of 1, 3 or 5: the players type `/ready`, the teams pick the maps from the list by picture (Workshop maps too) and a draw decides the order.
+- Versus, 1v1 to 5v5, best of 1, 3 or 5: the players type `/ready`, the teams pick the maps from the list by picture (Workshop maps too) and a draw decides the order. Or let it draw the maps.
+- Tournaments in Versus: players sign up with `/join`, a team is out after its second loss (winners' and losers' bracket). Seeding and the live bracket are on the Server tab.
 - Private by default: only players on your list can join.
 
 **Training in game**

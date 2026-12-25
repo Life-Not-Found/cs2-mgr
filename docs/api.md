@@ -14,7 +14,7 @@ The same binary serves the page and this API on `http://127.0.0.1:7878`.
 | `GET/PUT /api/db` | the playbook database (`db.json`, with a `.bak` refreshed every 10 minutes) |
 | `POST /api/throw` | a captured throw, see below |
 | `GET /api/inbox`, `DELETE /api/inbox/{id}` | pending captures |
-| `GET /api/events` | server-sent events: `throw` and `discard` |
+| `GET /api/events` | server-sent events: `throw`, `discard`, `rename`, `change`, `jump`, `lineup`, `tournament` |
 
 Auth, when a token is set: `Authorization: Bearer TOKEN` or `?token=TOKEN`.
 
@@ -54,6 +54,7 @@ A preset stores only what differs from its mode (`overrides`, by cvar; `values` 
 | `PUT/DELETE /api/server/admins/{steamid}`, `POST /api/server/players` | admin list; the plugin reports who is connected |
 | `GET /api/trainer` | the playbook's in-game lineups by map (stand spot, angles, landing spot, optional radius), for the plugin's trainer and `!lineups` |
 | `GET /api/server/playlist`, `POST /api/server/map` | the running preset's playlist; change map: `{}` next, `{index}`, or `{map}` (name or Workshop ID) |
+| `GET /api/tournament`, `POST /api/tournament` | the tournament of the running Versus gamemode: `{on, state: signup/running/done, settings, teams, solo, complete, matches, current, then, live, champion}`; one action `{do}`: `enter`/`leave` `{steamid, name, team?}`, `team`, `rename {team, name}`, `seed {order}`, `shuffle`, `draw`, `start`, `live`, `result {match, winner: 0/1, maps?}`, `end`. Answers `{message, tournament}`, 409 `{error}` when it cannot be done. The plugin adds `game: true` |
 | `POST /api/server/match-end` | the plugin reports a match end (next map when the playlist says so) |
 | `POST /api/server/goto`, `GET`, `DELETE` | Go to in CS2: `{lineup}` starts the server on the lineup's map, changes to it, or (same map) asks the plugin now; the plugin reads the waiting lineup and clears it |
 | `POST /api/workshop/resolve` | `{text}`: map names, Workshop IDs, links, collections -> `{maps:[{map,title}], notes}` (Steam Web API, no key) |

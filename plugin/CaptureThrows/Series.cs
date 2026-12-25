@@ -40,7 +40,13 @@ public sealed class Series
   /// <summary>The team this player is on, -1 for neither.</summary>
   public int Team(ulong id) => Array.FindIndex(Teams, t => t.Contains(id));
 
-  public bool Taken(int map) => Picks.Any(p => p.Map == Pool[map]);
+  /// <summary>What a team can pick besides the maps of the pool: any of those left.</summary>
+  public int RandomChoice => Pool.Count;
+
+  /// <summary>All maps were drawn, nobody picked.</summary>
+  public bool Drawn { get; private set; }
+
+  public bool Taken(int map) => map < Pool.Count && Picks.Any(p => p.Map == Pool[map]);
 
   /// <summary>The team whose turn it is picks map <paramref name="map"/> of the pool (from 0); false when it is not there to pick.</summary>
   public bool Pick(int map)
@@ -70,6 +76,13 @@ public sealed class Series
   {
     var left = Enumerable.Range(0, Pool.Count).Where(i => !Taken(i)).ToList();
     return left[r.Next(left.Count)];
+  }
+
+  /// <summary>Random maps: the picks are drawn as well.</summary>
+  public void PickAll(Random r)
+  {
+    Drawn = true;
+    while (Turn >= 0) Pick(AnyLeft(r));
   }
 
   public void Draw(Random r)

@@ -38,6 +38,7 @@ public partial class CaptureThrowsPlugin
         if (voters.All(_votes.ContainsKey)) EndVote();
       });
     }
+    AddCommand("css_0", "A random map, for a versus pick", (p, _) => { if (p is { IsValid: true }) PickNumber(p, 0); });
     RegisterEventHandler<EventCsWinPanelMatch>((_, _) => { Get("/api/server/playlist", b => StartVote(b, false)); return HookResult.Continue; });
     AddCommand("css_cs2m_vote", "CS2 Manager: the time on this map is up, vote for the next (server console only)", (p, _) => { if (p == null) Get("/api/server/playlist", b => StartVote(b, true)); });
     RegisterListener<Listeners.OnMapStart>(_ => { _voteMaps = null; _votes.Clear(); });

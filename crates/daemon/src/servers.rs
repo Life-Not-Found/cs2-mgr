@@ -741,8 +741,10 @@ const PLUGIN_CVARS: &[(&str, &str)] = &[
     ("cs2m_ph_rerolls", "3"),
     ("cs2m_ph_roundtime", "6"),
     ("cs2m_ph_tagrenade", "1"),
+    ("cs2m_random_maps", "0"),
     ("cs2m_spawn_health", "100"),
     ("cs2m_team_size", "1"),
+    ("cs2m_tournament", "0"),
     ("cs2m_train_flash_blind", "1.5"),
     ("cs2m_train_hits", "5"),
     ("cs2m_train_miss_resets", "1"),
@@ -753,6 +755,7 @@ const PLUGIN_CVARS: &[(&str, &str)] = &[
     ("cs2m_train_radius", "80"),
     ("cs2m_train_trail", "1"),
     ("cs2m_vote_seconds", "25"),
+    ("cs2m_wait_minutes", "3"),
 ];
 
 /// The server's version from game/csgo/steam.inf: ("1.42.0.1", 14201), the number Steam's UpToDateCheck takes
@@ -2807,6 +2810,16 @@ impl ServerHub {
                 })
             }
         }
+    }
+
+    /// The tournament settings of the gamemode that runs; None without one.
+    pub fn tournament(&self) -> Option<crate::tournament::Settings> {
+        self.inner.lock().unwrap().run.as_ref()?.plan.as_ref()?.playlist.tournament()
+    }
+
+    /// The page changed the tournament: the plugin fetches it again. `start` has it start with everyone on a side.
+    pub async fn tell_tournament(&self, start: bool) -> Result<(), String> {
+        self.write_stdin(if start { "css_cs2m_tournament start" } else { "css_cs2m_tournament" }).await
     }
 
     /// Reorders the running playlist (the Server tab's Map queue): `order` lists every entry's current index once, in

@@ -3,6 +3,7 @@ use crate::{
     presets::{self, Preset},
     servers::ServerHub,
     store::Store,
+    tournament::Tournament,
 };
 use axum::{
     body::Body,
@@ -47,6 +48,8 @@ pub struct AppState {
     pub relaunch: Mutex<Option<std::path::PathBuf>>,
     /// Saved presets (presets.json). Held across a whole create/update/launch so they cannot interleave.
     presets: tokio::sync::Mutex<Vec<Preset>>,
+    /// The tournament of the Versus gamemode (tournament.json).
+    tournament: tokio::sync::Mutex<Tournament>,
 }
 
 impl AppState {
@@ -77,7 +80,8 @@ impl AppState {
             std::fs::copy(&file, cfg.data_dir.join("presets.before-update.json"))?;
             presets::write_atomic(&file, &serde_json::to_string_pretty(&presets)?).map_err(std::io::Error::other)?;
         }
-        Ok(Self { cfg, store, inbox: Mutex::new(inbox), tx, counter: AtomicU64::new(0), write_lock: tokio::sync::Mutex::new(()), server, updates: Default::default(), quit: Default::default(), relaunch: Default::default(), presets: tokio::sync::Mutex::new(presets) })
+        let tournament = store.read_sync("tournament.json").and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        Ok(Self { tournament: tokio::sync::Mutex::new(tournament), cfg, store, inbox: Mutex::new(inbox), tx, counter: AtomicU64::new(0), write_lock: tokio::sync::Mutex::new(()), server, updates: Default::default(), quit: Default::default(), relaunch: Default::default(), presets: tokio::sync::Mutex::new(presets) })
     }
 
     fn new_id(&self) -> String {
@@ -151,6 +155,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/server/admins/{steamid}", put(admin_put).delete(admin_delete))
         .route("/server/start", post(server_start))
         .route("/server/playlist", get(server_playlist).put(server_playlist_order))
+        .route("/tournament", get(tournament_view).post(tournament_act).layer(DefaultBodyLimit::max(64 * 1024)))
         .route("/server/goto", get(goto_pending).post(goto_item).delete(goto_done))
         .route("/server/map", post(server_map))
         .route("/server/map/find", get(server_map_find))
@@ -780,6 +785,46 @@ async fn server_capture_install(State(s): State<Arc<AppState>>) -> ApiResult {
 async fn server_players(State(s): State<Arc<AppState>>, Json(body): Json<Value>) -> ApiResult {
     s.server.set_players(&body).map_err(|e| fail(StatusCode::BAD_REQUEST, e))?;
     Ok(Json(json!({ "ok": true })))
+}
+
+async fn tournament_view(State(s): State<Arc<AppState>>) -> Json<Value> {
+    let now = s.server.tournament();
+    Json(s.tournament.lock().await.view(now.as_ref()))
+}
+
+/// One action on the tournament (tournament.rs `act`): {do, ...}. The plugin says `game: true`; an action from the page is
+/// passed on to it. Answers {message, tournament}; 409 {error} when it cannot be done.
+async fn tournament_act(State(s): State<Arc<AppState>>, Json(b): Json<Value>) -> ApiResult {
+    let conflict = |e: String| fail(StatusCode::CONFLICT, e);
+    let game = b.get("game").and_then(Value::as_bool).unwrap_or(false);
+    let now = s.server.tournament();
+    // Ending an old one works without its gamemode running.
+    let ends = b.get("do").and_then(Value::as_str) == Some("end");
+    let Some(set) = now.clone().or_else(|| ends.then(|| presets::Playlist::default().tournament_settings())) else {
+        return Err(conflict("The gamemode that is running has no tournament.".into()));
+    };
+    if !game && b.get("do").and_then(Value::as_str) == Some("start") {
+        // Only the plugin knows who is on a side.
+        s.server.tell_tournament(true).await.map_err(conflict)?;
+        return Ok(Json(json!({ "message": "Starting…", "tournament": s.tournament.lock().await.view(now.as_ref()) })));
+    }
+    let mut t = s.tournament.lock().await;
+    let message = t.act(&b, &set).map_err(|e| {
+        // Start on the page went through the plugin: that is where its answer has to go too.
+        if game && b.get("do").and_then(Value::as_str) == Some("start") {
+            let _ = s.tx.send(("tournament".into(), json!({ "error": e }).to_string()));
+        }
+        conflict(e)
+    })?;
+    let bytes = serde_json::to_vec_pretty(&*t).map_err(|e| fail(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    s.store.write("tournament.json", &bytes).await.map_err(|e| fail(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    let view = t.view(now.as_ref());
+    drop(t);
+    let _ = s.tx.send(("tournament".into(), view.to_string()));
+    if !game && now.is_some() {
+        let _ = s.server.tell_tournament(false).await;
+    }
+    Ok(Json(json!({ "message": message, "tournament": view })))
 }
 
 async fn admin_put(State(s): State<Arc<AppState>>, Path(id): Path<String>, Json(body): Json<Value>) -> ApiResult {

@@ -569,7 +569,8 @@ pub fn plan(mode: &Mode, preset: &Preset) -> Result<Plan, String> {
     let game_alias = preset.game_alias.clone().filter(|a| GAME_ALIASES.contains(&a.as_str()) && !is_locked(mode, "game_alias")).unwrap_or_else(|| mode.launch.game_alias.clone());
     let mut max_players = preset.max_players.unwrap_or(mode.launch.max_players).clamp(1, 64);
     if playlist.drafts() {
-        max_players = max_players.max(playlist.team_size as u16 * 2);
+        // A tournament has at least three teams.
+        max_players = max_players.max(playlist.team_size as u16 * if playlist.tournament { 6 } else { 2 });
     }
     let mut cvars: Vec<(String, String)> = Vec::new();
     for (k, t) in &mode.cvars {
@@ -603,8 +604,9 @@ pub fn plan(mode: &Mode, preset: &Preset) -> Result<Plan, String> {
         for (k, v) in SERIES {
             put(&mut cvars, k, v);
         }
-        put(&mut cvars, "cs2m_team_size", &playlist.team_size.to_string());
-        put(&mut cvars, "cs2m_best_of", &playlist.best_of.to_string());
+        for (k, v) in playlist.series() {
+            put(&mut cvars, k, &v.to_string());
+        }
     } else if cvars.iter().any(|(k, v)| k == "cs2m_endless_round" && is_on(v)) {
         for (k, v) in ENDLESS_ROUND.into_iter().filter(|(k, _)| !own.contains(k)) {
             put(&mut cvars, k, v);
@@ -733,7 +735,7 @@ impl Changes {
                 self.console.extend(DRAFT_LINES.iter().map(|(k, v)| format!("{k} \"{v}\"")));
                 self.console.push("cs2m_draft \"1\"".into());
             }
-            for (k, v) in [("cs2m_vote_seconds", new.vote_seconds), ("cs2m_team_size", new.team_size), ("cs2m_best_of", new.best_of)] {
+            for (k, v) in [("cs2m_vote_seconds", new.vote_seconds)].into_iter().chain(new.series()) {
                 self.console.push(format!("{k} \"{v}\""));
             }
         } else if old.drafts() {
@@ -933,10 +935,21 @@ pub struct Playlist {
     /// The series: players per team (1 to 5) and best of 1, 3 or 5 maps.
     pub team_size: u32,
     pub best_of: u32,
+    /// The maps are drawn from the list instead of picked by the teams.
+    pub random_maps: bool,
+    /// Minutes a match waits for someone who is not there; then the players vote on waiting, playing on or giving up.
+    pub wait_minutes: u32,
+    /// Series after series: a bracket with a losers' bracket (tournament.rs). The grand final has a best of of its own;
+    /// with second_final the winners' bracket's team has to lose twice there too.
+    pub tournament: bool,
+    pub final_best_of: u32,
+    pub second_final: bool,
+    /// The tournament's teams are drawn from everyone who entered.
+    pub random_teams: bool,
 }
 
 /// Plugin cvars that follow the playlist, not a setting of their own.
-const PLAYLIST_CVARS: [&str; 4] = ["cs2m_vote_seconds", "cs2m_draft", "cs2m_team_size", "cs2m_best_of"];
+const PLAYLIST_CVARS: [&str; 7] = ["cs2m_vote_seconds", "cs2m_draft", "cs2m_team_size", "cs2m_best_of", "cs2m_random_maps", "cs2m_wait_minutes", "cs2m_tournament"];
 
 /// Maps a draft needs in the list: what a best of 3 picks. A best of 5 needs 6; the plugin and the UI say so.
 pub const DRAFT_MAPS: usize = 4;
@@ -947,7 +960,7 @@ pub const DRAFT_LINES: [(&str, &str); 3] = [("mp_endmatch_votenextmap", "0"), ("
 /// Unless it says otherwise, a playlist has the players vote for the next map when a match ends.
 impl Default for Playlist {
     fn default() -> Self {
-        Playlist { maps: vec![], shuffle: false, minutes: 0, match_end: true, vote: true, draft: false, vote_seconds: 25, team_size: 1, best_of: 3 }
+        Playlist { maps: vec![], shuffle: false, minutes: 0, match_end: true, vote: true, draft: false, vote_seconds: 25, team_size: 1, best_of: 3, random_maps: false, wait_minutes: 3, tournament: false, final_best_of: 3, second_final: false, random_teams: false }
     }
 }
 
@@ -960,6 +973,21 @@ impl Playlist {
     /// Two players draft their maps from it.
     pub fn drafts(&self) -> bool {
         self.draft && self.maps.len() >= DRAFT_MAPS
+    }
+
+    /// What the plugin has to know of a series.
+    pub fn series(&self) -> [(&'static str, u32); 5] {
+        [("cs2m_team_size", self.team_size), ("cs2m_best_of", self.best_of), ("cs2m_random_maps", self.random_maps as u32), ("cs2m_wait_minutes", self.wait_minutes), ("cs2m_tournament", self.tournament as u32)]
+    }
+
+    /// The tournament part of the settings, whether it is on or not.
+    pub fn tournament_settings(&self) -> crate::tournament::Settings {
+        crate::tournament::Settings { team_size: self.team_size, best_of: self.best_of, final_best_of: self.final_best_of, second_final: self.second_final, random_teams: self.random_teams && self.team_size > 1 }
+    }
+
+    /// The tournament's settings, when this list has one.
+    pub fn tournament(&self) -> Option<crate::tournament::Settings> {
+        (self.drafts() && self.tournament).then(|| self.tournament_settings())
     }
 }
 
@@ -1096,11 +1124,14 @@ pub fn normalize_playlist(p: &Playlist) -> Result<Playlist, String> {
     if !(10..=120).contains(&p.vote_seconds) {
         return Err("the map vote runs 10 to 120 seconds".into());
     }
-    if !(1..=5).contains(&p.team_size) || ![1, 3, 5].contains(&p.best_of) {
+    if !(1..=5).contains(&p.team_size) || ![1, 3, 5].contains(&p.best_of) || ![1, 3, 5].contains(&p.final_best_of) {
         return Err("a series is 1 to 5 players per team, best of 1, 3 or 5".into());
     }
+    if !(1..=15).contains(&p.wait_minutes) {
+        return Err("a match waits 1 to 15 minutes for a player".into());
+    }
     // The teams pick one map more than can be needed. An empty list gets the starting point's maps.
-    let need = DRAFT_MAPS.max(if p.best_of == 5 { 6 } else { 0 });
+    let need = DRAFT_MAPS.max(if p.best_of == 5 || (p.tournament && p.final_best_of == 5) { 6 } else { 0 });
     if p.draft && (1..need).contains(&p.maps.len()) {
         return Err(format!("the teams picking the maps needs at least {need} maps in the list"));
     }

@@ -62,13 +62,19 @@ public partial class CaptureThrowsPlugin
     new("Trainer", "hint", "", "trainer: help with this one", "Lineups: on hard how to throw it, then the spot, then the aim; on medium the aim. Jumps and boosts: on hard where it ends, then the trail; on medium the trail. Only for the one you are on."),
     new("Maps", "map", "[number|name|next] [-f]", "the maps; /map 2 or /map mirage starts a vote to change", "Everyone votes !yes or !no for 20 s. Alone on the server it changes at once.",
       "Admins: -f changes at once."),
-    new("Maps", "ready", "[bot]", "versus: ready for a series", "1v1: the first two ready players play. 2v2 to 5v5 (a setting of the gamemode): join a side first, the players ready on it are your team. The teams pick the maps in turns (teammates vote: most votes win, a tie is drawn), by picture (A / D to look, USE to pick) or number (!3); best of 3: one, two, one. A draw decides the order; the last one is spare. Best of 1, 3 or 5 is a setting of the gamemode. Everyone else watches. /ready again: not ready; while a series runs: its maps and the score. An admin's /c stops it. /ready bot: bots take the empty places (alone, or an admin); /ready win or /ready lose then skips a map."),
     new("Maps", "round", "[-f]", "a round with normal times (3 s freeze, 1:55), to time things", "Everyone is told and it restarts in 10 s (anyone's /c stops the countdown); alone on the server, at once. When the time is up the next round is this gamemode's again (with Endless round on, back to it); /c ends it early if you started it.",
       "Admins: /c ends anyone's; -f starts it at once."),
+    new("Versus", "ready", "[bot]", "versus: ready for a series", "1v1: the first two ready players play. 2v2 to 5v5 (a setting of the gamemode): join a side first, the players ready on it are your team. The teams pick the maps in turns (teammates vote: most votes win, a tie is drawn), by picture (A / D to look, USE to pick) or number (!3, !0 for a random one); best of 3: one, two, one. A draw decides the order; the last one is spare. Best of 1, 3 or 5 is a setting of the gamemode. Everyone else watches. /ready again: not ready; while a series runs: its maps and the score. An admin's /c stops it. Someone who leaves is waited for, then the players vote: wait, play on or give up. In a tournament /ready is /join. /ready bot: bots take the empty places (alone, or an admin); /ready win or /ready lose then skips a map."),
+    new("Versus", "join", "[team]", "tournament: sign up, or join a team", "1v1: that is all it takes. With teams: /join 2 or /join <part of its name> joins one, /team <name> makes one; without a team you get a free place at the start. It starts by itself once everyone on the server is in and the teams are full."),
+    new("Versus", "team", "<name>", "tournament: make a team others can join", "You are its first player; the others type /join <name>. Not when the teams are drawn."),
+    new("Versus", "leave", "", "tournament: take your sign-up back"),
+    new("Versus", "bracket", "", "tournament: who plays now and next, who has a loss, who is out", "A team is out after its second loss. The whole bracket is on the manager's Server tab."),
+    new("Versus", "start", "[bots]", "tournament: go on after a match was stopped", "Alone on the server: /start bots fills it with bots.",
+      "Admins: starts it without waiting: everyone on a side plays, spectators who did not sign up stay out. bots: bots make it four teams."),
     new("Admin", "rcon", "<command>", "run a server command"),
   };
 
-  private static readonly string[] HelpGroups = { "General", "Practice", "Bots", "Lineups", "Trainer", "Maps", "Admin" };
+  private static readonly string[] HelpGroups = { "General", "Practice", "Bots", "Lineups", "Trainer", "Maps", "Versus", "Admin" };
 
   /// <summary>
   /// Whether a command is of use right now, for the lists (/menu, /menu all, a group); /menu &lt;command&gt; explains any.
@@ -82,7 +88,11 @@ public partial class CaptureThrowsPlugin
     return c.Name switch
     {
       "next" or "hint" or "adjust" => false,
-      "ready" => DraftOn,
+      "ready" => DraftOn && !TournamentOn,
+      "join" or "leave" => TournamentOn && !TourRunning,
+      "team" => TournamentOn && !TourRunning && TeamSize > 1 && _tour?.RandomTeams != true,
+      "bracket" => TournamentOn,
+      "start" => TournamentOn && (TourRunning ? _tourPaused : IsAdmin(p) || Humans().Count() == 1),
       "round" => _series == null,
       "explode" => OurBomb() is { HasExploded: false },
       "noclip" or "god" or "spawns" => !training,
@@ -109,6 +119,7 @@ public partial class CaptureThrowsPlugin
     new[] { "train jumps", "train boosts", "jumps", "boosts", "boost", "waypoint", "w" },
     new[] { "map", "round" },
     new[] { "ready", "map", "c" },
+    new[] { "join", "team", "leave", "bracket", "start", "c" },
     new[] { "bomb", "explode", "god" },
     new[] { "rec", "round" },
   };

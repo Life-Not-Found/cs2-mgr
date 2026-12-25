@@ -11,6 +11,7 @@ mod config;
 mod servers;
 mod store;
 mod workshop;
+mod tournament;
 mod trainer;
 mod bombdamage;
 mod s2;
