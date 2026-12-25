@@ -714,6 +714,7 @@ const PLUGIN_CVARS: &[(&str, &str)] = &[
     ("cs2m_ph_roundtime", "6"),
     ("cs2m_ph_tagrenade", "1"),
     ("cs2m_spawn_health", "100"),
+    ("cs2m_team_size", "1"),
     ("cs2m_train_flash_blind", "1.5"),
     ("cs2m_train_hits", "5"),
     ("cs2m_train_miss_resets", "1"),
@@ -1786,7 +1787,7 @@ impl ServerHub {
             let r = &rotation;
             let mut when: Vec<String> = Vec::new();
             if r.match_end {
-                when.push(if r.draft { "two players pick their maps for a 1v1 series" } else if r.vote { "players vote for the next one when a match ends" } else { "the next one when a match ends" }.into());
+                when.push(if r.draft { "the teams pick their maps (Versus)" } else if r.vote { "players vote for the next one when a match ends" } else { "the next one when a match ends" }.into());
             }
             if r.minutes > 0 {
                 when.push(format!("{} every {} min", if r.votes() { "a vote" } else { "changing" }, r.minutes));
@@ -2506,7 +2507,7 @@ impl ServerHub {
             // The lines a map vote adds (Plan::cfg) go with it.
             let voted = |p: &Plan| p.playlist.votes();
             let vote_lines = (voted(o) && !voted(&plan)).then_some(["mp_endmatch_votenextmap", "mp_match_restart_delay"]).into_iter().flatten();
-            // And those of a 1v1 draft; a vote that follows it sets its own.
+            // And those of a versus draft; a vote that follows it sets its own.
             let (drafted, votes) = (o.playlist.drafts() && !plan.playlist.drafts(), voted(&plan));
             let draft_lines = crate::presets::DRAFT_LINES.iter().map(|(k, _)| *k).filter(|k| drafted && (!votes || *k == "mp_match_end_restart"));
             for k in o.cvars.iter().map(|(k, _)| k.as_str()).chain(o.commands.iter().filter_map(|c| c.split_whitespace().next())).chain(vote_lines).chain(draft_lines) {

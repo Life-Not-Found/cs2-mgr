@@ -204,7 +204,7 @@ try:
     n = log_text().count("got: changelevel de_dust2")
     wait(lambda: log_text().count("got: changelevel de_dust2") > n, 25, "no answer from the plugin: next map")
     ok(call("GET", "/api/server/playlist")[1]["map"] == "de_dust2", "a vote that never answers: the next map comes anyway")
-    # ---- 1v1: two players pick the maps, the plugin runs the series and changes them itself
+    # ---- Versus: the teams pick the maps, the plugin runs the series and changes them itself
     four = [{"map": m} for m in ("de_dust2", "de_nuke", "de_mirage", "de_inferno")]
     code, r = call("PUT", f"/api/presets/{pid}", {"playlist": {"maps": four[:3], "draft": True}})
     ok(code == 400 and "at least 4 maps" in r["error"], "picking from three maps is refused: " + str(r.get("error")))

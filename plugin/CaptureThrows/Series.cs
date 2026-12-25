@@ -1,7 +1,7 @@
 namespace CaptureThrows;
 
 /// <summary>
-/// The rules of a 1v1 series, without anything of the game: two players pick the maps in turns (one, two, one for a best
+/// The rules of a versus series, without anything of the game: two teams of one player or more pick the maps in turns (one, two, one for a best
 /// of 3, as Premier does since September 2026), a draw decides the order, and the first to win more than half wins. One map
 /// more is picked than can be needed, so both pick the same number (best of 1: 2 maps, of 3: 4, of 5: 6). The last is spare: only played when a map before it counted for nobody (it ended level, or did not load).
 /// </summary>
@@ -17,8 +17,8 @@ public sealed class Series
   public int Needed => BestOf / 2 + 1;
   public static int MapsFor(int bestOf) => bestOf + 1;
 
-  /// <summary>The two players; the first one picks first.</summary>
-  public readonly ulong[] Ids;
+  /// <summary>The two teams' players; the first team picks first.</summary>
+  public readonly ulong[][] Teams;
   public readonly string[] Names;
   public readonly List<PoolMap> Pool;
   public readonly List<Picked> Picks = new();
@@ -28,20 +28,21 @@ public sealed class Series
   /// <summary>Which map of the order is on.</summary>
   public int At { get; private set; }
 
-  public Series(ulong[] ids, string[] names, List<PoolMap> pool, int bestOf)
+  public Series(ulong[][] teams, string[] names, List<PoolMap> pool, int bestOf)
   {
-    if (ids.Length != 2 || names.Length != 2 || bestOf is not (1 or 3 or 5) || pool.Count < MapsFor(bestOf)) throw new ArgumentException($"a series takes two players, a best of 1, 3 or 5 and enough maps (best of {bestOf}, {pool.Count} maps)");
-    (Ids, Names, Pool, BestOf) = (ids, names, pool, bestOf);
+    if (teams.Length != 2 || teams.Any(t => t.Length == 0) || names.Length != 2 || bestOf is not (1 or 3 or 5) || pool.Count < MapsFor(bestOf)) throw new ArgumentException($"a series takes two teams, a best of 1, 3 or 5 and enough maps (best of {bestOf}, {pool.Count} maps)");
+    (Teams, Names, Pool, BestOf) = (teams, names, pool, bestOf);
   }
 
   /// <summary>Whose pick it is, -1 when all are picked: 0, 1, 1, 0, 0, 1.</summary>
   public int Turn => Picks.Count >= Maps ? -1 : Picks.Count % 4 is 0 or 3 ? 0 : 1;
 
-  public int Player(ulong id) => Array.IndexOf(Ids, id);
+  /// <summary>The team this player is on, -1 for neither.</summary>
+  public int Team(ulong id) => Array.FindIndex(Teams, t => t.Contains(id));
 
   public bool Taken(int map) => Picks.Any(p => p.Map == Pool[map]);
 
-  /// <summary>The player whose turn it is picks map <paramref name="map"/> of the pool (from 0); false when it is not there to pick.</summary>
+  /// <summary>The team whose turn it is picks map <paramref name="map"/> of the pool (from 0); false when it is not there to pick.</summary>
   public bool Pick(int map)
   {
     if (Turn < 0 || map < 0 || map >= Pool.Count || Taken(map)) return false;
@@ -66,7 +67,7 @@ public sealed class Series
 
   public Picked? Now => At < Order.Count ? Order[At] : null;
 
-  /// <summary>Who starts as CT on this map: the player who did not pick it.</summary>
+  /// <summary>Who starts as CT on this map: the team that did not pick it.</summary>
   public int StartsCt => 1 - (Now?.By ?? 1);
 
   public bool Over => Wins.Max() >= Needed || (Order.Count > 0 && At >= Order.Count);
@@ -74,7 +75,7 @@ public sealed class Series
   /// <summary>Who won the series, or leads it; -1 when level.</summary>
   public int Leader => Wins[0] == Wins[1] ? -1 : Wins[0] > Wins[1] ? 0 : 1;
 
-  /// <summary>This map is done: won by player <paramref name="winner"/>, or -1 when it counts for nobody. True when that ends the series.</summary>
+  /// <summary>This map is done: won by team <paramref name="winner"/>, or -1 when it counts for nobody. True when that ends the series.</summary>
   public bool MapDone(int winner)
   {
     if (Over) return true;
@@ -83,6 +84,6 @@ public sealed class Series
     return Over;
   }
 
-  /// <summary>The other player gave up: the series is theirs.</summary>
+  /// <summary>The other team gave up: the series is theirs.</summary>
   public void Forfeit(int loser) => Wins[1 - loser] = Math.Max(Needed, Wins[loser] + 1);
 }

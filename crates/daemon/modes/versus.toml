@@ -1,13 +1,22 @@
-id = "1v1"
-name = "1v1"
+id = "versus"
+name = "Versus"
 version = "1.0"
-description = "Duels, best of 1, 3 or 5 maps. Two players type /ready, pick the maps from the list in turns and a draw decides the order. Everyone else spectates. Needs the in-game plugin and at least four maps."
+description = "1v1 to 5v5, best of 1, 3 or 5 maps. The players type /ready, the teams pick the maps from the list in turns and a draw decides the order. Everyone else spectates. Needs the in-game plugin and at least four maps."
 icon = "swords"
 
 [settings.map]
 label = "Map"
 type = "map"
 default = ""
+
+[settings.team_size]
+label = "Players per team"
+type = "enum"
+options = [ { label = "1v1", value = 1 }, { label = "2v2", value = 2 }, { label = "3v3", value = 3 }, { label = "4v4", value = 4 }, { label = "5v5", value = 5 } ]
+default = 1
+apply = "live"
+group = "Match"
+help = "1v1: the first two who type /ready play. From 2v2 on the players ready on a side are its team. Max players has to be at least twice this, and the maps need enough spawns. A change counts from the next series on."
 
 [settings.best_of]
 label = "Best of"
@@ -16,15 +25,15 @@ options = [ { label = "1 map", value = 1 }, { label = "3 maps", value = 3 }, { l
 default = 3
 apply = "live"
 group = "Match"
-help = "Both players pick the same number of maps, one more in all than can be needed: 2, 4 or 6, so best of 5 needs at least 6 maps in the list. A change counts from the next series on."
+help = "Both teams pick the same number of maps, one more in all than can be needed: 2, 4 or 6, so best of 5 needs at least 6 maps in the list. A change counts from the next series on."
 
 [settings.max_players]
 label = "Max players"
 type = "int"
 min = 2
 max = 64
-default = 8
-help = "Only two play; the rest watch."
+default = 12
+help = "At least twice the players per team; everyone else watches."
 
 [settings.max_rounds]
 label = "Rounds to win a map"
@@ -62,10 +71,11 @@ group = "Match"
 
 [cvars]
 sv_cheats = "0"
-# The plugin ends the warmup once both players are in, and runs this file again then: Workshop maps set their own rules.
+# The plugin ends the warmup once everyone is in, and runs this file again then: Workshop maps set their own rules.
 mp_warmup_pausetimer = "1"
 cs2m_no_warmup = "0"
 cs2m_best_of = "{best_of}"
+cs2m_team_size = "{team_size}"
 mp_team_intro_type = "none"
 mp_maxrounds = "{max_rounds}"
 mp_overtime_enable = "{overtime}"

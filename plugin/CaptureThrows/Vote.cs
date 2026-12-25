@@ -27,7 +27,7 @@ public partial class CaptureThrowsPlugin
     for (var n = 1; n <= PickCommands; n++)
     {
       var choice = n;
-      AddCommand($"css_{n}", $"Map {n} in the map vote, or for a 1v1 pick", (p, _) =>
+      AddCommand($"css_{n}", $"Map {n} in the map vote, or for a versus pick", (p, _) =>
       {
         if (p == null || !p.IsValid || PickNumber(p, choice) || _voteMaps == null) return;
         if (choice > _voteMaps.Count) { p.PrintToChat(Tag + $"Pick 1 to {_voteMaps.Count}."); return; }

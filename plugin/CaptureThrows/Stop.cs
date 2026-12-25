@@ -10,7 +10,7 @@ namespace CaptureThrows;
 /// /s (or /save) [name] stops and keeps: the /rec recording, the last throw that landed, the last jump or boost made in the trainer (it replaces
 /// the recording), else it stops the lineup trainer.
 /// /s jump and /s route say what a /rec was, while it runs or right after it was saved as the other one.
-/// /c (or /cancel) cancels: a round restart countdown (anyone's), a 1v1 series (admins; its players while they pick), a map vote you started, your recording, the trainer, a /round you started.
+/// /c (or /cancel) cancels: a round restart countdown (anyone's), a versus series (admins; its players while they pick), a map vote you started, your recording, the trainer, a /round you started.
 /// </summary>
 public partial class CaptureThrowsPlugin
 {

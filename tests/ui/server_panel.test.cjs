@@ -29,7 +29,7 @@ class ES { constructor() {} addEventListener() {} close() {} }
   ok($("setcs2").classList.contains("off") && $("setcs2d").textContent.includes("not installed") && $("setdl").querySelector("input").checked, "no CS2 on this PC: that option says so, Download a separate copy is picked");
   ok($("setdld").textContent.includes("70 GB") && !$("setplugw").hidden && $("setplug").checked && $("setcancel").hidden, "the download says its size; the plugin is offered, ticked; no Cancel on a first setup");
   await until(() => $("presets").childElementCount === 6, 3000, "presets");
-  ok([...$("presets").children].map(b => b.querySelector("strong").textContent).join(",") === "Practice,Competitive,Surf,KZ,Prophunt,1v1", "starter preset cards");
+  ok([...$("presets").children].map(b => b.querySelector("strong").textContent).join(",") === "Practice,Competitive,Surf,KZ,Prophunt,Versus", "starter preset cards");
   ok($("presets").children[0].classList.contains("sel") && $("ptitle").textContent === "Practice" && $("spick").value === "practice", "Practice is selected, in the Server tab's picker and the Gamemodes tab's form");
   ok($("pf-bots") && $("pf-bots").type === "number" && $("pf-pip_preview").type === "checkbox" && !$("pform").textContent.includes("live") && $("pform").querySelector(".q[data-tip]"), "form generated from the rules: only map/restart badges, help behind ?");
   ok($("sconnect").getAttribute("aria-disabled") === "true", "Connect is disabled while the server is not running");
@@ -84,7 +84,7 @@ class ES { constructor() {} addEventListener() {} close() {} }
   ok($("plvs").value === "25" && !$("plsecl").hidden && !$("plminl").hidden, "with the vote's length and a time per map beside it");
   $("plwhen").value = ""; $("plwhen").dispatchEvent(new w.Event("change")); ok($("plsecl").hidden && $("plminl").hidden, "staying on the map hides both");
   $("plwhen").value = "draft"; $("plwhen").dispatchEvent(new w.Event("change"));
-  ok(!$("plsecl").hidden && $("plsecl").textContent.includes("Time per pick") && $("plminl").hidden && $("plordl").hidden && $("plneed").textContent.includes("at least 4"), "1v1 picks: a time per pick, no time limit or order, and it says how many maps it needs: " + $("plneed").textContent);
+  ok(!$("plsecl").hidden && $("plsecl").textContent.includes("Time per pick") && $("plminl").hidden && $("plordl").hidden && $("plneed").textContent.includes("at least 4"), "versus picks: a time per pick, no time limit or order, and it says how many maps it needs: " + $("plneed").textContent);
   $("plwhen").value = "vote"; $("plwhen").dispatchEvent(new w.Event("change"));
   ok($("plsecl").textContent.includes("Vote lasts") && !$("plordl").hidden && !$("plneed").textContent, "back to the vote");
   ok(!$("pf-map") && $("pllist").children.length === 1 && ticked("de_dust2") && !ticked("de_nuke"), "no separate map setting: Practice's map is the first in its list, and ticked");

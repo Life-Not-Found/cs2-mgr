@@ -18,7 +18,7 @@ const BUILTIN: [(&str, &str); 7] = [
     ("surf", include_str!("../modes/surf.toml")),
     ("kz", include_str!("../modes/kz.toml")),
     ("prophunt", include_str!("../modes/prophunt.toml")),
-    ("1v1", include_str!("../modes/1v1.toml")),
+    ("versus", include_str!("../modes/versus.toml")),
 ];
 pub const GAME_ALIASES: [&str; 5] = ["competitive", "casual", "wingman", "deathmatch", "custom"];
 
@@ -469,7 +469,7 @@ impl Plan {
         }
         if self.playlist.drafts() {
             for (k, v) in DRAFT_LINES {
-                s.push_str(&format!("{k} \"{v}\"   // the plugin's 1v1 series changes the map\n"));
+                s.push_str(&format!("{k} \"{v}\"   // the plugin's versus series changes the map\n"));
             }
         }
         s
@@ -1049,7 +1049,7 @@ pub struct Playlist {
     /// With match_end: the players vote for the next map from the playlist (the plugin runs the vote, !1 to !5)
     /// instead of the manager taking the next one. CS2's own end-of-match vote only offers its map group, so it is off.
     pub vote: bool,
-    /// Instead of all that: a 1v1 series between two players, who pick their maps from the list (the plugin runs it and
+    /// Instead of all that: a versus series between two teams, who pick their maps from the list (the plugin runs it and
     /// changes the map).
     pub draft: bool,
     /// How long that vote runs (or a draft pick may take), in seconds.
@@ -1214,7 +1214,7 @@ pub fn normalize_playlist(p: &Playlist) -> Result<Playlist, String> {
     }
     // An empty list gets the rules' maps.
     if p.draft && (1..DRAFT_MAPS).contains(&p.maps.len()) {
-        return Err(format!("two players picking the maps needs at least {DRAFT_MAPS} maps in the list"));
+        return Err(format!("the teams picking the maps needs at least {DRAFT_MAPS} maps in the list"));
     }
     let mut maps = Vec::new();
     for m in &p.maps {
@@ -1556,20 +1556,20 @@ mod tests {
     #[test]
     fn builtins_parse_in_file_order() {
         let ids: Vec<String> = modes().iter().map(|m| m.id.clone()).collect();
-        assert_eq!(ids, ["practice", "competitive", "casual", "surf", "kz", "prophunt", "1v1"]);
+        assert_eq!(ids, ["practice", "competitive", "casual", "surf", "kz", "prophunt", "versus"]);
         let s: Vec<String> = mode("surf").settings.iter().map(|s| s.id.clone()).collect();
         assert_eq!(s, ["map", "difficulty", "autobhop", "sharptimer", "st_timer", "st_speed", "st_keys", "st_sync", "st_mapinfo", "max_players"]);
     }
 
     #[test]
     fn a_draft_runs_the_maps() {
-        let m = mode("1v1");
-        let mut p = preset("1v1", json!({ "max_rounds": 16 }));
+        let m = mode("versus");
+        let mut p = preset("versus", json!({ "max_rounds": 16 }));
         fill_playlist(&mut p, &m);
         assert!(p.playlist.drafts() && !p.playlist.votes() && p.playlist.maps.len() >= DRAFT_MAPS);
         let was = plan(&m, &p).unwrap();
         let cfg = was.cfg();
-        for l in ["cs2m_draft \"1\"", "cs2m_best_of \"3\"", "cs2m_vote_seconds \"25\"", "mp_maxrounds \"16\"", "mp_warmup_pausetimer \"1\"", "mp_endmatch_votenextmap \"0\"", "mp_match_end_restart \"1\""] {
+        for l in ["cs2m_draft \"1\"", "cs2m_best_of \"3\"", "cs2m_team_size \"1\"", "cs2m_vote_seconds \"25\"", "mp_maxrounds \"16\"", "mp_warmup_pausetimer \"1\"", "mp_endmatch_votenextmap \"0\"", "mp_match_end_restart \"1\""] {
             assert!(cfg.contains(l), "{l} in {cfg}");
         }
         // Back to a vote while the server runs: the plugin is told, and the vote's lines come.
