@@ -22,7 +22,7 @@ public partial class CaptureThrowsPlugin
   private enum Phase { Draft, Break, Changing, Waiting, Live, Over }
 
   private const int PickCommands = 20;   // !1 to !20
-  private const long RevealMs = 10_000, BreakMs = 12_000, OverMs = 15_000, StartMs = 10_000;
+  private const long RevealMs = 10_000, OverMs = 15_000, StartMs = 5_000;
   private const long LoadMs = 240_000;     // for the server to get the map (a Workshop download)
   private const long JoinMs = 300_000;     // for both players to get it too
   private const long BackMs = 180_000;     // to come back after leaving in a match
@@ -54,7 +54,7 @@ public partial class CaptureThrowsPlugin
   /// Settings a Workshop map may set for its own game.
   private static readonly string[] MatchCvars =
   {
-    "mp_maxrounds", "mp_overtime_enable", "mp_overtime_maxrounds", "mp_match_can_clinch", "mp_halftime", "mp_timelimit", "mp_winlimit",
+    "mp_maxrounds", "mp_overtime_enable", "mp_overtime_maxrounds", "mp_match_can_clinch", "mp_halftime", "mp_halftime_duration", "mp_min_halftime_duration", "mp_timelimit", "mp_winlimit",
     "mp_roundtime", "mp_roundtime_defuse", "mp_roundtime_hostage", "mp_freezetime", "mp_ignore_round_win_conditions",
     "mp_respawn_on_death_ct", "mp_respawn_on_death_t", "sv_cheats", "bot_quota",
   };
@@ -317,7 +317,7 @@ public partial class CaptureThrowsPlugin
     SpawnInWarmup();
     if (_series is not { } s) { Nag(); return; }
     var now = Ms;
-    if (_phase is Phase.Draft or Phase.Break) HoldMatch();
+    if (DuelShown) HoldMatch();
     switch (_phase)
     {
       case Phase.Draft:
@@ -344,7 +344,7 @@ public partial class CaptureThrowsPlugin
     }
   }
 
-  /// <summary>In the warmup on a new map: both on their sides, then the match in 10 seconds.</summary>
+  /// <summary>In the warmup on a new map: both on their sides, then the match in 5 seconds.</summary>
   private void WaitForBoth(Series s, long now)
   {
     OthersWatch();
@@ -465,7 +465,7 @@ public partial class CaptureThrowsPlugin
     var over = s.MapDone(winner);
     Server.PrintToChatAll(Tag + what + $". Maps: \u0004{s.Names[0]} {s.Wins[0]} - {s.Wins[1]} {s.Names[1]}\u0001.");
     if (over) { SeriesOver(s); return; }
-    (_phase, _until) = (Phase.Break, Ms + BreakMs);
+    (_phase, _until) = (Phase.Break, Ms);   // on to it at once, before CS2's podium
     Server.PrintToChatAll(Tag + $"Next, {MapNo(s)}: \u0004{s.Now!.Map.Title}\u0001.");
   }
 
@@ -534,7 +534,8 @@ public partial class CaptureThrowsPlugin
       say($" \u0004{(i < 3 ? $"{i + 1}." : "Spare:")}\u0001 {s.Order[i].Map.Title}" + (i == s.At && !s.Over ? "  (now)" : ""));
   }
 
-  private bool DuelShown => _series != null && _phase is Phase.Draft or Phase.Break;
+  /// <summary>While maps are picked and after the draw. Not after a map: centre text brings CS2's round panel up behind the podium.</summary>
+  private bool DuelShown => _series is { At: 0 } && _phase is Phase.Draft or Phase.Break;
 
   /// <summary>The Workshop pictures of the maps, from the manager (it only passes on Steam's own addresses). Without one the names do.</summary>
   private void GetPictures(List<Series.PoolMap> pool)
@@ -587,22 +588,21 @@ public partial class CaptureThrowsPlugin
     PickByKeys(s);
     if (_hudTicks % 8 != 0) return;
     var left = Math.Max(0, (_until - Ms + 999) / 1000);
-    string html;
+    const string small = "<font class='fontSize-s'>", grey = "<font class='fontSize-s' color='#aaa'>";
+    // CS2 cuts the panel off at about 180 high: a 160x90 picture leaves room for three small lines.
     if (_phase == Phase.Draft && s.Turn >= 0)
     {
       var map = s.Pool[_look];
-      html = $"<font color='#ffb000'>{Html(Clip(s.Names[s.Turn]))}</font> picks map {s.Picks.Count + 1} of {Series.Maps} <font color='#aaa'>{left}</font><br>"
-        + Picture(map.Map, 256, 144)
-        + $"<font color='#9f9'>!{_look + 1}</font> {Html(Clip(map.Title))}<br><font class='fontSize-s' color='#aaa'>";
-      var picked = s.Picks.Count > 0 ? "Picked: " + Html(string.Join(", ", s.Picks.Select(k => Clip(k.Map.Title)))) : "";
+      var html = $"<font class='fontSize-s' color='#ffb000'>{Html(Clip(s.Names[s.Turn]))}</font>{small} picks map {s.Picks.Count + 1} of {Series.Maps}</font> {grey}{left}</font><br>"
+        + Picture(map.Map, 160, 90) + $"<font class='fontSize-s' color='#9f9'>!{_look + 1}</font> {small}{Html(Clip(map.Title))}</font><br>";
       foreach (var p in Humans())
-        p.PrintToCenterHtml(html + (s.Player(p.SteamID) == s.Turn ? "[A] [D] look &nbsp; [E] pick<br>" : "") + picked + "</font>", 1);
+        p.PrintToCenterHtml(html + grey + (s.Player(p.SteamID) == s.Turn ? "[A] [D] look &nbsp; [E] pick" : $"{s.Pool.Count - s.Picks.Count} maps left") + "</font>", 1);
       return;
     }
     if (s.Now is not { } next) return;
-    html = $"<font color='#ffb000'>{char.ToUpperInvariant(MapNo(s)[0])}{MapNo(s)[1..]}: {Html(next.Map.Title)}</font> <font color='#aaa'>{left}</font><br>" + Picture(next.Map.Map, 256, 144) + "<font class='fontSize-s'>"
-      + string.Join("<br>", s.Order.Skip(s.At + 1).Select((k, n) => $"<font color='#aaa'>{(s.At + 1 + n < 3 ? $"{s.At + 2 + n}." : "Spare:")}</font> {Html(Clip(k.Map.Title))}")) + "</font>";
-    foreach (var p in Humans()) p.PrintToCenterHtml(html, 1);
+    var text = $"<font class='fontSize-s' color='#ffb000'>Map 1 of 3: {Html(Clip(next.Map.Title))}</font> {grey}{left}</font><br>" + Picture(next.Map.Map, 160, 90)
+      + grey + string.Join("<br>", s.Order.Skip(1).Take(2).Select((k, n) => $"{n + 2}. {Html(Clip(k.Map.Title))}")) + "</font>";
+    foreach (var p in Humans()) p.PrintToCenterHtml(text, 1);
   }
 
   // ------------------------------------------------------------------ testing without players
