@@ -23,6 +23,11 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          fetch-depth: 0
+      # Keys, tokens, Steam IDs, addresses in any version of any file: no release. The push itself is checked before it
+      # leaves the PC (scripts/check-private.sh --install), which also knows the names to look for.
+      - name: Look for personal information
+        run: scripts/check-private.sh --ci
       - id: version
         env:
           GH_TOKEN: ${{ github.token }}
