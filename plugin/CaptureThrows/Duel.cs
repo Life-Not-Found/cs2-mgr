@@ -13,7 +13,8 @@ namespace CaptureThrows;
 /// type /ready; a coin decides who picks first, they pick four maps from the gamemode's list by number (!3), and a draw
 /// decides the order (Series.cs has the rules). The manager changes the maps, so Workshop maps work like any other. On each
 /// map the plugin waits for both, puts them on their sides, runs the gamemode's settings again (Workshop maps set their
-/// own) and starts the match; it reads the winner at the match end. Everyone else watches.
+/// own) and starts the match; it reads the winner at the match end. Everyone else watches. /ready bot plays a bot instead,
+/// to try it alone: the bot picks at random, and /ready win or /ready lose skips a map.
 /// CS2's own map veto was no way: it only takes names from a list of Valve's maps built into the server.
 /// </summary>
 public partial class CaptureThrowsPlugin
@@ -25,6 +26,8 @@ public partial class CaptureThrowsPlugin
   private const long LoadMs = 240_000;     // for the server to get the map (a Workshop download)
   private const long JoinMs = 300_000;     // for both players to get it too
   private const long BackMs = 180_000;     // to come back after leaving in a match
+  private const long BotPickMs = 3_000;    // a bot takes this long to pick
+  private const long NoBotMs = 20_000;     // no bot by then: the map has no navigation mesh
   private const long GuardMs = 15_000;     // after a start (and 5 s into each round): put back what the map changes
 
   public FakeConVar<string> DraftCvar = new("cs2m_draft", "1v1 best of 3: two players pick their maps (1/0; CS2 Manager sets it from the map list)", "0");
@@ -35,7 +38,8 @@ public partial class CaptureThrowsPlugin
   private long _until;                                   // when the phase's time is up
   private long _startAt;                                 // Waiting: both are in, the match starts then
   private bool _starting;                                // the map list is being fetched
-  private bool _seriesBots;                              // a test with two bots
+  private int _bots;                                     // players who are bots: 1 with /ready bot, 2 in a console test
+  private long _botSince;                                // Waiting: no bot yet since; -1 = told that none can join
   private readonly List<ulong> _ready = new();
   private readonly Dictionary<ulong, long> _joined = new();   // fully in the game on this map, since
   private readonly long[] _gone = new long[2];           // when a player left in the match, 0 = here
@@ -56,7 +60,7 @@ public partial class CaptureThrowsPlugin
 
   private void LoadDuel()
   {
-    AddCommand("css_ready", "1v1: ready for a best of 3 (again: not ready); while one runs: the score", (p, i) => Cmd(p, i, () => Ready(p!)));
+    AddCommand("css_ready", "1v1: ready for a best of 3 (again: not ready); while one runs: the score", (p, i) => Cmd(p, i, () => Ready(p!, Arg(i).ToLowerInvariant())));
     AddCommand("css_cs2m_series", "CS2 Manager: the 1v1 series, for testing (server console only): bots | pick <n> | win 1|2|0 | stop", SeriesTest);
     AddCommandListener("jointeam", OnJoinTeam, HookMode.Pre);
     RegisterEventHandler<EventPlayerConnectFull>((e, _) => { if (e.Userid is { IsValid: true, IsBot: false } p) _joined[p.SteamID] = Ms; return HookResult.Continue; });
@@ -74,7 +78,7 @@ public partial class CaptureThrowsPlugin
       _joined.Clear();
       _ready.Clear();
       // Workshop maps set their own rules as they load, bots included: the gamemode's again, for the warmup.
-      if (DraftOn) AddTimer(1.5f, () => { if (DraftOn && _phase != Phase.Live) Server.ExecuteCommand("exec cs2m/active.cfg"); }, TimerFlags.STOP_ON_MAPCHANGE);
+      if (DraftOn) AddTimer(1.5f, () => { if (DraftOn && _phase != Phase.Live) RunSettings(); }, TimerFlags.STOP_ON_MAPCHANGE);
       SeriesMapStarted();
     });
     AddTimer(1f, DuelTick, TimerFlags.REPEAT);
@@ -82,11 +86,28 @@ public partial class CaptureThrowsPlugin
 
   // ------------------------------------------------------------------ players
 
+  /// <summary>Bots play under the numbers 1 and 2 instead of a Steam ID.</summary>
+  private bool IsBot(int i) => _series?.Ids[i] is 1 or 2;
+
+  /// <summary>The gamemode's settings once more, and the bots of the series (the settings leave none).</summary>
+  private void RunSettings()
+  {
+    Server.ExecuteCommand("exec cs2m/active.cfg");
+    if (_series != null && _bots > 0) AddBots();
+  }
+
+  private void AddBots()
+  {
+    if (_bots == 2) Server.ExecuteCommand("bot_join_after_player 0");   // a console test, nobody on
+    Server.ExecuteCommand("bot_quota_mode normal");
+    Server.ExecuteCommand($"bot_quota {_bots}");
+  }
+
   /// <summary>Player 0 or 1 of the series, when connected.</summary>
   private CCSPlayerController? Duelist(int i)
   {
     if (_series == null) return null;
-    if (_seriesBots) return Utilities.GetPlayers().Where(q => q is { IsValid: true, IsBot: true, IsHLTV: false }).OrderBy(q => q.Slot).ElementAtOrDefault((int)_series.Ids[i] - 1);
+    if (IsBot(i)) return Utilities.GetPlayers().Where(q => q is { IsValid: true, IsBot: true, IsHLTV: false }).OrderBy(q => q.Slot).ElementAtOrDefault((int)_series.Ids[i] - 1);
     return Humans().FirstOrDefault(q => q.SteamID == _series.Ids[i]);
   }
 
@@ -94,12 +115,12 @@ public partial class CaptureThrowsPlugin
   private CCSPlayerController? In(int i)
   {
     if (Duelist(i) is not { } p) return null;
-    return _seriesBots || p.Team is CsTeam.Terrorist or CsTeam.CounterTerrorist || (_joined.TryGetValue(p.SteamID, out var at) && Ms - at >= 1500) ? p : null;
+    return IsBot(i) || p.Team is CsTeam.Terrorist or CsTeam.CounterTerrorist || (_joined.TryGetValue(p.SteamID, out var at) && Ms - at >= 1500) ? p : null;
   }
 
   private static CsTeam Other(CsTeam t) => t == CsTeam.Terrorist ? CsTeam.CounterTerrorist : CsTeam.Terrorist;
 
-  private bool InSeries(CCSPlayerController p) => _series != null && !_seriesBots && _series.Player(p.SteamID) >= 0;
+  private bool InSeries(CCSPlayerController p) => _series != null && !p.IsBot && _series.Player(p.SteamID) >= 0;
 
   /// <summary>Everyone who is not playing watches.</summary>
   private void OthersWatch()
@@ -119,20 +140,38 @@ public partial class CaptureThrowsPlugin
 
   // ------------------------------------------------------------------ ready and the picks
 
-  private void Ready(CCSPlayerController p)
+  private void Ready(CCSPlayerController p, string arg = "")
   {
     if (!DraftOn) { p.PrintToChat(Tag + "No best of 3 in this gamemode."); return; }
+    if (arg is "win" or "lose")
+    {
+      if (_series == null || _bots != 1 || !InSeries(p)) p.PrintToChat(Tag + "Only against a bot: \u0004/ready bot\u0001 starts that.");
+      else if (_phase is not (Phase.Waiting or Phase.Live)) p.PrintToChat(Tag + "Once the map is loaded.");
+      else
+      {
+        var me = _series.Player(p.SteamID);
+        MapDone(arg == "win" ? me : 1 - me, $"{p.PlayerName} skips {_series.Now?.Map.Title}, counted as {(arg == "win" ? "won" : "lost")}");
+      }
+      return;
+    }
+    if (arg == "bot" && _series == null)
+    {
+      if (_starting) return;
+      if (Humans().Count() > 1 && !IsAdmin(p)) { p.PrintToChat(Tag + "With others here only an admin starts a series against a bot."); return; }
+      StartDraft(new[] { p.SteamID, 1ul }, new[] { p.PlayerName, "Bot" }, 1);
+      return;
+    }
     if (_series != null) { SayStatus(p.PrintToChat); return; }
     if (_starting) return;
     if (_ready.Remove(p.SteamID)) { Server.PrintToChatAll(Tag + $"{p.PlayerName} is not ready any more."); return; }
     _ready.Add(p.SteamID);
-    if (_ready.Count < 2) { Server.PrintToChatAll(Tag + $"\u0004{p.PlayerName}\u0001 is ready for a best of 3. One more player: \u0004/ready"); return; }
+    if (_ready.Count < 2) { Server.PrintToChatAll(Tag + $"\u0004{p.PlayerName}\u0001 is ready for a best of 3. One more player: \u0004/ready" + (Humans().Count() == 1 ? "\u0001, or alone against a bot: \u0004/ready bot" : "")); return; }
     var two = _ready.Take(2).Select(id => Humans().FirstOrDefault(q => q.SteamID == id)).ToList();
     if (two.Any(q => q == null)) { _ready.RemoveAll(id => Humans().All(q => q.SteamID != id)); return; }
-    StartDraft(two.Select(q => q!.SteamID).ToArray(), two.Select(q => q!.PlayerName).ToArray(), false);
+    StartDraft(two.Select(q => q!.SteamID).ToArray(), two.Select(q => q!.PlayerName).ToArray(), 0);
   }
 
-  private void StartDraft(ulong[] ids, string[] names, bool bots)
+  private void StartDraft(ulong[] ids, string[] names, int bots)
   {
     _starting = true;
     Get("/api/server/playlist", body =>
@@ -153,8 +192,9 @@ public partial class CaptureThrowsPlugin
         return;
       }
       if (Random.Shared.Next(2) == 1) { Array.Reverse(ids); Array.Reverse(names); }
-      (_series, _seriesBots, _phase) = (new Series(ids, names, pool), bots, Phase.Draft);
+      (_series, _bots, _phase) = (new Series(ids, names, pool), bots, Phase.Draft);
       Array.Clear(_gone);
+      if (bots > 0) AddBots();
       if (_mapVote != null) { _mapVote.Timer?.Kill(); _mapVote = null; }
       // Out of the warmup and paused in the freeze time: the warmup text would cover the maps in the middle of the screen.
       for (var i = 0; i < 2; i++)
@@ -162,6 +202,7 @@ public partial class CaptureThrowsPlugin
       if (InWarmup()) Server.ExecuteCommand("mp_warmup_end");
       Server.ExecuteCommand("mp_pause_match");
       Server.PrintToChatAll(Tag + $"Best of 3: \u0004{names[0]}\u0001 against \u0004{names[1]}\u0001. The coin says \u0004{names[0]}\u0001 picks first: one map, then {names[1]} two, then {names[0]} one.");
+      if (bots == 1) Server.PrintToChatAll(Tag + "Against a bot: \u0004/ready win\u0001 or \u0004/ready lose\u0001 skips a map.");
       for (var i = 0; i < pool.Count; i += 3)
         Server.PrintToChatAll(" " + string.Join("   ", Enumerable.Range(i, Math.Min(3, pool.Count - i)).Select(k => $"\u0004!{k + 1}\u0001 {Clip(pool[k].Title)}")));
       NextPick();
@@ -222,7 +263,7 @@ public partial class CaptureThrowsPlugin
 
   private void SeriesMapStarted()
   {
-    (_startAt, _matchRules) = (0, null);
+    (_startAt, _botSince, _matchRules) = (0, 0, null);
     if (_series is not { } s) { _phase = Phase.Draft; return; }
     var expected = _phase == Phase.Changing;
     if (_phase is Phase.Draft or Phase.Break or Phase.Over) { (_series, _phase) = (null, Phase.Draft); return; }
@@ -257,8 +298,9 @@ public partial class CaptureThrowsPlugin
     {
       case Phase.Draft:
         for (var i = 0; i < 2; i++)
-          if (Duelist(i) == null) { EndSeries($"{s.Names[i]} left. \u0004/ready\u0001 starts again."); return; }
-        if (now >= _until) TakePick(s.AnyLeft(Random.Shared), true);
+          if (!IsBot(i) && Duelist(i) == null) { EndSeries($"{s.Names[i]} left. \u0004/ready\u0001 starts again."); return; }
+        if (IsBot(s.Turn) && now >= _until - (long)VoteSeconds * 1000 + BotPickMs) TakePick(s.AnyLeft(Random.Shared), false);
+        else if (now >= _until) TakePick(s.AnyLeft(Random.Shared), true);
         break;
       case Phase.Break:
         if (now >= _until) ChangeToMap();
@@ -282,10 +324,11 @@ public partial class CaptureThrowsPlugin
   private void WaitForBoth(Series s, long now)
   {
     OthersWatch();
+    if (_bots > 0 && WaitForBots(now)) return;
     var set = true;
     for (var i = 0; i < 2; i++)
     {
-      _side[i] = i == s.StartsCt ? CsTeam.CounterTerrorist : CsTeam.Terrorist;
+      _side[i] = Side(i);
       if (In(i) is not { } p) set = false;
       else if (p.Team != _side[i]) { p.ChangeTeam(_side[i]); set = false; }
     }
@@ -306,11 +349,27 @@ public partial class CaptureThrowsPlugin
     else if (now >= _startAt) StartMatch(s);
   }
 
+  /// <summary>True while a bot is missing. Bots cannot join a map without a navigation mesh: the player looks around there and skips it.</summary>
+  private bool WaitForBots(long now)
+  {
+    if (Enumerable.Range(0, 2).All(i => !IsBot(i) || In(i) != null)) { _botSince = 0; return false; }
+    for (var i = 0; i < 2; i++)
+      if (!IsBot(i) && In(i) is { } p && p.Team != Side(i)) p.ChangeTeam(Side(i));
+    if (_botSince == 0) _botSince = now;
+    if (now >= _until && _bots == 1 && !Enumerable.Range(0, 2).Any(i => !IsBot(i) && In(i) != null)) { EndSeries("Nobody came back, the series stops here."); return true; }
+    if (_botSince < 0 || now - _botSince < NoBotMs || (_bots == 1 && !Enumerable.Range(0, 2).Any(i => !IsBot(i) && In(i) != null))) return true;
+    _botSince = -1;
+    Server.PrintToChatAll(Tag + "Bots cannot play on this map (it has no navigation mesh; players can). Look around, then \u0004/ready win\u0001 or \u0004/ready lose\u0001 goes on.");
+    return true;
+  }
+
+  private CsTeam Side(int i) => _series?.StartsCt == i ? CsTeam.CounterTerrorist : CsTeam.Terrorist;
+
   private void StartMatch(Series s)
   {
     (_phase, _startAt) = (Phase.Live, 0);
     Array.Clear(_gone);
-    Server.ExecuteCommand("exec cs2m/active.cfg");
+    RunSettings();
     Server.ExecuteCommand("mp_timelimit 0");
     Server.ExecuteCommand("mp_winlimit 0");
     AddTimer(0.5f, () =>
@@ -345,6 +404,7 @@ public partial class CaptureThrowsPlugin
         if (_gone[1 - i] == 0) Server.ExecuteCommand("mp_unpause_match");
       }
       else if (p != null) p.ChangeTeam(In(1 - i) is { Team: CsTeam.Terrorist or CsTeam.CounterTerrorist } o ? Other(o.Team) : _side[i]);
+      else if (_bots == 1 && IsBot(i)) { if (now / 1000 % 5 == 0) AddBots(); }
       else if (_gone[i] == 0)
       {
         _gone[i] = now;
@@ -405,7 +465,9 @@ public partial class CaptureThrowsPlugin
     (_series, _matchRules, _phase) = (null, null, Phase.Draft);
     Server.PrintToChatAll(Tag + why);
     Server.ExecuteCommand("mp_unpause_match");
-    if (DraftOn) Server.ExecuteCommand("mp_warmup_start");
+    if (!DraftOn) return;
+    RunSettings();
+    Server.ExecuteCommand("mp_warmup_start");
   }
 
   /// <summary>/c: an admin stops the series, the two players only while they pick; someone who is ready is not any more.</summary>
@@ -437,7 +499,7 @@ public partial class CaptureThrowsPlugin
     if (Ms < _nextNag) return;
     var here = Humans().Count();
     _nextNag = Ms + (here > 1 ? 45_000 : 120_000);
-    if (here > 0 && _ready.Count == 0) Server.PrintToChatAll(Tag + "Best of 3: two players type \u0004/ready\u0001, then pick the maps.");
+    if (here > 0 && _ready.Count == 0) Server.PrintToChatAll(Tag + "Best of 3: two players type \u0004/ready\u0001, then pick the maps." + (here == 1 ? " Alone: \u0004/ready bot\u0001." : ""));
   }
 
   private void SayStatus(Action<string> say)
@@ -482,7 +544,7 @@ public partial class CaptureThrowsPlugin
     if (p != null) return;
     var arg = i.GetArg(1);
     var n = int.TryParse(i.GetArg(2), out var v) ? v : 0;
-    if (arg == "bots" && _series == null && !_starting) StartDraft(new ulong[] { 1, 2 }, new[] { "Bot 1", "Bot 2" }, true);
+    if (arg == "bots" && _series == null && !_starting) StartDraft(new ulong[] { 1, 2 }, new[] { "Bot 1", "Bot 2" }, 2);
     else if (_series is { } s)
     {
       if (arg == "pick" && _phase == Phase.Draft && n >= 1 && n <= s.Pool.Count && !s.Taken(n - 1)) TakePick(n - 1, false);
