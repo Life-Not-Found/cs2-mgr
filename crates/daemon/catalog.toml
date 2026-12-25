@@ -1415,7 +1415,7 @@ options = [ { label = "Off (nobody)", value = 0 }, { label = "Everyone", value =
 help = "Who may use it in this gamemode. Admins: players on the admin list (Server, Players) with lineups or full rights. Needs the CS2 Manager plugin."
 
 [settings.cs2m_cmd_rethrow]
-label = "/rethrow, /last, /shots, /bomb and /explode"
+label = "/rethrow, /last, /shots, /bomb, /explode"
 type = "enum"
 default = 1
 apply = "live"
@@ -1433,7 +1433,7 @@ options = [ { label = "Off (nobody)", value = 0 }, { label = "Everyone", value =
 help = "Who may use it in this gamemode. Admins: players on the admin list (Server, Players) with lineups or full rights. Needs the CS2 Manager plugin."
 
 [settings.cs2m_cmd_trainer]
-label = "/train (lineups, jumps, boosts)"
+label = "/train, /next, /hint, /jumps, /boosts (the trainer)"
 type = "enum"
 default = 1
 apply = "live"

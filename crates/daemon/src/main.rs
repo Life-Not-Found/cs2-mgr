@@ -13,6 +13,8 @@ mod store;
 mod workshop;
 mod trainer;
 mod bombdamage;
+mod s2;
+mod viewmodel;
 mod update;
 mod open;
 #[cfg(windows)]

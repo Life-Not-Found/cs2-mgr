@@ -53,7 +53,7 @@ who is connected (`POST /api/server/players`).
 | `css_cs2m_reload_admins` | server console only: reload the admins CS2 Manager wrote |
 | `css_cs2m_goto` | server console only: CS2 Manager's "Go to in CS2" (puts admins in the game on the waiting lineup) |
 
-Not `/help` or `/goto`: SharpTimer (always loaded) owns `css_help` and `css_goto`.
+Not `/goto`: SharpTimer (always loaded) owns `css_goto`. Its `css_help` is taken out when the plugin loads.
 
 Recording: nothing is sent without `/s` (or `/rec`). The plugin keeps only each player's last throw that landed (cleared
 on a map change), so throw, look where it went, and `/s` it or throw again. After the first throw on a map that could be

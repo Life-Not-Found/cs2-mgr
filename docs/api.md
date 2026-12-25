@@ -59,3 +59,4 @@ A preset stores only what differs from its mode (`overrides`, by cvar; `values` 
 | `POST /api/workshop/resolve` | `{text}`: map names, Workshop IDs, links, collections -> `{maps:[{map,title}], notes}` (Steam Web API, no key) |
 | `POST /api/server/command` | send one console command |
 | `GET /api/server/log?since=N` | log lines (manager, install and server output) |
+| `GET /api/viewmodel`, `GET /api/viewmodel/{weapon}?side=t\|ct` | the Tools tab's viewmodel preview: `{ready, weapons}`, and one weapon in CS2's own hands as triangles and textures, read from the installed server (404 with the reason when it is not there) |

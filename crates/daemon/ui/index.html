@@ -62,7 +62,7 @@ body:not([data-tab=playbook]) #map,body:not([data-tab=playbook]) .p:not(#top),bo
 .page{position:fixed;top:var(--top,52px);left:0;right:0;bottom:0;overflow:auto;padding:12px;box-sizing:border-box;z-index:5}
 .page>*{max-width:980px;margin:0 auto 10px;box-sizing:border-box}
 #scmdw{position:relative;height:0}#ssug{position:absolute;left:0;right:0;bottom:4px;z-index:20;margin:0;padding:0;list-style:none;max-height:300px;overflow:auto;background:var(--panel);border:1px solid var(--line);box-shadow:0 6px 18px rgba(0,0,0,.35)}#ssug li{display:flex;gap:10px;align-items:baseline;padding:4px 8px;cursor:pointer;font:12px var(--mono)}#ssug li b{font-weight:600;color:var(--ink);white-space:nowrap}#ssug li span{color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--body,inherit)}#ssug li i{color:var(--acc);font-style:normal;white-space:nowrap}#ssug li[aria-selected=true]{background:color-mix(in srgb,var(--acc) 18%,var(--panel))}
-.page>.dash{max-width:none;margin-inline:14px}#vmsvg{max-width:720px}.dash{display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:10px;align-items:start}.dash .wide{grid-column:1/-1}.dash.srv{grid-template-columns:minmax(0,1fr) 400px}.scol{display:flex;flex-direction:column;gap:10px;min-width:0}.scol>.card{margin:0}#sdock #slog{height:min(58vh,560px)}.dash>.card{margin:0}
+.page>.dash{max-width:none;margin-inline:14px}.vmview{max-width:720px}.dash{display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:10px;align-items:start}.dash .wide{grid-column:1/-1}.dash.srv{grid-template-columns:minmax(0,1fr) 400px}.scol{display:flex;flex-direction:column;gap:10px;min-width:0}.scol>.card{margin:0}#sdock #slog{height:min(58vh,560px)}.dash>.card{margin:0}
 .dash.tools{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.xh{display:grid;grid-template-columns:minmax(0,440px) minmax(0,1fr);gap:16px}
 #xhcv{width:100%;max-width:420px;aspect-ratio:7/5;image-rendering:pixelated;border:1px solid var(--line);background:#333}
 .xsl{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:4px 14px}.xsl label{display:grid;grid-template-columns:minmax(0,1fr) 64px;min-width:0;grid-template-rows:auto auto;gap:0 6px;align-items:center}
@@ -70,7 +70,7 @@ body:not([data-tab=playbook]) #map,body:not([data-tab=playbook]) .p:not(#top),bo
 .saved{display:flex;flex-direction:column;gap:3px;max-height:300px;overflow:auto}.saved .sv{display:flex;align-items:center;gap:6px;border:1px solid var(--line);padding:3px 6px}.saved .sv canvas{width:40px;height:40px;flex:none;background:#333}.saved .sv b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}.saved .sv button{padding:1px 7px;font-size:12px}
 .copymsg{font-size:12px;color:var(--acc);min-height:0}.copymsg:empty{display:none}.copymsg.bad{color:#e5484d;word-break:break-all;font-family:var(--mono,monospace)}button.done{border-color:var(--acc);color:var(--acc)}
 .sub2{border-top:1px solid var(--line);padding-top:6px}.sub2>summary{margin-bottom:4px}
-#vmsvg{width:100%;aspect-ratio:16/9;border:1px solid var(--line);background:#20262c}
+.vmview{position:relative;aspect-ratio:16/9;border:1px solid var(--line);background:#20262c;overflow:hidden}.vmview svg,.vmview canvas{position:absolute;inset:0;width:100%;height:100%;display:block}.vmview [hidden]{display:none}.vmview::after{content:"";position:absolute;left:50%;top:50%;width:26px;height:26px;transform:translate(-50%,-50%);pointer-events:none;background:linear-gradient(#4fe36a,#4fe36a) 50% 0/2px 9px no-repeat,linear-gradient(#4fe36a,#4fe36a) 50% 100%/2px 9px no-repeat,linear-gradient(#4fe36a,#4fe36a) 0 50%/9px 2px no-repeat,linear-gradient(#4fe36a,#4fe36a) 100% 50%/9px 2px no-repeat}.vmview span{position:absolute;left:8px;top:6px;font:11px var(--mono,monospace);color:#c9d2d9;text-shadow:0 1px 2px #000;pointer-events:none}
 input[type=color]{width:42px;height:26px;padding:1px}
 @media(max-width:1100px){.dash.tools{grid-template-columns:1fr}.xh{grid-template-columns:1fr}}
 .page.split{padding:0;overflow:hidden}.page.split>*{max-width:none;margin:0}
@@ -82,7 +82,7 @@ input[type=color]{width:42px;height:26px;padding:1px}
 .grow-r small{color:var(--mute);font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.grow-r .go{padding:2px 8px;flex:none}.grow-r.run .go{border-color:#2fb344;color:#2fb344}
 .small{font-size:12px}.mono{font-family:var(--mono);font-size:12px}.grow{flex:1}.col{display:flex;flex-direction:column;gap:6px}.nowrap{flex-wrap:nowrap}
 label.inl{flex-direction:row;align-items:center;gap:6px;font-size:12px;white-space:nowrap;min-width:0}label.inl select{flex:1;min-width:0}#sfrcard .row>label.inl{flex:1}
-#bdlist{display:grid;grid-template-columns:1fr 1fr;gap:3px 12px}label.bind{flex-direction:row;align-items:center;gap:6px;font-size:12px}label.bind span{flex:1;color:var(--ink);font-size:12px}label.bind input{width:5.5em;text-align:center;font:12px var(--mono);padding:2px 4px}
+#bdlist{display:grid;grid-template-columns:1fr 1fr;gap:3px 12px}#bdlist h2{grid-column:1/-1;margin:8px 0 2px}label.bind{flex-direction:row;align-items:center;gap:6px;font-size:12px}label.bind span{flex:1;color:var(--ink);font-size:12px}label.bind input{width:5.5em;text-align:center;font:12px var(--mono);padding:2px 4px}
 .opts{gap:6px 16px}
 .q{width:17px;height:17px;padding:0;font:600 10px/1 var(--mono);color:var(--mute);margin-left:5px;flex:none;display:inline-flex;align-items:center;justify-content:center;vertical-align:1px;text-transform:none;letter-spacing:0}
 .q:hover,.q:focus-visible{color:var(--acc);border-color:var(--acc)}
@@ -421,12 +421,14 @@ body:not([data-tab=playbook]) .grip{display:none!important}
     <details><summary>In-game commands</summary>
       <div class="mute small">Type them in chat with <code>/</code> (nobody else sees them). The click, jump, run or walk and crouch are recorded with each throw.</div>
       <table class="tbl cmds">
-        <tr><th colspan="2">General</th></tr><tr><td><code>/help, /menu</code></td><td>the commands of use right now, with what they do; <code>/help bot</code> how to use one and the commands that go with it</td></tr><tr><td><code>/s, /save [name]</code></td><td>stop and keep: your recording, your last throw, or the last jump or boost you made while training</td></tr><tr><td><code>/c, /cancel</code></td><td>cancel what is running: a round restart, your map vote, your recording, the trainer</td></tr>
+        <tr><th colspan="2">General</th></tr><tr><td><code>/help, /menu</code></td><td>the commands of use right now, with what they do; <code>/help bot</code> how to use one and the commands that go with it</td></tr><tr><td><code>/s, /save [name]</code></td><td>stop and keep: your recording, your last throw, or the last jump or boost you made while training</td></tr><tr><td><code>/c, /cancel</code></td><td>cancel what is running: a round restart, your map vote, your recording, the trainer</td></tr><tr><td><code>/undo</code></td><td>admins: back to the recording your last <code>/s</code> replaced (jump, boost, wallbang); again: the newer one</td></tr>
         <tr><th colspan="2">Lineups</th></tr><tr><td><code>/rec [name]</code></td><td>record: throw (run-up included) = a lineup, walk = a route, walk far and throw = both, jump and stop there = a skill jump, on someone's head = a boost, spray through a wall = a wallbang; <code>/s</code> keeps it, <code>/s jump</code> or <code>/s route</code> corrects it</td></tr><tr><td><code>/rec round</code></td><td>the same from the next round start, with round times (restart in 10 s, 3 s freeze; admins: <code>-f</code> now)</td></tr><tr><td><code>/name &lt;name&gt;</code></td><td>rename the last one you saved</td></tr><tr><td><code>/lineups</code></td><td>this map's lineups; <code>/l 3</code> or <code>/l3</code> takes you to one</td></tr><tr><td><code>/last</code></td><td>back to your last throw spot</td></tr>
-        <tr><th colspan="2">Practice</th></tr><tr><td><code>/noclip, /nc</code></td><td>fly through walls (on/off)</td></tr><tr><td><code>/waypoint</code></td><td>remember this spot, until the map changes</td></tr><tr><td><code>/w</code></td><td>back to it (none yet: sets it here); during a <code>/rec</code> your try starts again from there</td></tr><tr><td><code>/spawns [all]</code></td><td>blue circles where a round can start you (all: every spawn point): press E in one, or looking at one, to stand exactly on that spawn (on/off)</td></tr><tr><td><code>/walls</code></td><td>players and bots glow through walls, for you only (on/off)</td></tr><tr><td><code>/god</code></td><td>no damage for you (on/off)</td></tr><tr><td><code>/bot</code></td><td>enemy bot on your spot with your weapon, which it does not fire (Settings, Bots: whether you can kill it, and its respawn time)</td></tr><tr><td><code>/kickbot, /k [all]</code></td><td>kick the bot you aim at, or every bot you placed</td></tr><tr><td><code>/crouch [all]</code></td><td>crouch or stand the bot you aim at, or all</td></tr><tr><td><code>/boost</code></td><td>a crouched bot where you look: get on its head and jump, and it stands up under you; looking down: right under you</td></tr><tr><td><code>/boost stand</code></td><td>a boost bot that stands and stays standing</td></tr><tr><td><code>/boost crouch</code></td><td>a boost bot that stays crouched</td></tr><tr><td><code>/clear</code></td><td>remove smokes and fires</td></tr><tr><td><code>/rethrow</code></td><td>throw your last grenade again</td></tr><tr><td><code>/shots</code></td><td>show where your bullets hit (on/off, only you see them)</td></tr><tr><td><code>/bomb a|b|off</code></td><td>a planted bomb on site A or B that waits for <code>/explode</code>: the middle of the screen shows its damage where you stand (CS2's own numbers for the map, with the way you face and crouching) and arrows on the floor show the way the blast goes, coloured by its damage: red kills from full health, orange / yellow / green / blue need 76-100 / 51-75 / 26-50 / 25 or less health to live through, no arrow no damage</td></tr><tr><td><code>/explode</code></td><td>set the bomb off: your god mode is off for 5 s (everyone else keeps theirs; yours comes back with full health), and whoever it hurts is told how much</td></tr>
-        <tr><th colspan="2">Trainer</th></tr><tr><td><code>/train</code></td><td>on/off: land each grenade lineup, map after map</td></tr><tr><td><code>/train smokes|flashes|mollies|he</code></td><td>on/off: the same with only that grenade's lineups (<code>/train grenades</code> = HE)</td></tr><tr><td><code>/flashbot [off]</code></td><td>admins, training a flash: a bot where you stand, looking where you look, that the flash must blind; off: none</td></tr><tr><td><code>/train wall</code></td><td>on/off: the wallbangs, kill the bot through the wall (the circle shows where) (also <code>/train wallbangs</code>); easy: on the spot, aimed, circle, walls; medium: on the spot, circle; hard: near the spot, nothing</td></tr><tr><td><code>/adjust</code></td><td>wallbang trainer, admins: walls on, stand where you like and spray the bot, <code>/s</code> keeps your last spray that hit it (<code>/undo</code> brings the old one back)</td></tr><tr><td><code>/hint</code></td><td>on hard how to throw it, then the spot, then the aim; on medium the aim</td></tr><tr><td><code>/train reset</code></td><td>back on the spot and aim</td></tr><tr><td><code>/n, /next</code></td><td>next one</td></tr><tr><td><code>/train easy|medium|hard</code></td><td>spot and aim given, only the spot, or neither</td></tr>
-        <tr><th colspan="2">Skill jumps and boosts</th></tr><tr><td><code>/train jumps</code></td><td>on/off: make each of the map's skill jumps, back to the start after every try</td></tr><tr><td><code>/train boosts</code></td><td>the same for the map's boosts, with a bot in your teammate's place</td></tr><tr><td><code>/s</code></td><td>the last try you made replaces the recording (admins)</td></tr><tr><td><code>/undo</code></td><td>back to the recording it replaced; again: the newer one (admins)</td></tr><tr><td><code>/train easy, medium, hard</code></td><td>jumps and boosts: a trail to follow and a green circle at the end, only the circle, or nothing; <code>/train jumps hard</code> sets one without starting it: lineups, jumps and boosts each keep their own</td></tr><tr><td><code>/jumps, /boosts</code></td><td>this map's skill jumps or boosts, numbered; <code>/train jumps 2</code> or <code>/train boosts 2</code> starts at one</td></tr>
-        <tr><th colspan="2">Maps</th></tr><tr><td><code>/map</code></td><td>the playlist; <code>/map 2</code>, <code>/map mirage</code> or <code>/map next</code> starts a vote (<code>!yes</code> / <code>!no</code>, 20 s; admins: <code>-f</code> changes now)</td></tr><tr><td><code>/round</code></td><td>a round with normal times (3 s freeze, 1:55) to time things; restarts in 10 s (<code>/c</code> cancels; alone or admins with <code>-f</code>: now), then back to the gamemode&#39;s round</td></tr><tr><td><code>/ready</code></td><td>Versus gamemode: ready for a series; in 1v1 the first two ready players play, from 2v2 on the players ready on your side are your team; the teams pick the maps in turns (teammates vote, a tie is drawn) by their pictures (A / D, USE) or number (<code>!3</code>), a draw decides the order; while it runs: its maps and the score (an admin&#39;s <code>/c</code> stops it); alone: <code>/ready bot</code>, then <code>/ready win</code> or <code>/ready lose</code> skips a map</td></tr><tr><td><code>/rcon &lt;command&gt;</code></td><td>a server command (full admins)</td></tr>
+        <tr><th colspan="2">Practice</th></tr><tr><td><code>/noclip, /nc</code></td><td>fly through walls (on/off)</td></tr><tr><td><code>/waypoint</code></td><td>remember this spot, until the map changes</td></tr><tr><td><code>/w</code></td><td>back to it (none yet: sets it here); during a <code>/rec</code> your try starts again from there</td></tr><tr><td><code>/spawns [all]</code></td><td>blue circles where a round can start you (all: every spawn point): press USE in one, or looking at one, to stand exactly on that spawn (on/off)</td></tr><tr><td><code>/walls</code></td><td>players and bots glow through walls, for you only (on/off)</td></tr><tr><td><code>/god</code></td><td>no damage for you (on/off)</td></tr><tr><td><code>/clear</code></td><td>remove smokes and fires</td></tr><tr><td><code>/rethrow</code></td><td>throw your last grenade again</td></tr><tr><td><code>/shots</code></td><td>show where your bullets hit (on/off, only you see them)</td></tr><tr><td><code>/bomb a|b|off</code></td><td>a planted bomb on site A or B that waits for <code>/explode</code>: the middle of the screen shows its damage where you stand (CS2's own numbers for the map, with the way you face and crouching) and arrows on the floor show the way the blast goes, coloured by its damage: red kills from full health, orange / yellow / green / blue need 76-100 / 51-75 / 26-50 / 25 or less health to live through, no arrow no damage</td></tr><tr><td><code>/explode</code></td><td>set the bomb off: your god mode is off for 5 s (everyone else keeps theirs; yours comes back with full health), and whoever it hurts is told how much</td></tr>
+        <tr><th colspan="2">Bots</th></tr><tr><td><code>/bot</code></td><td>enemy bot on your spot with your weapon, which it does not fire (Settings, Bots: whether you can kill it, and its respawn time)</td></tr><tr><td><code>/kickbot, /k [all]</code></td><td>kick the bot you aim at, or every bot you placed</td></tr><tr><td><code>/crouch [all]</code></td><td>crouch or stand the bot you aim at, or all</td></tr><tr><td><code>/boost</code></td><td>a crouched bot where you look: get on its head and jump, and it stands up under you; looking down: right under you</td></tr><tr><td><code>/boost stand</code></td><td>a boost bot that stands and stays standing</td></tr><tr><td><code>/boost crouch</code></td><td>a boost bot that stays crouched</td></tr><tr><td><code>/flashbot [off]</code></td><td>admins, training a flash: a bot where you stand, looking where you look, that the flash must blind; off: none</td></tr>
+        <tr><th colspan="2">Trainer</th></tr><tr><td><code>/train</code></td><td>on/off: land each grenade lineup, map after map</td></tr><tr><td><code>/train smokes|flashes|mollies|he</code></td><td>on/off: the same with only that grenade's lineups (<code>/train grenades</code> = HE); <code>/train lineups</code>: every grenade again</td></tr><tr><td><code>/train wall</code></td><td>on/off: the wallbangs, kill the bot through the wall (the circle shows where) (also <code>/train wallbangs</code>); easy: on the spot, aimed, circle, walls; medium: on the spot, circle; hard: near the spot, nothing</td></tr><tr><td><code>/adjust</code></td><td>wallbang trainer, admins: walls on, stand where you like and spray the bot, <code>/s</code> keeps your last spray that hit it (<code>/undo</code> brings the old one back)</td></tr><tr><td><code>/hint</code></td><td>on hard how to throw it, then the spot, then the aim; on medium the aim</td></tr><tr><td><code>/train reset</code></td><td>back on the spot and aim</td></tr><tr><td><code>/n, /next</code></td><td>next one</td></tr><tr><td><code>/train easy|medium|hard</code></td><td>spot and aim given, only the spot, or neither</td></tr>
+        <tr><th colspan="2">Skill jumps and boosts</th></tr><tr><td><code>/train jumps</code></td><td>on/off: make each of the map's skill jumps, back to the start after every try</td></tr><tr><td><code>/train boosts</code></td><td>the same for the map's boosts, with a bot in your teammate's place</td></tr><tr><td><code>/s</code></td><td>the last try you made replaces the recording (admins)</td></tr><tr><td><code>/undo</code></td><td>back to the recording it replaced; again: the newer one (admins)</td></tr><tr><td><code>/train easy, medium, hard</code></td><td>jumps and boosts: a trail to follow and a green circle at the end, only the circle, or nothing; <code>/train jumps hard</code> sets one without starting it: lineups, wallbangs, jumps and boosts each keep their own, <code>/train mode</code> shows them</td></tr><tr><td><code>/jumps, /boosts</code></td><td>this map's skill jumps or boosts, numbered; <code>/train jumps 2</code> or <code>/train boosts 2</code> starts at one</td></tr>
+        <tr><th colspan="2">Maps</th></tr><tr><td><code>/map</code></td><td>the playlist; <code>/map 2</code>, <code>/map mirage</code> or <code>/map next</code> starts a vote (<code>!yes</code> / <code>!no</code>, 20 s; admins: <code>-f</code> changes now)</td></tr><tr><td><code>/round</code></td><td>a round with normal times (3 s freeze, 1:55) to time things; restarts in 10 s (<code>/c</code> cancels; alone or admins with <code>-f</code>: now), then back to the gamemode&#39;s round</td></tr><tr><td><code>/ready</code></td><td>Versus gamemode: ready for a series; in 1v1 the first two ready players play, from 2v2 on the players ready on your side are your team; the teams pick the maps in turns (teammates vote, a tie is drawn) by their pictures (A / D, USE) or number (<code>!3</code>), a draw decides the order; while it runs: its maps and the score (an admin&#39;s <code>/c</code> stops it); alone: <code>/ready bot</code>, then <code>/ready win</code> or <code>/ready lose</code> skips a map</td></tr>
+        <tr><th colspan="2">Admin</th></tr><tr><td><code>/rcon &lt;command&gt;</code></td><td>a server command (full admins)</td></tr>
       </table></details>
   </section>
   </div>
@@ -486,8 +488,9 @@ body:not([data-tab=playbook]) .grip{display:none!important}
   </section>
 
   <section class="card" id="vmcard" data-fold>
-    <h3>Viewmodel <button type="button" class="q" data-tip="Where your weapon sits on screen. Copy the console line and paste it into the CS2 console (~), or into an autoexec.cfg. The preview projects a stand-in rifle the way CS2 projects its viewmodel (viewmodel_fov, offsets in game units), so the direction and size of each change match the game; the gun model and where each weapon sits are not CS2's, and knives and pistols sit differently. The dashed outline is CS2's default position. Ranges are CS:GO's (fov 54 to 68, offsets about ±2): CS2 may clamp them.">?</button></h3>
-    <svg id="vmsvg" viewBox="0 0 320 180" aria-label="Viewmodel sketch"></svg>
+    <h3>Viewmodel <button type="button" class="q" data-tip="Where your weapon sits on screen. Copy the console line and paste it into the CS2 console (~), or into an autoexec.cfg. The preview is CS2's own weapon and hands, read from the installed server's files and drawn the way CS2 does it (viewmodel_fov, offsets in game units), standing still. The outline is CS2's default position. Ranges are CS:GO's (fov 54 to 68, offsets about ±2): CS2 may clamp them.">?</button></h3>
+    <div class="vmview"><svg id="vmsvg" viewBox="0 0 320 180" aria-label="Viewmodel sketch"></svg><canvas id="vmgl" hidden aria-label="Viewmodel preview"></canvas><span id="vmnote"></span></div>
+    <div class="row" id="vmpick" hidden><select id="vmweapon" aria-label="Weapon"></select><select id="vmside" aria-label="Side"><option value="t">Terrorist</option><option value="ct">Counter-Terrorist</option></select></div>
     <div class="row chips" id="vmpresets"></div>
     <div class="xsl" id="vmform"></div>
     <label class="chk"><input type="checkbox" id="vm-left"> Left-handed (cl_prefer_lefthanded)</label>
@@ -3266,17 +3269,24 @@ $("pdel").onclick = async () => {
   }
 })();
 /* key binds for the plugin's commands: saved in this browser, turned into one console line */
-const BINDS = [["css_noclip", "Noclip on/off", "n"], ["css_w", "Back to my waypoint", ""], ["css_waypoint", "Set my waypoint here", ""], ["css_spawns", "Spawn circles on/off", ""], ["css_walls", "See players through walls on/off", ""], ["css_god", "God mode on/off", ""], ["css_bot", "Enemy bot on my spot", "j"], ["css_k", "Kick the bot I aim at", ""], ["css_kickbot all", "Kick all placed bots", ""], ["css_crouch", "Crouch / stand the bot I aim at", ""], ["css_crouch all", "Crouch / stand all placed bots", ""], ["css_boost", "Boost bot where I look", ""], ["css_boost stand", "Boost bot that stays standing", ""], ["css_boost crouch", "Boost bot that stays crouched", ""],
-  ["css_clear", "Clear smokes and fires", "k"], ["css_rec", "Record a lineup, route, boost, skill jump or wallbang", ""], ["css_s", "Stop and keep (recording, last throw)", ""], ["css_c", "Cancel what is running", ""], ["css_rethrow", "Rethrow last grenade", ""], ["css_shots", "Bullet impacts on/off", ""], ["css_last", "Back to my last throw spot", ""], ["css_hint", "Trainer: hint", ""], ["css_train reset", "Trainer: back to the spot", ""], ["css_next", "Trainer: next one", ""], ["css_train", "Lineup trainer on/off", ""], ["css_train smokes", "Smoke trainer on/off", ""], ["css_train flashes", "Flash trainer on/off", ""], ["css_train mollies", "Molly trainer on/off", ""], ["css_train he", "HE trainer on/off", ""], ["css_round", "A round with normal times", ""], ["css_bomb a", "Bomb on A, its damage on the floor", ""], ["css_bomb b", "Bomb on B, its damage on the floor", ""], ["css_bomb off", "Remove the bomb", ""], ["css_explode", "Set the bomb off", ""], ["css_flashbot", "Flash trainer: bot where I stand", ""], ["css_train wall", "Wallbang trainer on/off", ""], ["css_adjust", "Wallbang trainer: adjust (then /s)", ""], ["css_train jumps", "Skill jump trainer on/off", ""], ["css_train boosts", "Boost trainer on/off", ""]];
+const BIND_GROUPS = {
+  General: [["css_menu", "List the commands (in chat)", ""], ["css_s", "Stop and keep (recording, last throw)", ""], ["css_undo", "Back to the recording /s replaced", ""], ["css_c", "Cancel what is running", ""]],
+  Practice: [["css_noclip", "Noclip on/off", "n"], ["css_waypoint", "Set my waypoint here", ""], ["css_w", "Back to my waypoint", ""], ["css_spawns", "Spawn circles on/off", ""], ["css_spawns all", "Every spawn point on/off", ""], ["css_walls", "See players through walls on/off", ""], ["css_god", "God mode on/off", ""], ["css_clear", "Clear smokes and fires", "k"], ["css_rethrow", "Rethrow last grenade", ""], ["css_last", "Back to my last throw spot", ""], ["css_shots", "Bullet impacts on/off", ""], ["css_bomb a", "Bomb on A, its damage on the floor", ""], ["css_bomb b", "Bomb on B, its damage on the floor", ""], ["css_bomb off", "Remove the bomb", ""], ["css_explode", "Set the bomb off", ""]],
+  Bots: [["css_bot", "Enemy bot on my spot", "j"], ["css_k", "Kick the bot I aim at", ""], ["css_kickbot all", "Kick all placed bots", ""], ["css_crouch", "Crouch / stand the bot I aim at", ""], ["css_crouch all", "Crouch / stand all placed bots", ""], ["css_boost", "Boost bot where I look", ""], ["css_boost stand", "Boost bot that stays standing", ""], ["css_boost crouch", "Boost bot that stays crouched", ""], ["css_flashbot", "Flash trainer: bot where I stand", ""], ["css_flashbot off", "Flash trainer: no bot", ""]],
+  Lineups: [["css_rec", "Record a lineup, route, boost, skill jump or wallbang", ""], ["css_rec round", "Record from the next round start", ""], ["css_lineups", "List this map's lineups", ""], ["css_jumps", "List this map's skill jumps", ""], ["css_boosts", "List this map's boosts", ""]],
+  Trainer: [["css_train", "Lineup trainer on/off", ""], ["css_train smokes", "Smoke trainer on/off", ""], ["css_train flashes", "Flash trainer on/off", ""], ["css_train mollies", "Molly trainer on/off", ""], ["css_train he", "HE trainer on/off", ""], ["css_train wall", "Wallbang trainer on/off", ""], ["css_train jumps", "Skill jump trainer on/off", ""], ["css_train boosts", "Boost trainer on/off", ""], ["css_next", "Next one", ""], ["css_train reset", "Back to the spot", ""], ["css_hint", "Hint", ""], ["css_train easy", "Difficulty: easy", ""], ["css_train medium", "Difficulty: medium", ""], ["css_train hard", "Difficulty: hard", ""], ["css_adjust", "Wallbang: adjust (then /s)", ""]],
+  Maps: [["css_map", "List the maps", ""], ["css_map next", "Vote for the next map", ""], ["css_round", "A round with normal times", ""], ["css_ready", "Versus: ready", ""]]
+};
+const BINDS = Object.values(BIND_GROUPS).flat();
 const bindKeys = () => { try { return JSON.parse(localStorage.getItem("cs2m-binds")) || {}; } catch (e) { return {}; } };
 function renderBinds() {
   const keys = bindKeys();
-  if (!$("bdlist").childElementCount) $("bdlist").replaceChildren(...BINDS.map(([cmd, label, sug]) => {
+  if (!$("bdlist").childElementCount) $("bdlist").replaceChildren(...Object.entries(BIND_GROUPS).flatMap(([g, rows]) => [Object.assign(document.createElement("h2"), { textContent: g }), ...rows.map(([cmd, label, sug]) => {
     const l = document.createElement("label"), i = Object.assign(document.createElement("input"), { id: "bd-" + cmd, value: keys[cmd] || "", placeholder: sug || "key", maxLength: 20 });
     l.className = "bind"; l.title = cmd;
     i.oninput = () => { const k = bindKeys(); const v = i.value.trim().toLowerCase().replace(/["; ]/g, ""); if (v) k[cmd] = v; else delete k[cmd]; localStorage.setItem("cs2m-binds", JSON.stringify(k)); bindLine(); };
     l.append(Object.assign(document.createElement("span"), { textContent: label }), i); return l;
-  }));
+  })]));
   bindLine();
 }
 function bindLine() {
@@ -3569,15 +3579,12 @@ function vmParse(text, into) {
   if (preset && !own) Object.assign(into, preset[2]);
   return n;
 }
-// A stand-in rifle and arms in view space (units, x right, y forward, z up), projected like CS2 projects its viewmodel:
-// viewmodel_fov is a horizontal fov at 4:3, the offsets move the whole model. Not CS2's own model or per-weapon
-// placement, so it shows how the values move and scale the gun against the default (dashed), not the exact picture.
+// Without CS2's files (or WebGL 2): a plain rifle in view space (units, x right, y forward, z up), projected like the real
+// one below. viewmodel_fov is a horizontal fov at 4:3, the offsets move the whole model.
 const VM_PARTS = [
   // cx, cy, cz, sx, sy, sz, color
-  [7.2, 5, -9.6, 3.2, 6, 3.2, "#3b4a3a"], [2.4, 13.5, -8.6, 2.6, 8, 2.6, "#3b4a3a"],
   [4.6, 12, -5.2, 1.6, 9, 2.2, "#2f353c"], [4.6, 13, -3.85, 0.7, 6, 0.5, "#23282d"], [4.6, 14.5, -7.5, 1.2, 2.2, 3, "#262b30"],
-  [4.6, 19.5, -4.9, 1.5, 6.5, 1.8, "#3a3328"], [4.6, 25, -4.6, 0.6, 5, 0.6, "#1d2125"],
-  [5.3, 8.6, -7.1, 2.2, 2.6, 2.2, "#b98d6e"], [3.9, 19.5, -6.1, 2.1, 3.2, 1.9, "#c49a7a"]];
+  [4.6, 19.5, -4.9, 1.5, 6.5, 1.8, "#3a3328"], [4.6, 25, -4.6, 0.6, 5, 0.6, "#1d2125"]];
 // drawn at about the size of CS2's rifles (the muzzle ~35 units ahead), raised so the default sits like CS2's
 VM_PARTS.forEach(p => { for (let i = 0; i < 6; i++) p[i] *= 1.4; p[2] += 3.1; });
 function vmProject(v) {
@@ -3609,14 +3616,138 @@ function vmHull(v) {
   for (const p of pts.slice().reverse()) { while (up.length > 1 && cr(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop(); up.push(p); }
   return lo.slice(0, -1).concat(up.slice(0, -1));
 }
-function drawVm(v) {
+function vmSketch(v) {
   const f = p => p.map(([x, y]) => x.toFixed(1) + "," + y.toFixed(1)).join(" "), base = Object.assign({}, VM_DEFAULT, { left: v.left });
   const same = ["fov", "x", "y", "z"].every(k => v[k] === base[k]);
   $("vmsvg").innerHTML = `<defs><clipPath id="vmclip"><rect width="320" height="180"/></clipPath></defs><g clip-path="url(#vmclip)"><rect width="320" height="180" fill="#20262c"/><path d="M0 104 L320 96 L320 180 L0 180Z" fill="#2c343b"/>`
     + vmFaces(v).map(o => `<polygon points="${f(o.pts)}" fill="${o.fill}" stroke="#0e1114" stroke-width=".6" stroke-linejoin="round"/>`).join("")
     + (same ? "" : `<polygon points="${f(vmHull(base))}" fill="none" stroke="#e8edf2" stroke-opacity=".55" stroke-width="1" stroke-dasharray="4 3"/>`)
-    + `<path d="M152 90h16M160 82v16" stroke="#4fe36a" stroke-width="1.5"/></g>`
-    + `<text x="6" y="11" fill="#8a949c" font-size="7" font-family="monospace">stand-in rifle${same ? " · CS2 default position" : " · dashed: CS2 default"}</text>`;
+    + `</g>`;
+}
+/* The real thing: GET /api/viewmodel/<weapon> gives CS2's weapon and first-person arms, already posed, as triangles in
+   view space with CS2's own (compressed) colour textures. Drawn with WebGL 2: default position's outline, then the model. */
+const vmw = (() => { try { return Object.assign({ weapon: "ak47", side: "t" }, JSON.parse(localStorage.getItem("cs2m-vmw")) || {}); } catch (e) { return { weapon: "ak47", side: "t" }; } })();
+const vmgl = { gl: null, model: null, list: null, want: "", err: "" };
+const VM_VS = `#version 300 es
+layout(location=0) in vec3 p; layout(location=1) in vec3 n; layout(location=2) in vec2 t;
+uniform vec3 off; uniform vec3 k; out vec3 P; out vec3 N; out vec2 T;
+void main() { P = p + off; N = n; T = t; gl_Position = vec4(P.x * k.x, P.z * k.y, P.y * 1.004 - 2.004, P.y); }`;
+const VM_FS = `#version 300 es
+precision highp float; in vec3 P; in vec3 N; in vec2 T; uniform sampler2D tex; uniform vec4 plain; uniform float shine; uniform bool mask; out vec4 o;
+void main() {
+  if (mask) { o = vec4(1.); return; }
+  vec3 c = plain.a > 0. ? plain.rgb : pow(texture(tex, T).rgb, vec3(2.2)), v = normalize(-P), n = normalize(N);
+  if (dot(n, v) < 0.) n = -n;
+  vec3 key = normalize(vec3(-.45, -.35, .85)), side = normalize(vec3(.8, .1, .25));
+  float up = n.z * .5 + .5, a = max(dot(n, key), 0.), b = max(dot(n, side), 0.);
+  float s = pow(max(dot(n, normalize(key + v)), 0.), 38.) * shine, rim = pow(1. - max(dot(n, v), 0.), 4.) * shine;
+  vec3 l = mix(vec3(.26, .23, .20), vec3(.52, .60, .72), up) + vec3(1.9, 1.78, 1.55) * a + vec3(.28, .32, .4) * b;
+  c = c * l * .72 + vec3(1., .96, .88) * s * .22 + vec3(.5, .6, .75) * rim * .12;
+  o = vec4(pow(c / (c + .75) * 1.55, vec3(1. / 2.2)), 1.);
+}`;
+const VM_QS = `#version 300 es
+void main() { gl_Position = vec4(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ? 3. : -1., 0., 1.); }`;
+// the scene behind, and the default position's outline: where the mask changes within a pixel or two
+const VM_BG = `#version 300 es
+precision highp float; uniform sampler2D tex; uniform vec2 size; uniform float line; uniform bool edge; out vec4 o;
+void main() {
+  if (!edge) { float y = gl_FragCoord.y / size.y; o = vec4(y > .47 ? mix(vec3(.42, .47, .50), vec3(.27, .34, .41), (y - .47) / .53) : mix(vec3(.17, .18, .18), vec3(.36, .36, .34), y / .47), 1.); return; }
+  ivec2 p = ivec2(gl_FragCoord.xy), m = ivec2(size) - 1; float lo = 1., hi = 0.; int w = int(line);
+  for (int x = -w; x <= w; x++) for (int y = -w; y <= w; y++) { float a = texelFetch(tex, clamp(p + ivec2(x, y), ivec2(0), m), 0).r; lo = min(lo, a); hi = max(hi, a); }
+  o = vec4(1., 1., 1., (hi - lo) * .6);
+}`;
+function vmStart() {
+  if (vmgl.gl) return true;
+  if (typeof WebGL2RenderingContext === "undefined") return false;
+  const cv = $("vmgl"), gl = cv.getContext("webgl2", { antialias: true, alpha: false });
+  if (!gl) return false;
+  const prog = (a, b) => {
+    const p = gl.createProgram();
+    for (const [type, src] of [[gl.VERTEX_SHADER, a], [gl.FRAGMENT_SHADER, b]]) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(s)); gl.attachShader(p, s); }
+    gl.linkProgram(p); return { p, u: n => gl.getUniformLocation(p, n) };
+  };
+  try { vmgl.body = prog(VM_VS, VM_FS); vmgl.back = prog(VM_QS, VM_BG); } catch (e) { console.warn("viewmodel preview:", e.message); return false; }
+  vmgl.none = gl.createVertexArray();
+  vmgl.s3tc = gl.getExtension("WEBGL_compressed_texture_s3tc"); vmgl.bptc = gl.getExtension("EXT_texture_compression_bptc");
+  // a lost context (driver reset, sleep) starts over
+  cv.addEventListener("webglcontextlost", e => { e.preventDefault(); });
+  cv.addEventListener("webglcontextrestored", () => { Object.assign(vmgl, { gl: null, model: null, mask: null, want: "" }); renderVm(); });
+  new ResizeObserver(() => { if (vmgl.model) drawVm(vm); }).observe(cv);
+  vmgl.gl = gl; return true;
+}
+const vmBytes = b => Uint8Array.from(atob(b), c => c.charCodeAt(0));
+function vmTexture(gl, t) {
+  const f = t.format === "bc7" ? vmgl.bptc && vmgl.bptc.COMPRESSED_RGBA_BPTC_UNORM_EXT : t.format === "bc1" ? vmgl.s3tc && vmgl.s3tc.COMPRESSED_RGB_S3TC_DXT1_EXT : t.format === "bc3" ? vmgl.s3tc && vmgl.s3tc.COMPRESSED_RGBA_S3TC_DXT5_EXT : t.format === "rgba" ? gl.RGBA : null;
+  if (!f) return null; // unreadable, or this graphics card cannot: a plain colour
+  const x = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, x);
+  t.levels.forEach((l, i) => { const w = Math.max(1, t.w >> i), h = Math.max(1, t.h >> i); if (f === gl.RGBA) gl.texImage2D(gl.TEXTURE_2D, i, f, w, h, 0, f, gl.UNSIGNED_BYTE, vmBytes(l)); else gl.compressedTexImage2D(gl.TEXTURE_2D, i, f, w, h, 0, vmBytes(l)); });
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, t.levels.length - 1);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  const an = gl.getExtension("EXT_texture_filter_anisotropic"); if (an) gl.texParameterf(gl.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, 8);
+  return x;
+}
+function vmUpload(j) {
+  const gl = vmgl.gl, old = vmgl.model, tex = {};
+  for (const [k, t] of Object.entries(j.textures)) tex[k] = vmTexture(gl, t);
+  const parts = j.parts.filter(p => p.index).map(p => {
+    const vao = gl.createVertexArray(), vb = gl.createBuffer(), ib = gl.createBuffer(), index = vmBytes(p.index), hands = p.material.includes("/agents/") || /glove|bare_arm|sleeve|agents\//.test(p.material);
+    gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, vmBytes(p.verts), gl.STATIC_DRAW);
+    [[0, 3, 0], [1, 3, 12], [2, 2, 24]].forEach(([i, n, o]) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, 32, o); });
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, index, gl.STATIC_DRAW); gl.bindVertexArray(null);
+    const plain = /bare_arm/.test(p.material) ? [.42, .24, .16, 1] : hands ? [.07, .075, .07, 1] : [.05, .055, .06, 1];
+    return { vao, vb, ib, n: index.length / 2, tex: tex[p.material], shine: hands ? .12 : 1, plain: tex[p.material] ? [0, 0, 0, 0] : plain };
+  });
+  vmgl.model = { parts, tex: Object.values(tex).filter(Boolean) };
+  if (old) { old.parts.forEach(p => { gl.deleteVertexArray(p.vao); gl.deleteBuffer(p.vb); gl.deleteBuffer(p.ib); }); old.tex.forEach(t => gl.deleteTexture(t)); }
+}
+async function vmLoad() {
+  const key = vmw.weapon + " " + vmw.side;
+  if (vmgl.want === key || !vmStart()) return;
+  vmgl.want = key; vmgl.err = "";
+  try {
+    vmgl.list = await srvCall("GET", "/api/viewmodel");
+    if (!vmgl.list.ready) { vmgl.want = ""; return drawVm(vm); } // asked again when the tab is opened
+    if (!vmgl.list.weapons.some(w => w.id === vmw.weapon)) vmw.weapon = "ak47";
+    $("vmweapon").replaceChildren(...vmgl.list.weapons.map(w => new Option(w.name, w.id, false, w.id === vmw.weapon)));
+    $("vmside").value = vmw.side; $("vmpick").hidden = false;
+    const j = await srvCall("GET", `/api/viewmodel/${vmw.weapon}?side=${vmw.side}`);
+    if (vmgl.want !== key) return; // another one was picked meanwhile
+    vmUpload(j);
+  } catch (e) { if (vmgl.want === key) { vmgl.err = e.message; vmgl.want = ""; } }
+  drawVm(vm);
+}
+const vmPick = () => { vmw.weapon = $("vmweapon").value; vmw.side = $("vmside").value; try { localStorage.setItem("cs2m-vmw", JSON.stringify(vmw)); } catch (e) { /* storage off */ } vmLoad(); };
+$("vmweapon").onchange = vmPick; $("vmside").onchange = vmPick;
+function vmPaint(v) {
+  const gl = vmgl.gl, cv = $("vmgl"), dpr = Math.min(window.devicePixelRatio || 1, 2), W = Math.max(1, Math.round(cv.clientWidth * dpr)), H = Math.max(1, Math.round(cv.clientHeight * dpr));
+  if (gl.isContextLost()) return;
+  if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+  if (!vmgl.mask || vmgl.mask.W !== W || vmgl.mask.H !== H) {
+    if (vmgl.mask) { gl.deleteTexture(vmgl.mask.t); gl.deleteFramebuffer(vmgl.mask.f); }
+    const t = gl.createTexture(), f = gl.createFramebuffer(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, W, H);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); vmgl.mask = { t, f, W, H };
+  }
+  const base = Object.assign({}, VM_DEFAULT, { left: v.left }), same = ["fov", "x", "y", "z"].every(k => v[k] === base[k]);
+  const model = (s, mask) => {
+    const { p, u } = vmgl.body, ky = 1 / (Math.tan(s.fov * Math.PI / 360) * 0.75); gl.useProgram(p);
+    gl.uniform3f(u("off"), s.x, s.y, s.z); gl.uniform3f(u("k"), (s.left ? -1 : 1) * ky * H / W, ky, 0); gl.uniform1i(u("mask"), mask ? 1 : 0); gl.uniform1i(u("tex"), 0);
+    for (const m of vmgl.model.parts) { gl.uniform4fv(u("plain"), m.plain); gl.uniform1f(u("shine"), m.shine); gl.bindTexture(gl.TEXTURE_2D, m.tex); gl.bindVertexArray(m.vao); gl.drawElements(gl.TRIANGLES, m.n, gl.UNSIGNED_SHORT, 0); }
+    gl.bindVertexArray(vmgl.none);
+  };
+  const back = edge => { const { p, u } = vmgl.back; gl.useProgram(p); gl.uniform2f(u("size"), W, H); gl.uniform1i(u("edge"), edge ? 1 : 0); gl.uniform1f(u("line"), Math.max(1, Math.round(dpr))); gl.uniform1i(u("tex"), 0); gl.bindTexture(gl.TEXTURE_2D, edge ? vmgl.mask.t : null); gl.bindVertexArray(vmgl.none); gl.drawArrays(gl.TRIANGLES, 0, 3); };
+  gl.viewport(0, 0, W, H); gl.activeTexture(gl.TEXTURE0); gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST); gl.clearColor(0, 0, 0, 0);
+  if (!same) { gl.bindFramebuffer(gl.FRAMEBUFFER, vmgl.mask.f); gl.clear(gl.COLOR_BUFFER_BIT); model(base, true); }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); back(false);
+  gl.enable(gl.DEPTH_TEST); model(v, false); gl.disable(gl.DEPTH_TEST);
+  if (!same) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); back(true); }
+  return same;
+}
+
+function drawVm(v) {
+  const real = !!vmgl.model; $("vmgl").hidden = !real; $("vmsvg").toggleAttribute("hidden", real);
+  const same = ["fov", "x", "y", "z"].every(k => v[k] === VM_DEFAULT[k]);
+  if (real) vmPaint(v); else vmSketch(v);
+  $("vmnote").textContent = (vmgl.err ? "Not loaded: " + vmgl.err + " · " : real ? "" : vmgl.want ? "Loading CS2's model… · " : vmgl.list && !vmgl.list.ready ? "Stand-in: set up the server to see CS2's own weapon and hands · " : "Stand-in · ") + (same ? "CS2 default position" : (real ? "outline" : "dashed") + ": CS2 default");
 }
 function renderVm() {
   if (!vmSliders.length) {
@@ -3649,7 +3780,7 @@ $("vmsave").onclick = () => {
   if (same) { same.v = Object.assign({}, vm); same.at = Date.now(); } else list.unshift({ name, v: Object.assign({}, vm), at: Date.now() });
   save(); renderVmSaved(); say(same ? `Updated “${name}”.` : `Saved “${name}”.`);
 };
-function renderTools() { renderXh(); renderVm(); renderBinds(); }
+function renderTools() { renderXh(); renderVm(); vmLoad(); renderBinds(); }
 /* Reads CS2's saved settings through the manager (CS2 on this PC); otherwise says what to copy from CS2 by hand. */
 const CS2_DEFAULT_VM = { fov: 60, x: 1, y: 1, z: -1, left: false };
 async function cs2Saved(note, what) {

@@ -9,6 +9,7 @@
 //!
 //! GET /api/bombdamage/{map} serves the points and the damage of each per site; the plugin draws it (BombView.cs).
 
+use crate::s2::{f32_at, u16_at, u32_at};
 use serde_json::{json, Value};
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -48,18 +49,6 @@ fn byte(x: f32) -> u8 {
 
 fn damage(v: u16, at100: f32) -> u8 {
     byte(damage_exact(v, at100))
-}
-
-fn u16_at(b: &[u8], o: usize) -> Option<u16> {
-    Some(u16::from_le_bytes(b.get(o..o + 2)?.try_into().ok()?))
-}
-
-fn u32_at(b: &[u8], o: usize) -> Option<u32> {
-    Some(u32::from_le_bytes(b.get(o..o + 4)?.try_into().ok()?))
-}
-
-fn f32_at(b: &[u8], o: usize) -> Option<f32> {
-    Some(f32::from_le_bytes(b.get(o..o + 4)?.try_into().ok()?))
 }
 
 /// The DATA block of a compiled resource (.vdata_c).
@@ -154,12 +143,16 @@ pub fn parse(file: &[u8]) -> Result<Data, String> {
 /// One file out of a vpk (version 1 or 2): `dir` is the single-file vpk (maps/de_inferno.vpk) or the *_dir.vpk of a
 /// split one (the Workshop's).
 pub fn vpk_file(dir: &Path, want: &str) -> Result<Option<Vec<u8>>, String> {
-    let b = std::fs::read(dir).map_err(|e| e.to_string())?;
-    if u32_at(&b, 0) != Some(0x55AA_1234) {
+    vpk_file_in(dir, &std::fs::read(dir).map_err(|e| e.to_string())?, want)
+}
+
+/// The same with the vpk's index (`dir`'s bytes) already read, for more than one file.
+pub fn vpk_file_in(dir: &Path, b: &[u8], want: &str) -> Result<Option<Vec<u8>>, String> {
+    if u32_at(b, 0) != Some(0x55AA_1234) {
         return Err("not a vpk".into());
     }
-    let ver = u32_at(&b, 4).unwrap_or(0);
-    let tree = u32_at(&b, 8).unwrap_or(0) as usize;
+    let ver = u32_at(b, 4).unwrap_or(0);
+    let tree = u32_at(b, 8).unwrap_or(0) as usize;
     let mut at = if ver == 2 { 28 } else { 12 };
     let data_start = at + tree;
     let cstr = |at: &mut usize| -> Option<String> {
@@ -185,10 +178,10 @@ pub fn vpk_file(dir: &Path, want: &str) -> Result<Option<Vec<u8>>, String> {
                 if name.is_empty() {
                     break;
                 }
-                let preload = u16_at(&b, at + 4).ok_or("vpk entry ends early")? as usize;
-                let archive = u16_at(&b, at + 6).ok_or("vpk entry ends early")?;
-                let off = u32_at(&b, at + 8).ok_or("vpk entry ends early")? as usize;
-                let len = u32_at(&b, at + 12).ok_or("vpk entry ends early")? as usize;
+                let preload = u16_at(b, at + 4).ok_or("vpk entry ends early")? as usize;
+                let archive = u16_at(b, at + 6).ok_or("vpk entry ends early")?;
+                let off = u32_at(b, at + 8).ok_or("vpk entry ends early")? as usize;
+                let len = u32_at(b, at + 12).ok_or("vpk entry ends early")? as usize;
                 let pre = b.get(at + 18..at + 18 + preload).ok_or("vpk entry ends early")?.to_vec();
                 at += 18 + preload;
                 if ext != want_ext || name != want_name || d.trim_matches('/') != want_dir {
@@ -271,7 +264,7 @@ pub fn for_map(install_dir: &Path, map: &str) -> Result<Value, (u16, String)> {
 
 const B64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
-fn base64(b: &[u8]) -> String {
+pub fn base64(b: &[u8]) -> String {
     let mut s = String::with_capacity(b.len().div_ceil(3) * 4);
     for c in b.chunks(3) {
         let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;

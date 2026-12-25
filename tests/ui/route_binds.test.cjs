@@ -54,6 +54,15 @@ const api = async (method, path, body) => { const r = await fetch(BASE + path, {
 
   // Key binds
   ok($("bdlist").querySelectorAll("input").length >= 8 && $("bdcopy").disabled, "the binds card lists the commands; nothing to copy yet");
+  // Every command of the plugin's own /menu is in the page's list and, unless it needs something typed after it, in the key binds
+  const cs = require("fs").readFileSync(require("path").join(__dirname, "../../plugin/CaptureThrows/Help.cs"), "utf8");
+  const cmds = [...cs.matchAll(/^    new\("\w+", "([^"]+)"(?:.*Alias: "([^"]+)")?/gm)].map(m => [m[1], m[2]]), typed = ["name", "rcon", "l"];
+  const table = [...w.document.querySelectorAll("table.cmds code")].map(c => c.textContent).join(" , ").replace("/train smokes|flashes|mollies|he", "/train smokes , /train flashes , /train mollies , /train he") + " ";
+  const noRow = cmds.flat().filter(c => c && !new RegExp("/" + c + "[ ,|]").test(table)), bound = w.eval("BINDS.map(b => b[0].slice(4))");
+  const noKey = cmds.filter(([n, a]) => !typed.includes(n) && !bound.some(b => [n, a].includes(b) || b.startsWith(n + " "))).map(c => c[0]);
+  const gone = bound.filter(b => !cmds.some(([n, a]) => [n, a].includes(b) || [n, a].includes(b.split(" ")[0])));
+  ok(cmds.length > 40 && !noRow.length, `all ${cmds.length} commands are in the list on the Server tab` + (noRow.length ? ": missing " + noRow : ""));
+  ok(!noKey.length && !gone.length, "and in the key binds" + (noKey.length ? ": missing " + noKey : "") + (gone.length ? ": gone " + gone : ""));
   const key = (cmd, v) => { const i = $("bd-" + cmd); i.value = v; i.dispatchEvent(new w.Event("input")); };
   key("css_noclip", "N"); key("css_clear", "k");
   ok($("bdline").value === 'bind "n" "css_noclip"; bind "k" "css_clear"', "one console line: " + $("bdline").value);
@@ -71,7 +80,7 @@ const api = async (method, path, body) => { const r = await fetch(BASE + path, {
   w.document.execCommand = () => false;
   $("bdcopy").click(); await sleep(50);
   ok($("bdcopy").textContent === "Copy failed" && msg.classList.contains("bad") && msg.textContent.includes('bind "n" "css_noclip"'), "no clipboard: shows the line to copy by hand");
-  key("css_bot", 'x"; quit'); ok($("bdline").value === 'bind "n" "css_noclip"; bind "xquit" "css_bot"; bind "k" "css_clear"', "quotes, ; and spaces are dropped from keys: " + $("bdline").value);
+  key("css_bot", 'x"; quit'); ok($("bdline").value === 'bind "n" "css_noclip"; bind "k" "css_clear"; bind "xquit" "css_bot"', "quotes, ; and spaces are dropped from keys: " + $("bdline").value);
   key("css_bot", ""); key("css_noclip", ""); key("css_clear", "");
   ok($("bdcopy").disabled && $("bdclear").disabled, "cleared");
 

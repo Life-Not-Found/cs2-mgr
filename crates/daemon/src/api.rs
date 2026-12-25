@@ -134,6 +134,8 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/server/capture/install", post(server_capture_install))
         .route("/trainer", get(trainer_lineups))
         .route("/bombdamage/{map}", get(bomb_damage))
+        .route("/viewmodel", get(viewmodel_list))
+        .route("/viewmodel/{weapon}", get(viewmodel))
         .route("/trainer/jump", post(replace_jump).layer(DefaultBodyLimit::max(256 * 1024)))
         .route("/trainer/jump/swap", post(swap_jump))
         .route("/trainer/lineup", post(replace_lineup).layer(DefaultBodyLimit::max(256 * 1024)))
@@ -363,6 +365,22 @@ async fn bomb_damage(State(s): State<Arc<AppState>>, Path(map): Path<String>) ->
     match tokio::task::spawn_blocking(move || crate::bombdamage::for_map(&dir, &map)).await {
         Ok(Ok(v)) => Json(v).into_response(),
         Ok(Err((code, why))) => (StatusCode::from_u16(code).unwrap_or(StatusCode::NOT_FOUND), why).into_response(),
+        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
+    }
+}
+
+/// The weapons the viewmodel preview can show, and whether CS2's files are here (viewmodel.rs).
+async fn viewmodel_list(State(s): State<Arc<AppState>>) -> Json<Value> {
+    Json(crate::viewmodel::list(&s.server.cfg().install_dir))
+}
+
+/// One weapon in CS2's own hands, out of the installed server's files; ?side=t|ct.
+async fn viewmodel(State(s): State<Arc<AppState>>, Path(weapon): Path<String>, axum::extract::Query(q): axum::extract::Query<std::collections::HashMap<String, String>>) -> Response {
+    let dir = s.server.cfg().install_dir.clone();
+    let side = q.get("side").cloned().unwrap_or_else(|| "t".into());
+    match tokio::task::spawn_blocking(move || crate::viewmodel::get(&dir, &weapon, &side)).await {
+        Ok(Ok(v)) => Json(v).into_response(),
+        Ok(Err(why)) => (StatusCode::NOT_FOUND, why).into_response(),
         Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
     }
 }

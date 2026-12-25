@@ -10,6 +10,7 @@
     crates/daemon/modes/          what a new gamemode can start from: Blank, Practice, Surf, ... (mode.toml)
     crates/daemon/catalog.toml    the settings every gamemode has
     crates/daemon/ui/index.html   the whole page, embedded in the binary
+    crates/daemon/src/s2.rs       reads CS2's own files (.vmdl_c, .vtex_c, ...); viewmodel.rs makes the preview from them
     crates/daemon/plugin/         the built in-game plugin, embedded in the binary
     plugin/CaptureThrows/         the in-game plugin (C#, CounterStrikeSharp)
     tests/                        server tests (Python, with a fake SteamCMD and server) and page tests (jsdom)

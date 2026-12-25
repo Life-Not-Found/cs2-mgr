@@ -114,7 +114,9 @@ const SNAP_D = `cl_crosshair_drawoutline "2"|cl_crosshair_dynamic_maxdist_splitr
   type("vmname", "Mine"); $("vmsave").click(); await sleep(1300);
   saved = (await api("GET", "/api/db")).tools;
   ok(saved.viewmodels.length === 1 && saved.viewmodels[0].v.y === 2 && $("vmsaved").textContent.includes("Mine"), "viewmodels are saved too");
-  ok($("vmsvg").innerHTML.split("<polygon").length > 20 && $("vmsvg").innerHTML.includes("dashed: CS2 default"), "the viewmodel is drawn in 3D with the default dashed behind it");
+  ok($("vmsvg").innerHTML.split("<polygon").length > 10 && $("vmnote").textContent === "Stand-in · dashed: CS2 default" && $("vmgl").hidden, "without WebGL a plain rifle is drawn, with the default dashed behind it: " + $("vmnote").textContent);
+  const vl = await api("GET", "/api/viewmodel");
+  ok(vl.ready === false && vl.weapons.some(x => x.id === "ak47"), "the manager lists the preview's weapons and says CS2's files are not here");
   const ex = (v, k, i) => w.eval(`vmFaces(Object.assign({}, VM_DEFAULT, ${JSON.stringify(v)})).flatMap(f => f.pts.map(p => p[${i}]))`).reduce((a, b) => a + b, 0) / w.eval(`vmFaces(Object.assign({}, VM_DEFAULT, ${JSON.stringify(v)})).length * 4`);
   ok(ex({ x: 2.5 }, "x", 0) > ex({ x: -2 }, "x", 0), "offset_x moves the gun right");
   ok(ex({ z: 2 }, "z", 1) < ex({ z: -2 }, "z", 1), "offset_z moves the gun up");
