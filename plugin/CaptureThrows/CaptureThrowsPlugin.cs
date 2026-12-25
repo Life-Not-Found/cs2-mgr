@@ -41,7 +41,7 @@ public class CaptureThrowsConfig : BasePluginConfig
 public partial class CaptureThrowsPlugin : BasePlugin, IPluginConfig<CaptureThrowsConfig>
 {
     public override string ModuleName => "CaptureThrows";
-    public override string ModuleVersion => "0.89.2";
+    public override string ModuleVersion => "0.90.0";
     public override string ModuleAuthor => "cs2-manager";
     public override string ModuleDescription => "Records lineups for CS2 Manager";
 
@@ -230,6 +230,7 @@ public partial class CaptureThrowsPlugin : BasePlugin, IPluginConfig<CaptureThro
         LoadAccess();
         LoadProphunt();
         LoadVote();
+        LoadDuel();
         LoadSpawns();
         LoadShots();
         LoadWallbang();
@@ -536,6 +537,7 @@ public partial class CaptureThrowsPlugin : BasePlugin, IPluginConfig<CaptureThro
         SpawnsTick();
         BangTick();
         BombViewTick();
+        DuelHud();
         WallsTick();
         // Sample the grenade in hand: the weapon may be gone once the projectile exists, and any throw may be saved.
         foreach (var (steamId, st) in _players)

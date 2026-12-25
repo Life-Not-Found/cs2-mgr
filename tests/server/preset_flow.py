@@ -49,14 +49,14 @@ try:
     # ---- gamemodes
     m = call("GET", "/api/modes")[1]
     ids = [x["id"] for x in m["modes"]]
-    ok(ids == ["practice", "competitive", "casual", "surf", "kz", "prophunt", "aim"], "built-in modes plus the user's folder mode: " + ", ".join(ids))
+    ok(ids == ["practice", "competitive", "casual", "surf", "kz", "prophunt", "1v1", "aim"], "built-in modes plus the user's folder mode: " + ", ".join(ids))
     ok(len(m["errors"]) == 1 and "broken" in m["errors"][0], "a broken user mode is reported, not loaded: " + (m["errors"] or [""])[0][-70:])
     surf = next(x for x in m["modes"] if x["id"] == "surf")
     ok([s["id"] for s in surf["settings"]] == ["map", "difficulty", "autobhop", "sharptimer", "st_timer", "st_speed", "st_keys", "st_sync", "st_mapinfo", "max_players"] and surf["settings"][9]["apply"] == "restart" and surf["settings"][3]["apply"] == "live", "settings keep file order; launch settings are marked restart (SharpTimer switches live)")
 
     # ---- starter presets, Practice takes the old profile's map
     p = call("GET", "/api/presets")[1]
-    ok([x["id"] for x in p["presets"]] == ["practice", "competitive", "surf", "kz", "prophunt"] and p["active"] == "", "starter presets, none active")
+    ok([x["id"] for x in p["presets"]] == ["practice", "competitive", "surf", "kz", "prophunt", "1v1"] and p["active"] == "", "starter presets, none active")
     ok([m["map"] for m in p["presets"][0]["playlist"]["maps"]] == ["de_ancient"] and p["presets"][0]["values"]["map"] == "", "Practice starts on the map the profile already had")
 
     # ---- create, with checks
@@ -180,7 +180,7 @@ try:
     ok("+game_alias deathmatch +map aim_map" in last_args() and "+sv_cheats" not in last_args(), "a user mode launches; no sv_cheats when the mode does not set it")
     call("POST", "/api/server/stop")
     ok(call("DELETE", "/api/presets/aim")[0] == 200 and call("GET", "/api/presets")[1]["active"] == "", "deleting the active preset clears it")
-    ok([x["id"] for x in json.load(open(os.path.join(data, "presets.json")))] == ["practice", "competitive", "surf", "kz", "prophunt", "surf-fun"], "presets.json on disk")
+    ok([x["id"] for x in json.load(open(os.path.join(data, "presets.json")))] == ["practice", "competitive", "surf", "kz", "prophunt", "1v1", "surf-fun"], "presets.json on disk")
 
     # ---- without a preset, the old profile settings still drive the launch, and the old cvars are gone
     call("POST", "/api/server/start"); wait(lambda: "de_ancient" in last_args(), 5, "legacy start")

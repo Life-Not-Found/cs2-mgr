@@ -1,0 +1,97 @@
+id = "1v1"
+name = "1v1"
+version = "1.0"
+description = "Best of 3 duels. Two players type /ready, pick four maps from the list (1, 2, 1) and a draw decides the order; first to two maps wins. Everyone else spectates. Needs the in-game plugin and at least four maps."
+icon = "swords"
+
+[settings.map]
+label = "Map"
+type = "map"
+default = ""
+
+[settings.max_players]
+label = "Max players"
+type = "int"
+min = 2
+max = 64
+default = 8
+help = "Only two play; the rest watch."
+
+[settings.max_rounds]
+label = "Rounds to win a map"
+type = "enum"
+options = [ { label = "First to 7", value = 12 }, { label = "First to 9", value = 16 }, { label = "First to 13", value = 24 }, { label = "First to 16", value = 30 } ]
+default = 24
+apply = "map"
+group = "Match"
+
+[settings.overtime]
+label = "Win by two (overtime)"
+type = "bool"
+default = true
+apply = "map"
+group = "Match"
+help = "Off: a map that ends level counts for nobody, and the spare fourth map can decide."
+
+[settings.round_time]
+label = "Round time (minutes)"
+type = "float"
+min = 0.5
+max = 10
+default = 2
+apply = "live"
+group = "Match"
+
+[settings.freeze_time]
+label = "Freeze time (seconds)"
+type = "int"
+min = 0
+max = 30
+default = 3
+apply = "live"
+group = "Match"
+
+[cvars]
+sv_cheats = "0"
+# The plugin ends the warmup once both players are in, and runs this file again then: Workshop maps set their own rules.
+mp_warmup_pausetimer = "1"
+cs2m_no_warmup = "0"
+mp_team_intro_type = "none"
+mp_maxrounds = "{max_rounds}"
+mp_overtime_enable = "{overtime}"
+mp_overtime_maxrounds = "2"
+mp_match_can_clinch = "1"
+mp_halftime = "1"
+mp_halftime_duration = "5"
+mp_ignore_round_win_conditions = "0"
+mp_respawn_on_death_ct = "0"
+mp_respawn_on_death_t = "0"
+mp_roundtime = "{round_time}"
+mp_roundtime_defuse = "{round_time}"
+mp_roundtime_hostage = "{round_time}"
+mp_freezetime = "{freeze_time}"
+mp_round_restart_delay = "3"
+mp_limitteams = "0"
+mp_autoteambalance = "0"
+mp_autokick = "0"
+bot_quota_mode = "normal"
+bot_quota = "0"
+
+[launch]
+game_alias = "competitive"
+map = "{map}"
+max_players = "{max_players}"
+
+# Workshop duel maps; IDs, titles and tags checked against the Steam API (2026-12-25).
+[playlist]
+matchEnd = true
+draft = true
+maps = [
+  { map = "3199551320", title = "aim_redline" },
+  { map = "3084291314", title = "AIM Map" },
+  { map = "3137666677", title = "1 VS 1 AIM MAP" },
+  { map = "3367343580", title = "awp_lego_2" },
+  { map = "3453526792", title = "aim_rush" },
+  { map = "3087910523", title = "aim_crashz_dust_1on1" },
+  { map = "3080090786", title = "AIM MAP 1v1" },
+]

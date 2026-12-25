@@ -49,6 +49,7 @@ public partial class CaptureThrowsPlugin
         if (words.Count == 0) { Get("/api/server/playlist", body => { if (p.IsValid) ListMaps(p, body); }); return; }
         var what = string.Join(' ', words);
         if (force && !IsRoot(p)) { p.PrintToChat(Tag + "Only full admins force it: \u0004/map " + what + "\u0001 starts a vote."); return; }
+        if (_series != null && !force) { p.PrintToChat(Tag + "A best of 3 is running: \u0004/ready\u0001 shows its maps, an admin's \u0004/c\u0001 stops it."); return; }
         if (_mapVote != null && !force) { p.PrintToChat(Tag + $"A vote for \u0004{_mapVote.Title}\u0001 is running: \u0004!yes\u0001 or \u0004!no"); return; }
         if (_voteMaps != null) { p.PrintToChat(Tag + "The vote for the next map is running: type its number, e.g. \u0004!1"); return; }
         var next = what.Equals("next", StringComparison.OrdinalIgnoreCase);

@@ -168,6 +168,9 @@ struct Rotation {
     minutes: u32,
     match_end: bool,
     vote: bool,
+    /// Two players draft the maps and the plugin changes them (missing in a run saved by an older version).
+    #[serde(default)]
+    draft: bool,
     vote_seconds: u32,
     /// The time was up and the plugin was asked for a vote: without a map change by then, the next map comes anyway.
     vote_until: Option<u64>,
@@ -186,7 +189,7 @@ impl Rotation {
         // Keep playing the current map's place in the order (after an edit, or a shuffled first map).
         // A current map that is not in the playlist: the next map is the first one.
         let index = maps.iter().position(|m| m.map == current).unwrap_or(if current.is_empty() { 0 } else { maps.len().saturating_sub(1) });
-        Rotation { maps, index, minutes: p.minutes, match_end: p.match_end, vote: p.vote, vote_seconds: p.vote_seconds, vote_until: None, next_at: (p.minutes > 0).then(|| now() + p.minutes as u64 * minute()), warned: 0 }
+        Rotation { maps, index, minutes: p.minutes, match_end: p.match_end, vote: p.vote, draft: p.drafts(), vote_seconds: p.vote_seconds, vote_until: None, next_at: (p.minutes > 0).then(|| now() + p.minutes as u64 * minute()), warned: 0 }
     }
 
     /// An edited playlist takes over without starting again: the order of this run (dragged or shuffled) stays, new
@@ -228,11 +231,11 @@ impl Rotation {
 
     /// Changes whenever the UI's queue card has something new to show.
     fn stamp(&self) -> String {
-        format!("{}|{}|{}|{:?}", self.maps.iter().map(|m| m.map.as_str()).collect::<Vec<_>>().join(","), self.index, self.votes(), self.next_at)
+        format!("{}|{}|{}{}|{:?}", self.maps.iter().map(|m| m.map.as_str()).collect::<Vec<_>>().join(","), self.index, self.votes(), self.draft, self.next_at)
     }
 
     fn votes(&self) -> bool {
-        self.match_end && self.vote && self.maps.len() > 1
+        self.match_end && self.vote && !self.draft && self.maps.len() > 1
     }
 
     fn next(&self) -> Option<&PlaylistMap> {
@@ -679,7 +682,8 @@ fn clients_loading(lines: &[&str]) -> bool {
 
 /// The CaptureThrows plugin's settings and their defaults: `differences` does not list a plugin's cvars, so a
 /// preset switch resets these from here.
-const PLUGIN_CVARS: [(&str, &str); 15] = [
+const PLUGIN_CVARS: [(&str, &str); 16] = [
+    ("cs2m_draft", "0"),
     ("cs2m_bot_killable", "0"),
     ("cs2m_bot_respawn", "1"),
     ("cs2m_normal_movement", "0"),
@@ -1757,7 +1761,7 @@ impl ServerHub {
             let r = &rotation;
             let mut when: Vec<String> = Vec::new();
             if r.match_end {
-                when.push(if r.vote { "players vote for the next one when a match ends" } else { "the next one when a match ends" }.into());
+                when.push(if r.draft { "two players pick their maps for a best of 3" } else if r.vote { "players vote for the next one when a match ends" } else { "the next one when a match ends" }.into());
             }
             if r.minutes > 0 {
                 when.push(format!("{} every {} min", if r.votes() { "a vote" } else { "changing" }, r.minutes));
@@ -2477,7 +2481,10 @@ impl ServerHub {
             // The lines a map vote adds (Plan::cfg) go with it.
             let voted = |p: &Plan| p.playlist.votes();
             let vote_lines = (voted(o) && !voted(&plan)).then_some(["mp_endmatch_votenextmap", "mp_match_restart_delay"]).into_iter().flatten();
-            for k in o.cvars.iter().map(|(k, _)| k.as_str()).chain(o.commands.iter().filter_map(|c| c.split_whitespace().next())).chain(vote_lines) {
+            // And those of a 1v1 draft; a vote that follows it sets its own.
+            let (drafted, votes) = (o.playlist.drafts() && !plan.playlist.drafts(), voted(&plan));
+            let draft_lines = crate::presets::DRAFT_LINES.iter().map(|(k, _)| *k).filter(|k| drafted && (!votes || *k == "mp_match_end_restart"));
+            for k in o.cvars.iter().map(|(k, _)| k.as_str()).chain(o.commands.iter().filter_map(|c| c.split_whitespace().next())).chain(vote_lines).chain(draft_lines) {
                 if crate::presets::valid_cvar_name(k) && !new.contains(k) && !stale.iter().any(|s| s == k) {
                     stale.push(k.to_string());
                 }
@@ -2719,6 +2726,7 @@ impl ServerHub {
                     "minutes": ro.minutes,
                     "matchEnd": ro.match_end,
                     "vote": ro.votes(),
+                    "draft": ro.draft,
                 })
             }
         }
@@ -2807,7 +2815,7 @@ impl ServerHub {
             let g = self.inner.lock().unwrap();
             match g.run.as_ref() {
                 // With a vote the plugin asks the players and changes the map itself.
-                Some(r) if r.rotation.match_end && !r.rotation.vote && r.rotation.maps.len() > 1 => r.pid,
+                Some(r) if r.rotation.match_end && !r.rotation.vote && !r.rotation.draft && r.rotation.maps.len() > 1 => r.pid,
                 _ => return,
             }
         };

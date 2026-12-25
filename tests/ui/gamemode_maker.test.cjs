@@ -27,13 +27,13 @@ const api = async (method, path, body) => { const r = await fetch(BASE + path, {
   const tick = (id, v) => { const e = $(id); e.checked = v; e.dispatchEvent(new w.Event("change", { bubbles: true })); };
   await until(() => !$("srvbtn").hidden, 6000, "manager detected");
   $("tab-modes").click();
-  await until(() => $("presets").childElementCount === 5, 4000, "gamemodes listed");
+  await until(() => $("presets").childElementCount === 6, 4000, "gamemodes listed");
   const row = name => [...$("presets").children].find(c => c.querySelector("strong").textContent === name);
   ok(!$("gmp").hidden && row("Surf") && row("Surf").querySelector("button.go").textContent === "Start", "Gamemodes tab lists the gamemodes, each with Start");
 
   // New gamemode with its own rules
   $("pnew").click();
-  ok(!$("pnewcard").hidden && $("pnewmode").options.length === 7 && $("pnewmode").options[6].value === "", "New: the 6 built-in rules plus My own rules");
+  ok(!$("pnewcard").hidden && $("pnewmode").options.length === 8 && $("pnewmode").options[7].value === "", "New: the 7 built-in rules plus My own rules");
   type("pnname", "Headshot DM"); pick("pnewmode", ""); ok($("pnfrom").disabled && $("pnmdesc").textContent.includes("rules editor"), "own rules: no copying, explains the editor");
   $("pncreate").click();
   ok(!$("gmed").hidden && $("psec").hidden && $("gmtitle").textContent === "New rules" && $("gmdel").hidden && $("gmname").value === "Headshot DM", "My own rules opens the rules editor in place of the form");

@@ -62,6 +62,7 @@ public partial class CaptureThrowsPlugin
     new("Trainer", "hint", "", "trainer: help with this one", "Lineups: on hard how to throw it, then the spot, then the aim; on medium the aim. Jumps and boosts: on hard where it ends, then the trail; on medium the trail. Only for the one you are on."),
     new("Maps", "map", "[number|name|next] [-f]", "the maps; /map 2 or /map mirage starts a vote to change", "Everyone votes !yes or !no for 20 s. Alone on the server it changes at once.",
       "Admins: -f changes at once."),
+    new("Maps", "ready", "", "1v1: ready for a best of 3", "When two players are ready they pick four maps from the list by number (!3): one, two, one. A draw decides the order; first to two maps wins, the fourth is spare. Everyone else watches. /ready again: not ready; while a series runs: its maps and the score. An admin's /c stops it."),
     new("Maps", "round", "[-f]", "a round with normal times (3 s freeze, 1:55), to time things", "Everyone is told and it restarts in 10 s (anyone's /c stops the countdown); alone on the server, at once. When the time is up the next round is this gamemode's again (with Endless round on, back to it); /c ends it early if you started it.",
       "Admins: /c ends anyone's; -f starts it at once."),
     new("Admin", "rcon", "<command>", "run a server command"),
@@ -81,6 +82,8 @@ public partial class CaptureThrowsPlugin
     return c.Name switch
     {
       "next" or "hint" or "adjust" => false,
+      "ready" => DraftOn,
+      "round" => _series == null,
       "explode" => OurBomb() is { HasExploded: false },
       "noclip" or "god" or "spawns" => !training,
       "walls" => !training || s.Train?.Bangs == true,
@@ -105,6 +108,7 @@ public partial class CaptureThrowsPlugin
     new[] { "train wall", "adjust", "walls", "shots" },
     new[] { "train jumps", "train boosts", "jumps", "boosts", "boost", "waypoint", "w" },
     new[] { "map", "round" },
+    new[] { "ready", "map", "c" },
     new[] { "bomb", "explode", "god" },
     new[] { "rec", "round" },
   };

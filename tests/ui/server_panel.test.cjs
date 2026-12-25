@@ -28,8 +28,8 @@ class ES { constructor() {} addEventListener() {} close() {} }
   ok(!$("ssetup").hidden && $("srvp").dataset.setup === "form", "before install the tab is the setup card (status, console and other cards hidden)");
   ok($("setcs2").classList.contains("off") && $("setcs2d").textContent.includes("not installed") && $("setdl").querySelector("input").checked, "no CS2 on this PC: that option says so, Download a separate copy is picked");
   ok($("setdld").textContent.includes("70 GB") && !$("setplugw").hidden && $("setplug").checked && $("setcancel").hidden, "the download says its size; the plugin is offered, ticked; no Cancel on a first setup");
-  await until(() => $("presets").childElementCount === 5, 3000, "presets");
-  ok([...$("presets").children].map(b => b.querySelector("strong").textContent).join(",") === "Practice,Competitive,Surf,KZ,Prophunt", "starter preset cards");
+  await until(() => $("presets").childElementCount === 6, 3000, "presets");
+  ok([...$("presets").children].map(b => b.querySelector("strong").textContent).join(",") === "Practice,Competitive,Surf,KZ,Prophunt,1v1", "starter preset cards");
   ok($("presets").children[0].classList.contains("sel") && $("ptitle").textContent === "Practice" && $("spick").value === "practice", "Practice is selected, in the Server tab's picker and the Gamemodes tab's form");
   ok($("pf-bots") && $("pf-bots").type === "number" && $("pf-pip_preview").type === "checkbox" && !$("pform").textContent.includes("live") && $("pform").querySelector(".q[data-tip]"), "form generated from the rules: only map/restart badges, help behind ?");
   ok($("sconnect").getAttribute("aria-disabled") === "true", "Connect is disabled while the server is not running");
@@ -83,7 +83,10 @@ class ES { constructor() {} addEventListener() {} close() {} }
   ok($("plwhen").value === "vote" && $("plwhen").options[0].textContent === "players vote for the next map", "by default the players vote for the next map when a match ends");
   ok($("plvs").value === "25" && !$("plsecl").hidden && !$("plminl").hidden, "with the vote's length and a time per map beside it");
   $("plwhen").value = ""; $("plwhen").dispatchEvent(new w.Event("change")); ok($("plsecl").hidden && $("plminl").hidden, "staying on the map hides both");
+  $("plwhen").value = "draft"; $("plwhen").dispatchEvent(new w.Event("change"));
+  ok(!$("plsecl").hidden && $("plsecl").textContent.includes("Time per pick") && $("plminl").hidden && $("plordl").hidden && $("plneed").textContent.includes("at least 4"), "1v1 picks: a time per pick, no time limit or order, and it says how many maps it needs: " + $("plneed").textContent);
   $("plwhen").value = "vote"; $("plwhen").dispatchEvent(new w.Event("change"));
+  ok($("plsecl").textContent.includes("Vote lasts") && !$("plordl").hidden && !$("plneed").textContent, "back to the vote");
   ok(!$("pf-map") && $("pllist").children.length === 1 && ticked("de_dust2") && !ticked("de_nuke"), "no separate map setting: Practice's map is the first in its list, and ticked");
   ok(chip("3758986810") && chip("3758986810").textContent.includes("Prophunt"), "Workshop maps from the other gamemodes are offered, saying whose they are");
   chip("3758986810").click(); ok(ticked("3758986810") && $("pllist").children.length === 2, "a click ticks a map and adds it; it stays in the window");
@@ -144,7 +147,7 @@ class ES { constructor() {} addEventListener() {} close() {} }
   ok($("hint").textContent === "The server did not start: Port 27015 is in use.", "an exit says why: " + $("hint").textContent);
   ok($("sstat").textContent === "Installed, stopped" && $("sconnect").getAttribute("aria-disabled") === "true", "stopped; Connect disabled again");
   pick("spick", "surf"); $("sedit").click(); await until(() => !$("gmp").hidden && $("ptitle").textContent === "Surf", 3000, "edit from the Server tab");
-  ok($("srvp").hidden && !$("gmp").hidden && $("presets").querySelector(".sel strong").textContent === "Surf" && $("prules").value === "surf" && $("prules").options.length === 6, "Edit gamemode opens it in the Gamemodes tab, with its rules");
+  ok($("srvp").hidden && !$("gmp").hidden && $("presets").querySelector(".sel strong").textContent === "Surf" && $("prules").value === "surf" && $("prules").options.length === 7, "Edit gamemode opens it in the Gamemodes tab, with its rules");
   $("predit").click(); await until(() => !$("gmed").hidden, 2000, "rules editor");
   ok($("psec").hidden && $("gmname").value === "Surf rules" && $("gmmsg").textContent.includes("built in") && $("gx-sv_airaccelerate") && $("gx-sv_airaccelerate").value === "150", "Edit rules on built-in rules opens a copy: " + $("gmmsg").textContent);
   $("gmcancel").click(); ok($("gmed").hidden && !$("psec").hidden, "Back returns to the gamemode");

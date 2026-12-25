@@ -204,6 +204,21 @@ try:
     n = log_text().count("got: changelevel de_dust2")
     wait(lambda: log_text().count("got: changelevel de_dust2") > n, 25, "no answer from the plugin: next map")
     ok(call("GET", "/api/server/playlist")[1]["map"] == "de_dust2", "a vote that never answers: the next map comes anyway")
+    # ---- 1v1: two players pick the maps, the plugin runs the series and changes them itself
+    four = [{"map": m} for m in ("de_dust2", "de_nuke", "de_mirage", "de_inferno")]
+    code, r = call("PUT", f"/api/presets/{pid}", {"playlist": {"maps": four[:3], "draft": True}})
+    ok(code == 400 and "at least 4 maps" in r["error"], "picking from three maps is refused: " + str(r.get("error")))
+    code, r = call("PUT", f"/api/presets/{pid}", {"playlist": {"maps": four, "draft": True, "minutes": 1, "voteSeconds": 30}})
+    wait(lambda: 'got: cs2m_draft "1"' in log_text() and 'got: cs2m_vote_seconds "30"' in log_text() and 'got: mp_match_end_restart "1"' in log_text(), 3, "the plugin is told")
+    ok(r["preset"]["playlist"]["minutes"] == 0 and not r["preset"]["playlist"]["vote"], "no time per map and no vote with it")
+    pl = call("GET", "/api/server/playlist")[1]
+    ok(pl["draft"] and not pl["vote"] and pl["nextAt"] is None, "the plugin sees a draft, not a vote")
+    n = log_text().count("got: changelevel")
+    call("POST", "/api/server/match-end", {})
+    time.sleep(9)
+    ok(log_text().count("got: changelevel") == n, "a match end changes nothing: the series does")
+    call("PUT", f"/api/presets/{pid}", {"playlist": {"maps": four}})
+    wait(lambda: 'got: cs2m_draft "0"' in log_text(), 3, "back to a vote")
     code, r = call("PUT", f"/api/presets/{pid}", {"overrides": {"mp_timelimit": 30, "cs2m_vote_seconds": 45}, "playlist": {"maps": [{"map": "de_dust2"}, {"map": "de_nuke"}]}})
     ok(code == 200 and r["preset"]["playlist"]["minutes"] == 30 and r["preset"]["playlist"]["voteSeconds"] == 45 and not r["preset"]["overrides"], "an older save's time limit and vote length move into the map list")
     ok(call("PUT", f"/api/presets/{pid}", {"playlist": {"maps": [], "voteSeconds": 5}})[0] == 400, "a vote of 5 s is refused")

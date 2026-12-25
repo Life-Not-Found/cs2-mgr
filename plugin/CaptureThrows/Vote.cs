@@ -24,12 +24,12 @@ public partial class CaptureThrowsPlugin
 
   private void LoadVote()
   {
-    for (var n = 1; n <= 5; n++)
+    for (var n = 1; n <= PickCommands; n++)
     {
       var choice = n;
-      AddCommand($"css_{n}", $"Vote for map {n} in the map vote", (p, _) =>
+      AddCommand($"css_{n}", $"Map {n} in the map vote, or for a 1v1 pick", (p, _) =>
       {
-        if (p == null || !p.IsValid || _voteMaps == null) return;
+        if (p == null || !p.IsValid || PickNumber(p, choice) || _voteMaps == null) return;
         if (choice > _voteMaps.Count) { p.PrintToChat(Tag + $"Pick 1 to {_voteMaps.Count}."); return; }
         _votes[p.SteamID] = choice - 1;
         p.PrintToChat(Tag + $"Your vote: \u0004{_voteMaps[choice - 1].title}");

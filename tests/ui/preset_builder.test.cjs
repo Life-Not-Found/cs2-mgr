@@ -25,7 +25,7 @@ const api = async (method, path, body) => { const r = await fetch(BASE + path, {
   const pick = (id, v) => { const e = $(id); e.value = v; e.dispatchEvent(new w.Event("change", { bubbles: true })); };
   await until(() => !$("srvbtn").hidden, 6000, "manager detected");
   $("tab-modes").click();
-  await until(() => $("presets").childElementCount === 5, 4000, "presets");
+  await until(() => $("presets").childElementCount === 6, 4000, "presets");
 
   // Prophunt carries its rules' maps as its own list (filled when the manager loads the gamemodes)
   [...$("presets").children].find(b => b.textContent.includes("Prophunt")).click();
@@ -36,7 +36,7 @@ const api = async (method, path, body) => { const r = await fetch(BASE + path, {
 
   // New preset card
   $("pnew").click();
-  ok(!$("pnewcard").hidden && $("pnewmode").options.length === 7 && $("pnfrom").options.length === 6, "New opens a card: name, rules, start from");
+  ok(!$("pnewcard").hidden && $("pnewmode").options.length === 8 && $("pnfrom").options.length === 7, "New opens a card: name, rules, start from");
   pick("pnewmode", "surf"); type("pnname", "My surf");
   ok($("pnmdesc").textContent.toLowerCase().includes("surf"), "the card describes the gamemode");
   $("pncreate").click();

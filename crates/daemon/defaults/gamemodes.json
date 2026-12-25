@@ -189,5 +189,66 @@
       "taunts": true,
       "wallhack_grenades": true
     }
+  },
+  {
+    "commands": [],
+    "id": "1v1",
+    "mode": "1v1",
+    "name": "1v1",
+    "overrides": {
+      "cs2m_cmd_bots": 0,
+      "cs2m_cmd_clear": 0,
+      "cs2m_cmd_god": 0,
+      "cs2m_cmd_lineups": 0,
+      "cs2m_cmd_noclip": 0,
+      "cs2m_cmd_record": 0,
+      "cs2m_cmd_rethrow": 0,
+      "cs2m_cmd_trainer": 0
+    },
+    "playlist": {
+      "draft": true,
+      "maps": [
+        {
+          "map": "3199551320",
+          "title": "aim_redline"
+        },
+        {
+          "map": "3084291314",
+          "title": "AIM Map"
+        },
+        {
+          "map": "3137666677",
+          "title": "1 VS 1 AIM MAP"
+        },
+        {
+          "map": "3367343580",
+          "title": "awp_lego_2"
+        },
+        {
+          "map": "3453526792",
+          "title": "aim_rush"
+        },
+        {
+          "map": "3087910523",
+          "title": "aim_crashz_dust_1on1"
+        },
+        {
+          "map": "3080090786",
+          "title": "AIM MAP 1v1"
+        }
+      ],
+      "matchEnd": true,
+      "minutes": 0,
+      "shuffle": false,
+      "vote": false
+    },
+    "values": {
+      "freeze_time": 3,
+      "map": "",
+      "max_players": 8,
+      "max_rounds": 24,
+      "overtime": true,
+      "round_time": 2
+    }
   }
 ]

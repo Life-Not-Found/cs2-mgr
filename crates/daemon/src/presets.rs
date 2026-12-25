@@ -11,13 +11,14 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
 
-const BUILTIN: [(&str, &str); 6] = [
+const BUILTIN: [(&str, &str); 7] = [
     ("practice", include_str!("../modes/practice.toml")),
     ("competitive", include_str!("../modes/competitive.toml")),
     ("casual", include_str!("../modes/casual.toml")),
     ("surf", include_str!("../modes/surf.toml")),
     ("kz", include_str!("../modes/kz.toml")),
     ("prophunt", include_str!("../modes/prophunt.toml")),
+    ("1v1", include_str!("../modes/1v1.toml")),
 ];
 pub const GAME_ALIASES: [&str; 5] = ["competitive", "casual", "wingman", "deathmatch", "custom"];
 
@@ -466,6 +467,11 @@ impl Plan {
                 s.push_str(&format!("mp_match_restart_delay \"{}\"   // the map vote runs on the end screen\n", secs + 10));
             }
         }
+        if self.playlist.drafts() {
+            for (k, v) in DRAFT_LINES {
+                s.push_str(&format!("{k} \"{v}\"   // the plugin's 1v1 series changes the map\n"));
+            }
+        }
         s
     }
 
@@ -550,7 +556,11 @@ pub fn plan(mode: &Mode, preset: &Preset) -> Result<Plan, String> {
         }
     }
     endless_round(&mut cvars, &overrides);
-    if playlist.votes() {
+    if playlist.drafts() {
+        cvars.retain(|(k, _)| k != "cs2m_draft");
+        cvars.push(("cs2m_draft".into(), "1".into()));
+    }
+    if playlist.votes() || playlist.drafts() {
         cvars.retain(|(k, _)| k != "cs2m_vote_seconds");
         cvars.push(("cs2m_vote_seconds".into(), playlist.vote_seconds.to_string()));
     }
@@ -664,6 +674,15 @@ impl Changes {
             return;
         }
         self.live.push("playlist".into());
+        if new.drafts() {
+            if !old.drafts() {
+                self.console.extend(DRAFT_LINES.iter().map(|(k, v)| format!("{k} \"{v}\"")));
+                self.console.push("cs2m_draft \"1\"".into());
+            }
+            self.console.push(format!("cs2m_vote_seconds \"{}\"", new.vote_seconds));
+        } else if old.drafts() {
+            self.console.extend(["cs2m_draft \"0\"".into(), "mp_match_end_restart \"0\"".into()]);
+        }
         if new.votes() && (!old.votes() || old.vote_seconds != new.vote_seconds) {
             if !old.votes() {
                 self.console.push("mp_endmatch_votenextmap \"0\"".into());
@@ -754,7 +773,7 @@ pub fn plan_changes(mode: &Mode, old: &Plan, new: &Plan) -> Changes {
     for (k, v) in &new.cvars {
         let was = find(old, k);
         // The vote length goes with the playlist, SharpTimer's values with apply_live.
-        if was.as_ref() == Some(v) || k == "cs2m_vote_seconds" {
+        if was.as_ref() == Some(v) || PLAYLIST_CVARS.contains(&k.as_str()) {
             continue;
         }
         let r = mode.cvars.iter().find(|(n, _)| n == k).map(|(_, t)| refs(t)).unwrap_or_default();
@@ -776,7 +795,7 @@ pub fn plan_changes(mode: &Mode, old: &Plan, new: &Plan) -> Changes {
         }
     }
     for (k, v) in &old.cvars {
-        if find(new, k).is_none() && k != "cs2m_vote_seconds" && !k.starts_with("sharptimer_") {
+        if find(new, k).is_none() && !PLAYLIST_CVARS.contains(&k.as_str()) && !k.starts_with("sharptimer_") {
             c.unset(k, k, Wait { key: format!("o:{k}"), label: label_of(mode, k), was: v.clone(), ..Default::default() });
         }
     }
@@ -1030,21 +1049,38 @@ pub struct Playlist {
     /// With match_end: the players vote for the next map from the playlist (the plugin runs the vote, !1 to !5)
     /// instead of the manager taking the next one. CS2's own end-of-match vote only offers its map group, so it is off.
     pub vote: bool,
-    /// How long that vote runs, in seconds.
+    /// Instead of all that: a best of 3 between two players, who pick four maps from the list (the plugin runs it and
+    /// changes the map).
+    pub draft: bool,
+    /// How long that vote runs (or a draft pick may take), in seconds.
     pub vote_seconds: u32,
 }
+
+/// Plugin cvars that follow the playlist, not a setting of their own.
+const PLAYLIST_CVARS: [&str; 2] = ["cs2m_vote_seconds", "cs2m_draft"];
+
+/// Maps a draft takes from the list.
+pub const DRAFT_MAPS: usize = 4;
+
+/// While a draft runs the map, CS2 must not change it by itself after a match.
+pub const DRAFT_LINES: [(&str, &str); 3] = [("mp_endmatch_votenextmap", "0"), ("mp_match_end_restart", "1"), ("mp_match_restart_delay", "30")];
 
 /// Unless it says otherwise, a playlist has the players vote for the next map when a match ends.
 impl Default for Playlist {
     fn default() -> Self {
-        Playlist { maps: vec![], shuffle: false, minutes: 0, match_end: true, vote: true, vote_seconds: 25 }
+        Playlist { maps: vec![], shuffle: false, minutes: 0, match_end: true, vote: true, draft: false, vote_seconds: 25 }
     }
 }
 
 impl Playlist {
     /// The players choose the next map, at match end and when the time per map is up.
     pub fn votes(&self) -> bool {
-        self.match_end && self.vote && self.maps.len() > 1
+        self.match_end && self.vote && !self.draft && self.maps.len() > 1
+    }
+
+    /// Two players draft their maps from it.
+    pub fn drafts(&self) -> bool {
+        self.draft && self.maps.len() >= DRAFT_MAPS
     }
 }
 
@@ -1176,6 +1212,10 @@ pub fn normalize_playlist(p: &Playlist) -> Result<Playlist, String> {
     if !(10..=120).contains(&p.vote_seconds) {
         return Err("the map vote runs 10 to 120 seconds".into());
     }
+    // An empty list gets the rules' maps.
+    if p.draft && (1..DRAFT_MAPS).contains(&p.maps.len()) {
+        return Err(format!("two players picking the maps needs at least {DRAFT_MAPS} maps in the list"));
+    }
     let mut maps = Vec::new();
     for m in &p.maps {
         let map = m.map.trim().to_string();
@@ -1185,7 +1225,12 @@ pub fn normalize_playlist(p: &Playlist) -> Result<Playlist, String> {
         let title: String = m.title.chars().filter(|c| !c.is_control()).take(100).collect();
         maps.push(PlaylistMap { map, title: title.trim().to_string() });
     }
-    Ok(Playlist { maps, ..p.clone() })
+    let mut p = Playlist { maps, ..p.clone() };
+    if p.draft {
+        // The series decides when the map changes.
+        (p.match_end, p.vote, p.minutes) = (true, false, 0);
+    }
+    Ok(p)
 }
 
 pub fn valid_name(s: &str) -> bool {
@@ -1511,9 +1556,36 @@ mod tests {
     #[test]
     fn builtins_parse_in_file_order() {
         let ids: Vec<String> = modes().iter().map(|m| m.id.clone()).collect();
-        assert_eq!(ids, ["practice", "competitive", "casual", "surf", "kz", "prophunt"]);
+        assert_eq!(ids, ["practice", "competitive", "casual", "surf", "kz", "prophunt", "1v1"]);
         let s: Vec<String> = mode("surf").settings.iter().map(|s| s.id.clone()).collect();
         assert_eq!(s, ["map", "difficulty", "autobhop", "sharptimer", "st_timer", "st_speed", "st_keys", "st_sync", "st_mapinfo", "max_players"]);
+    }
+
+    #[test]
+    fn a_draft_runs_the_maps() {
+        let m = mode("1v1");
+        let mut p = preset("1v1", json!({ "max_rounds": 16 }));
+        fill_playlist(&mut p, &m);
+        assert!(p.playlist.drafts() && !p.playlist.votes() && p.playlist.maps.len() >= DRAFT_MAPS);
+        let was = plan(&m, &p).unwrap();
+        let cfg = was.cfg();
+        for l in ["cs2m_draft \"1\"", "cs2m_vote_seconds \"25\"", "mp_maxrounds \"16\"", "mp_warmup_pausetimer \"1\"", "mp_endmatch_votenextmap \"0\"", "mp_match_end_restart \"1\""] {
+            assert!(cfg.contains(l), "{l} in {cfg}");
+        }
+        // Back to a vote while the server runs: the plugin is told, and the vote's lines come.
+        p.playlist.draft = false;
+        p.playlist.vote = true;
+        let now = plan(&m, &p).unwrap();
+        assert!(!now.cfg().contains("cs2m_draft"));
+        let c = plan_changes(&m, &was, &now);
+        assert!(c.console.contains(&"cs2m_draft \"0\"".to_string()) && c.console.contains(&"mp_match_restart_delay \"35\"".to_string()), "{:?}", c.console);
+        // Three maps are too few; a draft sets the rest itself.
+        let maps = |n: usize| (0..n).map(|i| PlaylistMap { map: format!("aim_{i}"), title: String::new() }).collect::<Vec<_>>();
+        let pl = |n| normalize_playlist(&Playlist { maps: maps(n), draft: true, minutes: 30, ..Default::default() });
+        assert!(pl(3).unwrap_err().contains("at least 4"));
+        assert!(pl(0).is_ok());
+        let ok = pl(4).unwrap();
+        assert!(ok.minutes == 0 && !ok.vote && ok.match_end);
     }
 
     #[test]
