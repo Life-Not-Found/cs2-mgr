@@ -10,7 +10,7 @@ namespace CaptureThrows;
 
 /// <summary>
 /// The 1v1 gamemode's best of 3 (cs2m_draft 1: the map list says "two players pick the maps"). In the warmup two players
-/// type /ready; a coin decides who picks first, they pick four maps from the gamemode's list by number (!3), and a draw
+/// type /ready; a coin decides who picks first, they pick four maps from the gamemode's list by their Workshop pictures (A / D, E) or by number (!3), and a draw
 /// decides the order (Series.cs has the rules). The manager changes the maps, so Workshop maps work like any other. On each
 /// map the plugin waits for both, puts them on their sides, runs the gamemode's settings again (Workshop maps set their
 /// own) and starts the match; it reads the winner at the match end. Everyone else watches. /ready bot plays a bot instead,
@@ -40,6 +40,9 @@ public partial class CaptureThrowsPlugin
   private bool _starting;                                // the map list is being fetched
   private int _bots;                                     // players who are bots: 1 with /ready bot, 2 in a console test
   private long _botSince;                                // Waiting: no bot yet since; -1 = told that none can join
+  private readonly Dictionary<string, string> _pictures = new();   // a pool map -> the web address of its Workshop picture
+  private int _look;                                     // the map of the pool on the screen while picking
+  private ulong _pickKeys;                               // the picking player's keys a tick ago
   private readonly List<ulong> _ready = new();
   private readonly Dictionary<ulong, long> _joined = new();   // fully in the game on this map, since
   private readonly long[] _gone = new long[2];           // when a player left in the match, 0 = here
@@ -61,7 +64,7 @@ public partial class CaptureThrowsPlugin
   private void LoadDuel()
   {
     AddCommand("css_ready", "1v1: ready for a best of 3 (again: not ready); while one runs: the score", (p, i) => Cmd(p, i, () => Ready(p!, Arg(i).ToLowerInvariant())));
-    AddCommand("css_cs2m_series", "CS2 Manager: the 1v1 series, for testing (server console only): bots | pick <n> | win 1|2|0 | stop", SeriesTest);
+    AddCommand("css_cs2m_series", "CS2 Manager: the 1v1 series, for testing (server console only): bots | pick <n> | win 1|2|0 | stop | html \"<centre text>\"", SeriesTest);
     AddCommandListener("jointeam", OnJoinTeam, HookMode.Pre);
     RegisterEventHandler<EventPlayerConnectFull>((e, _) => { if (e.Userid is { IsValid: true, IsBot: false } p) _joined[p.SteamID] = Ms; return HookResult.Continue; });
     RegisterEventHandler<EventPlayerDisconnect>((e, _) =>
@@ -93,7 +96,8 @@ public partial class CaptureThrowsPlugin
   private void RunSettings()
   {
     Server.ExecuteCommand("exec cs2m/active.cfg");
-    if (_series != null && _bots > 0) AddBots();
+    // The file's lines run after this frame's commands: its bot_quota 0 would undo ours.
+    if (_series is { } s && _bots > 0) AddTimer(0.3f, () => { if (_series == s) AddBots(); }, TimerFlags.STOP_ON_MAPCHANGE);
   }
 
   private void AddBots()
@@ -194,13 +198,13 @@ public partial class CaptureThrowsPlugin
       if (Random.Shared.Next(2) == 1) { Array.Reverse(ids); Array.Reverse(names); }
       (_series, _bots, _phase) = (new Series(ids, names, pool), bots, Phase.Draft);
       Array.Clear(_gone);
+      GetPictures(pool);
       if (bots > 0) AddBots();
       if (_mapVote != null) { _mapVote.Timer?.Kill(); _mapVote = null; }
       // Out of the warmup and paused in the freeze time: the warmup text would cover the maps in the middle of the screen.
       for (var i = 0; i < 2; i++)
         if (Duelist(i) is { } p && p.Team != (i == 0 ? CsTeam.Terrorist : CsTeam.CounterTerrorist)) p.ChangeTeam(i == 0 ? CsTeam.Terrorist : CsTeam.CounterTerrorist);
-      if (InWarmup()) Server.ExecuteCommand("mp_warmup_end");
-      Server.ExecuteCommand("mp_pause_match");
+      HoldMatch();
       Server.PrintToChatAll(Tag + $"Best of 3: \u0004{names[0]}\u0001 against \u0004{names[1]}\u0001. The coin says \u0004{names[0]}\u0001 picks first: one map, then {names[1]} two, then {names[0]} one.");
       if (bots == 1) Server.PrintToChatAll(Tag + "Against a bot: \u0004/ready win\u0001 or \u0004/ready lose\u0001 skips a map.");
       for (var i = 0; i < pool.Count; i += 3)
@@ -209,13 +213,24 @@ public partial class CaptureThrowsPlugin
     });
   }
 
+  /// <summary>Out of the warmup and paused. Again every second while maps are picked: CS2 starts the warmup anew when a side gets its first player.</summary>
+  private void HoldMatch()
+  {
+    if (InWarmup()) Server.ExecuteCommand("mp_warmup_end");
+    if (Rules() && !_rules!.MatchWaitingForResume) Server.ExecuteCommand("mp_pause_match");
+  }
+
   private void NextPick()
   {
     var s = _series!;
     if (s.Turn >= 0)
     {
       _until = Ms + (long)VoteSeconds * 1000;
-      Server.PrintToChatAll(Tag + $"\u0004{s.Names[s.Turn]}\u0001, pick map {s.Picks.Count + 1} of {Series.Maps}: type its number, e.g. \u0004!{s.AnyLeft(Random.Shared) + 1}\u0001 ({VoteSeconds:0} seconds)");
+      // The bot has one map up from the start, which it picks. Keys held from before do not count as pressed.
+      if (IsBot(s.Turn)) _look = s.AnyLeft(Random.Shared);
+      else if (s.Taken(_look)) LookOn(1);
+      _pickKeys = ulong.MaxValue;
+      Server.PrintToChatAll(Tag + $"\u0004{s.Names[s.Turn]}\u0001, pick map {s.Picks.Count + 1} of {Series.Maps}: \u0004A\u0001 / \u0004D\u0001 to look, \u0004E\u0001 to pick, or type its number, e.g. \u0004!{s.AnyLeft(Random.Shared) + 1}\u0001 ({VoteSeconds:0} seconds)");
       return;
     }
     s.Draw(Random.Shared);
@@ -283,6 +298,13 @@ public partial class CaptureThrowsPlugin
     }));
   }
 
+  /// <summary>Put on a side in the warmup, a player stays dead (seen on a real server), and nobody should wait dead there.</summary>
+  private void SpawnInWarmup()
+  {
+    if (!InWarmup()) return;
+    foreach (var p in Utilities.GetPlayers().Where(q => q is { IsValid: true, IsHLTV: false, PawnIsAlive: false } && q.Connected == PlayerConnectedState.Connected && q.Team is (CsTeam.Terrorist or CsTeam.CounterTerrorist)).ToList()) p.Respawn();
+  }
+
   private void DuelTick()
   {
     if (!DraftOn)
@@ -292,14 +314,16 @@ public partial class CaptureThrowsPlugin
       return;
     }
     if (!_entitiesReady && _phase != Phase.Changing) return;
+    SpawnInWarmup();
     if (_series is not { } s) { Nag(); return; }
     var now = Ms;
+    if (_phase is Phase.Draft or Phase.Break) HoldMatch();
     switch (_phase)
     {
       case Phase.Draft:
         for (var i = 0; i < 2; i++)
           if (!IsBot(i) && Duelist(i) == null) { EndSeries($"{s.Names[i]} left. \u0004/ready\u0001 starts again."); return; }
-        if (IsBot(s.Turn) && now >= _until - (long)VoteSeconds * 1000 + BotPickMs) TakePick(s.AnyLeft(Random.Shared), false);
+        if (IsBot(s.Turn) && now >= _until - (long)VoteSeconds * 1000 + BotPickMs) TakePick(s.Taken(_look) ? s.AnyLeft(Random.Shared) : _look, false);
         else if (now >= _until) TakePick(s.AnyLeft(Random.Shared), true);
         break;
       case Phase.Break:
@@ -372,7 +396,7 @@ public partial class CaptureThrowsPlugin
     RunSettings();
     Server.ExecuteCommand("mp_timelimit 0");
     Server.ExecuteCommand("mp_winlimit 0");
-    AddTimer(0.5f, () =>
+    AddTimer(0.6f, () =>
     {
       if (_series != s || _phase != Phase.Live) return;
       KeepRules();
@@ -512,28 +536,72 @@ public partial class CaptureThrowsPlugin
 
   private bool DuelShown => _series != null && _phase is Phase.Draft or Phase.Break;
 
+  /// <summary>The Workshop pictures of the maps, from the manager (it only passes on Steam's own addresses). Without one the names do.</summary>
+  private void GetPictures(List<Series.PoolMap> pool)
+  {
+    _look = 0;
+    _pictures.Clear();
+    var ids = pool.Select(m => m.Map).Where(m => m.All(char.IsAsciiDigit)).ToList();
+    if (ids.Count == 0) return;
+    Get("/api/workshop/details?ids=" + string.Join(",", ids), body =>
+    {
+      try
+      {
+        if (body == null || JsonDocument.Parse(body).RootElement is not { ValueKind: JsonValueKind.Object } all) return;
+        foreach (var e in all.EnumerateObject())
+          if (e.Value.TryGetProperty("preview", out var v) && v.GetString() is { Length: > 0 } url && url.All(c => char.IsAsciiLetterOrDigit(c) || "/:.-_?=%".Contains(c)))
+            _pictures[e.Name] = url.Split('?')[0];
+      }
+      catch (Exception e) { Console.WriteLine($"[CaptureThrows] 1v1: the pictures: {e.Message}"); }
+    });
+  }
+
+  /// <summary>The picture as centre text: that draws it at its own size, so Steam is asked for the size it should have.</summary>
+  private string Picture(string map, int w, int h) =>
+    _pictures.TryGetValue(map, out var url) ? $"<img src='{url}?imw={w}&imh={h}&ima=fit&impolicy=Letterbox&letterbox=true'><br>" : "";
+
+  /// <summary>The next map nobody picked yet, forwards or back.</summary>
+  private void LookOn(int step)
+  {
+    if (_series is not { } s || s.Turn < 0) return;
+    var n = s.Pool.Count;
+    do _look = ((_look + step) % n + n) % n; while (s.Taken(_look));
+  }
+
+  /// <summary>Every tick: A and D look through the maps, E picks the one on the screen (once per press).</summary>
+  private void PickByKeys(Series s)
+  {
+    if (_phase != Phase.Draft || s.Turn < 0 || IsBot(s.Turn) || Duelist(s.Turn) is not { } p) return;
+    var keys = (ulong)p.Buttons;
+    var pressed = keys & ~_pickKeys;
+    _pickKeys = keys;
+    if ((pressed & (ulong)PlayerButtons.Use) != 0 && !s.Taken(_look)) TakePick(_look, false);
+    else if ((pressed & (ulong)PlayerButtons.Moveleft) != 0) LookOn(-1);
+    else if ((pressed & (ulong)PlayerButtons.Moveright) != 0) LookOn(1);
+  }
+
   /// <summary>Every tick; the middle of the screen while maps are picked and drawn, 8 times a second.</summary>
   private void DuelHud()
   {
-    if (!DuelShown || _hudTicks % 8 != 0 || _series is not { } s) return;
+    if (!DuelShown || _series is not { } s) return;
+    PickByKeys(s);
+    if (_hudTicks % 8 != 0) return;
     var left = Math.Max(0, (_until - Ms + 999) / 1000);
     string html;
     if (_phase == Phase.Draft && s.Turn >= 0)
     {
-      html = $"<font color='#ffb000'>{Html(Clip(s.Names[s.Turn]))}</font> picks map {s.Picks.Count + 1} of {Series.Maps} <font color='#aaa'>{left}</font><br>";
-      var free = Enumerable.Range(0, s.Pool.Count).Where(i => !s.Taken(i)).ToList();
-      html += "<font class='fontSize-s'>";
-      if (free.Count > 8) html += "Their numbers are in chat<br>";
-      else for (var i = 0; i < free.Count; i += 2) html += string.Join(" &nbsp; ", free.Skip(i).Take(2).Select(k => $"<font color='#9f9'>!{k + 1}</font> {Html(Clip(s.Pool[k].Title))}")) + "<br>";
-      if (s.Picks.Count > 0) html += "<font color='#aaa'>Picked: " + Html(string.Join(", ", s.Picks.Select(k => Clip(k.Map.Title)))) + "</font>";
-      html += "</font>";
+      var map = s.Pool[_look];
+      html = $"<font color='#ffb000'>{Html(Clip(s.Names[s.Turn]))}</font> picks map {s.Picks.Count + 1} of {Series.Maps} <font color='#aaa'>{left}</font><br>"
+        + Picture(map.Map, 256, 144)
+        + $"<font color='#9f9'>!{_look + 1}</font> {Html(Clip(map.Title))}<br><font class='fontSize-s' color='#aaa'>";
+      var picked = s.Picks.Count > 0 ? "Picked: " + Html(string.Join(", ", s.Picks.Select(k => Clip(k.Map.Title)))) : "";
+      foreach (var p in Humans())
+        p.PrintToCenterHtml(html + (s.Player(p.SteamID) == s.Turn ? "[A] [D] look &nbsp; [E] pick<br>" : "") + picked + "</font>", 1);
+      return;
     }
-    else
-    {
-      if (s.Now is not { } next) return;
-      html = $"<font color='#ffb000'>{char.ToUpperInvariant(MapNo(s)[0])}{MapNo(s)[1..]}: {Html(next.Map.Title)}</font> <font color='#aaa'>{left}</font><br><font class='fontSize-s'>"
-        + string.Join("<br>", s.Order.Skip(s.At + 1).Select((k, n) => $"<font color='#aaa'>{(s.At + 1 + n < 3 ? $"{s.At + 2 + n}." : "Spare:")}</font> {Html(Clip(k.Map.Title))}")) + "</font>";
-    }
+    if (s.Now is not { } next) return;
+    html = $"<font color='#ffb000'>{char.ToUpperInvariant(MapNo(s)[0])}{MapNo(s)[1..]}: {Html(next.Map.Title)}</font> <font color='#aaa'>{left}</font><br>" + Picture(next.Map.Map, 256, 144) + "<font class='fontSize-s'>"
+      + string.Join("<br>", s.Order.Skip(s.At + 1).Select((k, n) => $"<font color='#aaa'>{(s.At + 1 + n < 3 ? $"{s.At + 2 + n}." : "Spare:")}</font> {Html(Clip(k.Map.Title))}")) + "</font>";
     foreach (var p in Humans()) p.PrintToCenterHtml(html, 1);
   }
 
@@ -544,6 +612,13 @@ public partial class CaptureThrowsPlugin
     if (p != null) return;
     var arg = i.GetArg(1);
     var n = int.TryParse(i.GetArg(2), out var v) ? v : 0;
+    if (arg == "html")   // what the centre of the screen takes, for 20 seconds
+    {
+      var text = i.GetArg(2);
+      var t = AddTimer(0.1f, () => { foreach (var q in Humans()) q.PrintToCenterHtml(text, 1); }, TimerFlags.REPEAT | TimerFlags.STOP_ON_MAPCHANGE);
+      AddTimer(20f, () => t.Kill(), TimerFlags.STOP_ON_MAPCHANGE);
+      return;
+    }
     if (arg == "bots" && _series == null && !_starting) StartDraft(new ulong[] { 1, 2 }, new[] { "Bot 1", "Bot 2" }, 2);
     else if (_series is { } s)
     {
@@ -555,6 +630,6 @@ public partial class CaptureThrowsPlugin
       Console.WriteLine($"[CaptureThrows] 1v1: slot {q.Slot} {q.Team}, alive {q.PawnIsAlive}: {string.Join(" ", q.PlayerPawn.Value?.WeaponServices?.MyWeapons.Select(w => w.Value?.DesignerName.Replace("weapon_", "")) ?? Array.Empty<string>())}");
     Console.WriteLine($"[CaptureThrows] 1v1: draft {DraftOn}, ready {_ready.Count}, " + (_series is not { } x ? "no series" :
       $"{_phase} {Math.Max(0, _until - Ms) / 1000} s, warmup {InWarmup()}, paused {(Rules() ? _rules!.MatchWaitingForResume : false)}, freeze {(Rules() ? _rules!.FreezePeriod : false)}, "
-      + $"{x.Names[0]} {x.Wins[0]} - {x.Wins[1]} {x.Names[1]}, sides {Duelist(0)?.Team} / {Duelist(1)?.Team}, on {x.Now?.Map.Title} ({x.At}), picks {string.Join(", ", x.Picks.Select(k => $"{k.Map.Title} by {k.By + 1}"))}; order {string.Join(", ", x.Order.Select(k => k.Map.Title))}"));
+      + $"{x.Names[0]} {x.Wins[0]} - {x.Wins[1]} {x.Names[1]}, sides {Duelist(0)?.Team} / {Duelist(1)?.Team}, on {x.Now?.Map.Title} ({x.At}), picks {string.Join(", ", x.Picks.Select(k => $"{k.Map.Title} by {k.By + 1}"))}; order {string.Join(", ", x.Order.Select(k => k.Map.Title))}; pictures {_pictures.Count} of {x.Pool.Count}, looking at {_look + 1}"));
   }
 }
