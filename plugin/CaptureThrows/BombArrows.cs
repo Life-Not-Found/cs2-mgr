@@ -14,7 +14,8 @@ namespace CaptureThrows;
 /// teleported every tick) were tried and dropped (gaps where flows part, colours that would not change on the client,
 /// 2-3 ms a tick). Styles (css_cs2m_bomb arrows, server console): "ping" = CS2's own ground arrow of map guides and pings
 /// (particles/ui/annotation/ui_annotation_ground_direction: between control points 0 and 1, pointing at point 1 (seen in
-/// game), its colour from point 16 (Tint, sent to the client in server control point 2)), "line" = the guides' line with an
+/// game), its colour from point 16 (Tint, sent to the client in server control point 2), its alpha from point 11's x (DataCP:
+/// without it the arrows are invisible)), "line" = the guides' line with an
 /// arrowhead (ui_annotation_line_segment_arrow: from point 0 to point 1, colour from 16), "text" = a "→" lying on the floor
 /// (point_worldtext). Both particles are stock (pak01), precached at each map load.
 /// </summary>
@@ -135,6 +136,8 @@ public partial class CaptureThrowsPlugin
       p.ServerControlPointAssignments[0] = 1;
       p.TintCP = 16;
       p.Tint = color;
+      p.DataCP = 11;
+      p.DataCPValue.X = 1;   // its alpha: left out, the arrow is invisible
       p.StartActive = true;
       p.DispatchSpawn();
       p.AcceptInput("SetControlPoint", value: $"1: {other.X} {other.Y} {other.Z}");
