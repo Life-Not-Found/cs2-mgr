@@ -560,9 +560,10 @@ public partial class CaptureThrowsPlugin
     });
   }
 
-  /// <summary>The picture as centre text: that draws it at its own size, so Steam is asked for the size it should have.</summary>
+  /// <summary>The picture as centre text: that draws it at its own size, so Steam is asked for the size it should have.
+  /// CS2 gives it about 28 less height than it has, whatever its size, so the text below would be behind it: an empty line of normal text makes up for that.</summary>
   private string Picture(string map, int w, int h) =>
-    _pictures.TryGetValue(map, out var url) ? $"<img src='{url}?imw={w}&imh={h}&ima=fit&impolicy=Letterbox&letterbox=true'><br>" : "";
+    _pictures.TryGetValue(map, out var url) ? $"<img src='{url}?imw={w}&imh={h}&ima=fit&impolicy=Letterbox&letterbox=true'><br>&nbsp;<br>" : "";
 
   /// <summary>The next map nobody picked yet, forwards or back.</summary>
   private void LookOn(int step)
@@ -592,7 +593,7 @@ public partial class CaptureThrowsPlugin
     if (_hudTicks % 8 != 0) return;
     var left = Math.Max(0, (_until - Ms + 999) / 1000);
     const string small = "<font class='fontSize-s'>", grey = "<font class='fontSize-s' color='#aaa'>";
-    // CS2 cuts the panel off at about 180 high: a 160x90 picture leaves room for three small lines.
+    // CS2 cuts the panel off at about 180 high: a 160x90 picture leaves room for a line above and two small ones below.
     if (_phase == Phase.Draft && s.Turn >= 0)
     {
       var map = s.Pool[_look];
