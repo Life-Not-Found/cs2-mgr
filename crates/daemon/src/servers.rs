@@ -682,25 +682,48 @@ fn clients_loading(lines: &[&str]) -> bool {
 
 /// The CaptureThrows plugin's settings and their defaults: `differences` does not list a plugin's cvars, so a
 /// preset switch resets these from here.
-const PLUGIN_CVARS: [(&str, &str); 18] = [
+const PLUGIN_CVARS: &[(&str, &str)] = &[
     ("cs2m_best_of", "3"),
-    ("cs2m_instant_defuse", "0"),
-    ("cs2m_draft", "0"),
     ("cs2m_bot_killable", "0"),
     ("cs2m_bot_respawn", "1"),
-    ("cs2m_normal_movement", "0"),
-    ("cs2m_no_warmup", "0"),
-    ("cs2m_vote_seconds", "25"),
-    ("cs2m_ph", "0"),
-    ("cs2m_cmd_noclip", "1"),
-    ("cs2m_cmd_clear", "1"),
-    ("cs2m_cmd_rethrow", "1"),
     ("cs2m_cmd_bots", "1"),
+    ("cs2m_cmd_clear", "1"),
     ("cs2m_cmd_god", "1"),
     ("cs2m_cmd_lineups", "1"),
-    ("cs2m_cmd_trainer", "1"),
-    ("cs2m_cmd_record", "1"),
     ("cs2m_cmd_maps", "1"),
+    ("cs2m_cmd_noclip", "1"),
+    ("cs2m_cmd_record", "1"),
+    ("cs2m_cmd_rethrow", "1"),
+    ("cs2m_cmd_trainer", "1"),
+    ("cs2m_draft", "0"),
+    ("cs2m_endless_round", "0"),
+    ("cs2m_godmode", "0"),
+    ("cs2m_instant_defuse", "0"),
+    ("cs2m_no_warmup", "0"),
+    ("cs2m_normal_movement", "0"),
+    ("cs2m_ph", "0"),
+    ("cs2m_ph_clones", "4"),
+    ("cs2m_ph_forcereroll", "1"),
+    ("cs2m_ph_forcetaunt", "1"),
+    ("cs2m_ph_hidetime", "60"),
+    ("cs2m_ph_knife", "1"),
+    ("cs2m_ph_missdamage", "2"),
+    ("cs2m_ph_radar", "0"),
+    ("cs2m_ph_randomseekers", "1"),
+    ("cs2m_ph_rerolls", "3"),
+    ("cs2m_ph_roundtime", "6"),
+    ("cs2m_ph_tagrenade", "1"),
+    ("cs2m_spawn_health", "100"),
+    ("cs2m_train_flash_blind", "1.5"),
+    ("cs2m_train_hits", "5"),
+    ("cs2m_train_miss_resets", "1"),
+    ("cs2m_train_mode", "easy"),
+    ("cs2m_train_mode_boosts", "easy"),
+    ("cs2m_train_mode_jumps", "easy"),
+    ("cs2m_train_mode_wallbangs", "easy"),
+    ("cs2m_train_radius", "80"),
+    ("cs2m_train_trail", "1"),
+    ("cs2m_vote_seconds", "25"),
 ];
 
 /// The server's version from game/csgo/steam.inf: ("1.42.0.1", 14201), the number Steam's UpToDateCheck takes
@@ -2639,7 +2662,7 @@ impl ServerHub {
     /// The defaults of cvars that are not at theirs now, and of the plugin's.
     pub async fn cvar_defaults(&self) -> std::collections::HashMap<String, String> {
         let mut defaults = self.cvar_differences().await;
-        for (k, v) in PLUGIN_CVARS {
+        for (k, v) in PLUGIN_CVARS.iter() {
             defaults.entry(k.to_string()).or_insert(v.to_string());
         }
         defaults
@@ -3130,6 +3153,23 @@ mod tests {
         let mut r = start("a");
         r.update(&old, &Playlist { minutes: 20, ..old.clone() }, "a");
         assert_ne!(r.next_at, Some(77));
+    }
+
+    /// A plugin cvar missing here stays as it was when the next gamemode does not set it (god mode, after Practice).
+    #[test]
+    fn every_plugin_cvar_has_its_default() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugin/CaptureThrows");
+        let mut found = 0;
+        for f in std::fs::read_dir(dir).unwrap().flatten().filter(|f| f.path().extension().is_some_and(|e| e == "cs")) {
+            for line in std::fs::read_to_string(f.path()).unwrap().lines().filter(|l| l.contains("FakeConVar<")) {
+                let Some(at) = line.find("new(\"cs2m_") else { continue };
+                let name = line[at + 5..].split('"').next().unwrap();
+                let default = line.trim_end().trim_end_matches(");").rsplit(", ").next().unwrap().trim_matches('"');
+                assert!(PLUGIN_CVARS.contains(&(name, default)), "{name} \"{default}\" is not in PLUGIN_CVARS");
+                found += 1;
+            }
+        }
+        assert_eq!(found, PLUGIN_CVARS.len(), "PLUGIN_CVARS has a cvar the plugin does not");
     }
 
     #[test]

@@ -146,14 +146,6 @@ apply = "live"
 group = "Match"
 help = "The round never ends: win conditions are ignored and rounds last 60 minutes. /round still plays one round with normal times. Turned off, the gamemode's own round comes back at the next map."
 
-[settings.cs2m_instant_defuse]
-label = "Instant defuse"
-type = "bool"
-default = false
-apply = "live"
-group = "Match"
-help = "Once all Terrorists are dead, a defuse is done at once if there was time for it: 5 seconds with a kit, 10 without. A fire at the bomb or a grenade in the air holds it back until it is gone. Too little time: the defuse stays a normal one."
-
 [settings.mp_ignore_round_win_conditions]
 label = "Rounds never end"
 type = "bool"
@@ -1065,6 +1057,14 @@ max = 64
 default = 16
 apply = "live"
 group = "Weapons and grenades"
+
+[settings.cs2m_instant_defuse]
+label = "Instant defuse"
+type = "bool"
+default = false
+apply = "live"
+group = "Bomb"
+help = "Once all Terrorists are dead, a defuse is done at once if there was time for it: 5 seconds with a kit, 10 without. A fire at the bomb or a grenade in the air holds it back until it is gone. Too little time: the defuse stays a normal one."
 
 [settings.mp_c4timer]
 label = "Bomb timer, seconds"

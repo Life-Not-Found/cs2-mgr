@@ -22,7 +22,7 @@ public partial class CaptureThrowsPlugin
   private enum Phase { Draft, Break, Changing, Waiting, Live, Over }
 
   private const int PickCommands = 20;   // !1 to !20
-  private const long RevealMs = 10_000, OverMs = 15_000;
+  private const long RevealMs = 5_000, OverMs = 15_000;
   private const long LoadMs = 240_000;     // for the server to get the map (a Workshop download)
   private const long JoinMs = 300_000;     // for both players to get it too
   private const long BackMs = 180_000;     // to come back after leaving in a match
@@ -603,7 +603,7 @@ public partial class CaptureThrowsPlugin
       return;
     }
     if (s.Now is not { } next) return;
-    var text = $"<font class='fontSize-s' color='#ffb000'>Map 1 of {s.BestOf}: {Html(Clip(next.Map.Title))}</font> {grey}{left}</font><br>" + Picture(next.Map.Map, 160, 90)
+    var text = $"<font color='#ffb000'>Map 1: {Html(Clip(next.Map.Title))}</font> <font color='#aaa'>{left}</font><br>" + Picture(next.Map.Map, 160, 90)
       + grey + string.Join("<br>", s.Order.Skip(1).Take(Math.Min(2, s.BestOf - 1)).Select((k, n) => $"{n + 2}. {Html(Clip(k.Map.Title))}")) + "</font>";
     foreach (var p in Humans()) p.PrintToCenterHtml(text, 1);
   }
