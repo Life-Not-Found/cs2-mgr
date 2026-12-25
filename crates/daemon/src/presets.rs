@@ -1049,7 +1049,7 @@ pub struct Playlist {
     /// With match_end: the players vote for the next map from the playlist (the plugin runs the vote, !1 to !5)
     /// instead of the manager taking the next one. CS2's own end-of-match vote only offers its map group, so it is off.
     pub vote: bool,
-    /// Instead of all that: a best of 3 between two players, who pick four maps from the list (the plugin runs it and
+    /// Instead of all that: a 1v1 series between two players, who pick their maps from the list (the plugin runs it and
     /// changes the map).
     pub draft: bool,
     /// How long that vote runs (or a draft pick may take), in seconds.
@@ -1059,7 +1059,7 @@ pub struct Playlist {
 /// Plugin cvars that follow the playlist, not a setting of their own.
 const PLAYLIST_CVARS: [&str; 2] = ["cs2m_vote_seconds", "cs2m_draft"];
 
-/// Maps a draft takes from the list.
+/// Maps a draft needs in the list: what a best of 3 picks. A best of 5 needs 6; the plugin and the UI say so.
 pub const DRAFT_MAPS: usize = 4;
 
 /// While a draft runs the map, CS2 must not change it by itself after a match.
@@ -1569,7 +1569,7 @@ mod tests {
         assert!(p.playlist.drafts() && !p.playlist.votes() && p.playlist.maps.len() >= DRAFT_MAPS);
         let was = plan(&m, &p).unwrap();
         let cfg = was.cfg();
-        for l in ["cs2m_draft \"1\"", "cs2m_vote_seconds \"25\"", "mp_maxrounds \"16\"", "mp_warmup_pausetimer \"1\"", "mp_endmatch_votenextmap \"0\"", "mp_match_end_restart \"1\""] {
+        for l in ["cs2m_draft \"1\"", "cs2m_best_of \"3\"", "cs2m_vote_seconds \"25\"", "mp_maxrounds \"16\"", "mp_warmup_pausetimer \"1\"", "mp_endmatch_votenextmap \"0\"", "mp_match_end_restart \"1\""] {
             assert!(cfg.contains(l), "{l} in {cfg}");
         }
         // Back to a vote while the server runs: the plugin is told, and the vote's lines come.

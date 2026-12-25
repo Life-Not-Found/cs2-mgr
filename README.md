@@ -26,7 +26,7 @@ that installs, runs and trains you on them.
 - Installs and updates the CS2 dedicated server and starts it with one click.
 - Gamemodes with settings you can change while it runs: Practice, Competitive, Surf, KZ, Prophunt and 1v1, or make your own.
 - Map lists with a Workshop browser, and map votes in game.
-- 1v1 best of 3: two players type `/ready`, pick four maps from the list (Workshop maps too) and a draw decides the order.
+- 1v1 series, best of 1, 3 or 5: two players type `/ready`, pick the maps from the list by picture (Workshop maps too) and a draw decides the order.
 - Private by default: only players on your list can join.
 
 **Training in game**

@@ -1,17 +1,21 @@
 namespace CaptureThrows;
 
 /// <summary>
-/// The rules of a 1v1 series, without anything of the game: two players pick four maps (one, two, one, as Premier does
-/// since September 2026), a draw decides the order, and the first to win two maps wins. The fourth map is spare: it is
-/// only played when a map before it counted for nobody (it ended level, or did not load).
+/// The rules of a 1v1 series, without anything of the game: two players pick the maps in turns (one, two, one for a best
+/// of 3, as Premier does since September 2026), a draw decides the order, and the first to win more than half wins. One map
+/// more is picked than can be needed, so both pick the same number (best of 1: 2 maps, of 3: 4, of 5: 6). The last is spare: only played when a map before it counted for nobody (it ended level, or did not load).
 /// </summary>
 public sealed class Series
 {
   public sealed record PoolMap(string Map, string Title);
   public sealed record Picked(PoolMap Map, int By);
 
-  public const int Maps = 4, Needed = 2;
-  private static readonly int[] Turns = { 0, 1, 1, 0 };
+  /// <summary>1, 3 or 5.</summary>
+  public readonly int BestOf;
+  /// <summary>How many maps are picked, and how many wins decide it.</summary>
+  public int Maps => MapsFor(BestOf);
+  public int Needed => BestOf / 2 + 1;
+  public static int MapsFor(int bestOf) => bestOf + 1;
 
   /// <summary>The two players; the first one picks first.</summary>
   public readonly ulong[] Ids;
@@ -24,14 +28,14 @@ public sealed class Series
   /// <summary>Which map of the order is on.</summary>
   public int At { get; private set; }
 
-  public Series(ulong[] ids, string[] names, List<PoolMap> pool)
+  public Series(ulong[] ids, string[] names, List<PoolMap> pool, int bestOf)
   {
-    if (ids.Length != 2 || names.Length != 2 || pool.Count < Maps) throw new ArgumentException($"a series takes two players and {Maps} maps or more");
-    (Ids, Names, Pool) = (ids, names, pool);
+    if (ids.Length != 2 || names.Length != 2 || bestOf is not (1 or 3 or 5) || pool.Count < MapsFor(bestOf)) throw new ArgumentException($"a series takes two players, a best of 1, 3 or 5 and enough maps (best of {bestOf}, {pool.Count} maps)");
+    (Ids, Names, Pool, BestOf) = (ids, names, pool, bestOf);
   }
 
-  /// <summary>Whose pick it is, -1 when all four are picked.</summary>
-  public int Turn => Picks.Count < Maps ? Turns[Picks.Count] : -1;
+  /// <summary>Whose pick it is, -1 when all are picked: 0, 1, 1, 0, 0, 1.</summary>
+  public int Turn => Picks.Count >= Maps ? -1 : Picks.Count % 4 is 0 or 3 ? 0 : 1;
 
   public int Player(ulong id) => Array.IndexOf(Ids, id);
 

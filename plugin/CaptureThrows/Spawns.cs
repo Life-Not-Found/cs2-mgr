@@ -38,7 +38,7 @@ public partial class CaptureThrowsPlugin
 
   private void LoadSpawns()
   {
-    AddCommand("css_spawns", "Circles on the spawns (all: every spawn point): E in one, or looking at one, puts you exactly on it",
+    AddCommand("css_spawns", "Circles on the spawns (all: every spawn point): USE in one, or looking at one, puts you exactly on it",
       (p, i) => Cmd(p, i, () => ToggleSpawns(p!, i.ArgCount > 1 && i.GetArg(1).Equals("all", StringComparison.OrdinalIgnoreCase))));
     // Server console only, for testing: lists the spawns and draws them all for 5 s (nobody is sent them).
     AddCommand("css_cs2m_spawns", "", (p, i) =>
@@ -84,7 +84,7 @@ public partial class CaptureThrowsPlugin
     _spawnsOn[p.SteamID] = all;
     RedrawSpawns();
     var count = string.Join(", ", shown.GroupBy(s => s.Team).Select(g => $"{g.Count()} {g.Key}"));
-    p.PrintToChat(Tag + $"{(all ? "Every spawn point" : "Round spawns")} shown ({count}): press \u0004E\u0001 in a circle, or looking at one, to stand exactly on it. "
+    p.PrintToChat(Tag + $"{(all ? "Every spawn point" : "Round spawns")} shown ({count}): press \u0004USE\u0001 in a circle, or looking at one, to stand exactly on it. "
       + (all ? "\u0004/spawns\u0001: only where a round starts you." : "\u0004/spawns all\u0001: every spawn point.") + $" \u0004/spawns{(all ? " all" : "")}\u0001 again hides them.");
   }
 

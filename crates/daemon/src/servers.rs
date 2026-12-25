@@ -682,7 +682,9 @@ fn clients_loading(lines: &[&str]) -> bool {
 
 /// The CaptureThrows plugin's settings and their defaults: `differences` does not list a plugin's cvars, so a
 /// preset switch resets these from here.
-const PLUGIN_CVARS: [(&str, &str); 16] = [
+const PLUGIN_CVARS: [(&str, &str); 18] = [
+    ("cs2m_best_of", "3"),
+    ("cs2m_instant_defuse", "0"),
     ("cs2m_draft", "0"),
     ("cs2m_bot_killable", "0"),
     ("cs2m_bot_respawn", "1"),
@@ -1761,7 +1763,7 @@ impl ServerHub {
             let r = &rotation;
             let mut when: Vec<String> = Vec::new();
             if r.match_end {
-                when.push(if r.draft { "two players pick their maps for a best of 3" } else if r.vote { "players vote for the next one when a match ends" } else { "the next one when a match ends" }.into());
+                when.push(if r.draft { "two players pick their maps for a 1v1 series" } else if r.vote { "players vote for the next one when a match ends" } else { "the next one when a match ends" }.into());
             }
             if r.minutes > 0 {
                 when.push(format!("{} every {} min", if r.votes() { "a vote" } else { "changing" }, r.minutes));

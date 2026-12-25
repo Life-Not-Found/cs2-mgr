@@ -42,7 +42,7 @@ public partial class CaptureThrowsPlugin
   private void RoundCmd(CCSPlayerController p, string arg)
   {
     var force = arg.Split(' ', StringSplitOptions.RemoveEmptyEntries).Any(w => w.Equals("-f", StringComparison.OrdinalIgnoreCase));
-    if (_series != null) { p.PrintToChat(Tag + "Not during a best of 3."); return; }
+    if (_series != null) { p.PrintToChat(Tag + "Not during a 1v1 series."); return; }
     if (_roundBefore != null) { p.PrintToChat(Tag + "A timed round is on. \u0004/c\u0001 ends it."); return; }
     if (force && !IsRoot(p) && Humans().Count() > 1) { p.PrintToChat(Tag + "Only full admins start it at once: \u0004/round\u0001 restarts in 10 seconds."); return; }
     var (by, name) = (p.SteamID, p.PlayerName);

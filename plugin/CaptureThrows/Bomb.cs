@@ -109,6 +109,30 @@ public partial class CaptureThrowsPlugin
         Console.WriteLine($"[CaptureThrows] bomb floor: none {none}, over the floor by: " + string.Join(" ", hist.Select(h => $"{h.Key}:{h.Value}")));
         return;
       }
+      // css_cs2m_bomb blow N: the planted bomb goes off in N seconds, as a real one would (for the instant defuse)
+      if (a == "blow" && i.ArgCount > 2 && float.TryParse(i.GetArg(2), System.Globalization.CultureInfo.InvariantCulture, out var secs) && OurBomb() is { } tick)
+      {
+        _bombHold?.Kill(); _bombHold = null;
+        tick.C4Blow = Server.CurrentTime + secs;
+        Utilities.SetStateChanged(tick, "CPlantedC4", "m_flC4Blow");
+        return;
+      }
+      // css_cs2m_bomb watch: says when a defuse of the bomb begins and how it ends, 60 s at most
+      if (a == "watch" && OurBomb() is { } dc)
+      {
+        var from = Server.CurrentTime;
+        var began = false;
+        Timer? watch = null;
+        watch = AddTimer(0.03f, () =>
+        {
+          var t = Server.CurrentTime - from;
+          if (dc.IsValid && dc.BeingDefused && !began) { began = true; Console.WriteLine($"[CaptureThrows] bomb defuse: began after {t:0.0} s, {dc.DefuseCountDown - Server.CurrentTime:0.0} s to go, blows in {dc.C4Blow - Server.CurrentTime:0.0} s"); }
+          if (dc.IsValid && !dc.BombDefused && !dc.HasExploded && t <= 60) return;
+          Console.WriteLine($"[CaptureThrows] bomb defuse: {(!dc.IsValid ? "gone" : dc.BombDefused ? "defused" : dc.HasExploded ? "exploded" : "neither")} at {t:0.0} s");
+          watch?.Kill();
+        }, TimerFlags.REPEAT | TimerFlags.STOP_ON_MAPCHANGE);
+        return;
+      }
       if (a == "explode")
       {
         // css_cs2m_bomb explode [slot]: as if that player typed /explode (their god mode off for the blast)
