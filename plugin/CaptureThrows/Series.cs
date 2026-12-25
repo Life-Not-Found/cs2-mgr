@@ -50,6 +50,21 @@ public sealed class Series
     return true;
   }
 
+  /// <summary>The maps with the most votes of a team: more than one when it is tied, none without votes.</summary>
+  public static List<int> Leading(IEnumerable<int> votes)
+  {
+    var counts = votes.GroupBy(v => v).Select(g => (Map: g.Key, Votes: g.Count())).ToList();
+    return counts.Where(c => c.Votes == counts.Max(x => x.Votes)).Select(c => c.Map).ToList();
+  }
+
+  /// <summary>Everyone voted, or the votes still to come cannot change which map has the most.</summary>
+  public static bool Decided(IReadOnlyCollection<int> votes, int voters)
+  {
+    if (votes.Count == 0 || votes.Count >= voters) return votes.Count > 0;
+    var counts = votes.GroupBy(v => v).Select(g => g.Count()).OrderDescending().ToList();
+    return counts[0] > counts.ElementAtOrDefault(1) + voters - votes.Count;
+  }
+
   /// <summary>A map nobody picked yet.</summary>
   public int AnyLeft(Random r)
   {
