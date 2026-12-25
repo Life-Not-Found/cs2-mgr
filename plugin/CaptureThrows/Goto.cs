@@ -4,6 +4,7 @@ using System.Text.Json.Serialization;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Modules.Admin;
+using CounterStrikeSharp.API.Modules.Utils;
 
 namespace CaptureThrows;
 
@@ -28,6 +29,19 @@ public partial class CaptureThrowsPlugin
         RegisterEventHandler<EventPlayerSpawn>((e, _) =>
         {
             if (e.Userid is { IsValid: true } p && GotoTarget(p)) AddTimer(0.5f, () => { if (p.IsValid) ClaimGoto(p); });
+            return HookResult.Continue;
+        });
+        // Brought here by "Go to in CS2": no team to pick, T (the spawn then puts them on the lineup or jump).
+        RegisterEventHandler<EventPlayerConnectFull>((e, _) =>
+        {
+            if (e.Userid is not { IsValid: true } p || !GotoTarget(p)) return HookResult.Continue;
+            AddTimer(1.5f, () => Get("/api/server/goto", body =>
+            {
+                PendingGoto? g = null;
+                try { if (body != null) g = JsonSerializer.Deserialize<PendingGoto>(body); } catch { /* nothing waiting */ }
+                if (g == null || (g.Lineup == null && g.Jump == null) || g.Map != Server.MapName || !p.IsValid) return;
+                JoinSide(p, CsTeam.Terrorist, _ => true);
+            }));
             return HookResult.Continue;
         });
     }

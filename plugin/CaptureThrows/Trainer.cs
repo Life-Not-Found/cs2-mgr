@@ -384,23 +384,30 @@ public partial class CaptureThrowsPlugin
         if (!p.IsValid) return;
         CsTeam team;
         if (Trainee(p) is { } t) { if (t.Map == Server.MapName && !t.Announce) return; team = t.Team; }
-        else if (State(p).Jump is { } j) team = j.Team;
+        else if (State(p).Jump is { } j) { team = j.Team; ResumeJumps(p, State(p), j); }
         else return;
-        if (p.Team is CsTeam.None or CsTeam.Spectator && team is CsTeam.Terrorist or CsTeam.CounterTerrorist) p.ChangeTeam(team);
-        SpawnTrainee(p, 6);
+        // Their side from before, else T: nobody picks a team after a map change the trainer made.
+        JoinSide(p, team is CsTeam.Terrorist or CsTeam.CounterTerrorist ? team : CsTeam.Terrorist, Trains);
+    }
+
+    /// <summary>A player still without a side (after a map change the plugin made) joins one and is spawned.</summary>
+    private void JoinSide(CCSPlayerController p, CsTeam team, Func<CCSPlayerController, bool> still)
+    {
+        if (p.Team is CsTeam.None or CsTeam.Spectator) p.ChangeTeam(team);
+        SpawnTrainee(p, 6, still);
     }
 
     /// <summary>
     /// Joining a team from the server in the middle of a round leaves the player dead with nothing to respawn from
     /// (seen on a real server: the red death view after the trainer's map change), so spawn them; their spawn puts them on the lineup.
     /// </summary>
-    private void SpawnTrainee(CCSPlayerController p, int tries)
+    private void SpawnTrainee(CCSPlayerController p, int tries, Func<CCSPlayerController, bool> still)
     {
         AddTimer(0.5f, () =>
         {
-            if (!p.IsValid || !Trains(p) || Alive(p)) return;
+            if (!p.IsValid || !still(p) || Alive(p)) return;
             if (p.Team is CsTeam.Terrorist or CsTeam.CounterTerrorist) p.Respawn();
-            if (tries > 1) SpawnTrainee(p, tries - 1);
+            if (tries > 1) SpawnTrainee(p, tries - 1, still);
         }, CounterStrikeSharp.API.Modules.Timers.TimerFlags.STOP_ON_MAPCHANGE);
     }
 

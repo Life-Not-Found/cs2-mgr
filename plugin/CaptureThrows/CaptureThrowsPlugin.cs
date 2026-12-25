@@ -41,7 +41,7 @@ public class CaptureThrowsConfig : BasePluginConfig
 public partial class CaptureThrowsPlugin : BasePlugin, IPluginConfig<CaptureThrowsConfig>
 {
     public override string ModuleName => "CaptureThrows";
-    public override string ModuleVersion => "0.89.1";
+    public override string ModuleVersion => "0.89.2";
     public override string ModuleAuthor => "cs2-manager";
     public override string ModuleDescription => "Records lineups for CS2 Manager";
 
@@ -175,8 +175,8 @@ public partial class CaptureThrowsPlugin : BasePlugin, IPluginConfig<CaptureThro
         {
             if (e.Userid is { IsValid: true } p)
             {
-                // Keep a trainee's progress: they may be back (and some servers report a map change this way).
-                if (_players.TryGetValue(p.SteamID, out var st) && st.Train != null) { st.Arm = Arm.Off; st.LastHold = null; }
+                // Keep a trainee's progress (lineups, jumps or boosts): they may be back, and a map change is reported this way.
+                if (_players.TryGetValue(p.SteamID, out var st) && (st.Train != null || st.Jump != null)) { st.Arm = Arm.Off; st.LastHold = null; }
                 else _players.Remove(p.SteamID);
             }
             if (e.Userid is { IsValid: true } left) _greeted.Remove(left.SteamID);
