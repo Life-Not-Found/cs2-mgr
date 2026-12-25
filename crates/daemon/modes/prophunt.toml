@@ -11,7 +11,7 @@ min = 5
 max = 120
 default = 60
 apply = "live"
-group = "Prophunt: round"
+group = "Prophunt"
 help = "How long props hide before the seekers are released. Takes effect at the next round."
 
 [settings.round_time]
@@ -21,7 +21,7 @@ min = 1
 max = 60
 default = 6
 apply = "live"
-group = "Prophunt: round"
+group = "Prophunt"
 help = "Takes effect at the next round. The map's forced taunts and wallhack grenades are timed for 6-minute rounds."
 
 [settings.random_seekers]
@@ -29,14 +29,14 @@ label = "Random seekers every round (RandomSeekers)"
 type = "bool"
 default = true
 apply = "live"
-group = "Prophunt: round"
+group = "Prophunt"
 
 [settings.reroll_mid_round]
 label = "Reroll every prop mid-round (ForceReroll)"
 type = "bool"
 default = true
 apply = "live"
-group = "Prophunt: props"
+group = "Prophunt"
 help = "Halfway through, every prop becomes a new one and the seekers are blinded while props hide again."
 
 [settings.rerolls]
@@ -46,7 +46,7 @@ min = 0
 max = 10
 default = 3
 apply = "live"
-group = "Prophunt: props"
+group = "Prophunt"
 help = "How often a prop can change into another one (R or !r)."
 
 [settings.taunts]
@@ -54,7 +54,7 @@ label = "Forced taunts (ForceTaunt)"
 type = "bool"
 default = true
 apply = "live"
-group = "Prophunt: props"
+group = "Prophunt"
 help = "Props make a sound every minute. How often is fixed by the map."
 
 [settings.clones]
@@ -64,7 +64,7 @@ min = 0
 max = 10
 default = 4
 apply = "live"
-group = "Prophunt: props"
+group = "Prophunt"
 
 [settings.miss_damage]
 label = "Health lost per missed shot (MissDamage)"
@@ -73,7 +73,7 @@ min = 0
 max = 25
 default = 2
 apply = "live"
-group = "Prophunt: seekers"
+group = "Prophunt"
 help = "A seeker's shot or knife swing that hits no prop costs this much health. 0 turns it off. The damage a hit does to a prop is fixed by the map (25 a hit: small props 25 health, medium 50, big 100)."
 
 [settings.wallhack_grenades]
@@ -81,7 +81,7 @@ label = "Wallhack grenades (TAGrenade)"
 type = "bool"
 default = true
 apply = "live"
-group = "Prophunt: seekers"
+group = "Prophunt"
 help = "A random seeker gets a grenade that outlines nearby props, with 2 minutes and 1 minute left."
 
 [settings.knife]
@@ -89,7 +89,7 @@ label = "Seekers get a knife"
 type = "bool"
 default = true
 apply = "live"
-group = "Prophunt: seekers"
+group = "Prophunt"
 help = "Off: seekers are released with only the M4A1-S. A seeker who has a knife already keeps it until their next release."
 
 [settings.radar]
@@ -97,7 +97,7 @@ label = "Radar"
 type = "bool"
 default = false
 apply = "live"
-group = "Prophunt: seekers"
+group = "Prophunt"
 help = "The map turns the radar off."
 
 [cvars]

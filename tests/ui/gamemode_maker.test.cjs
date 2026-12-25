@@ -113,7 +113,7 @@ const api = async (method, path, body) => { const r = await fetch(BASE + path, {
 
   // Prophunt: its own settings in the same list, what the map decides locked
   row("Prophunt").click();
-  ok($("pf-hide_time") && $("pf-hide_time").closest("section").dataset.g === "Prophunt: round" && $("sxform").querySelector("section").dataset.g === "Prophunt: round", "Prophunt's own settings come first in the list");
+  ok($("pf-hide_time") && $("pf-hide_time").closest("section").dataset.g === "Prophunt" && $("sxform").querySelector("section").dataset.g === "Prophunt", "Prophunt's own settings come first in the list");
   ok($("sx-mp_roundtime").disabled && field("sx-mp_roundtime").title.includes("Round time under Prophunt") && $("ptype").disabled, "what the map decides is locked, with the reason: " + field("sx-mp_roundtime").title);
 
   // A series in any gamemode
