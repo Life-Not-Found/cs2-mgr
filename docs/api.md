@@ -38,15 +38,16 @@ Import adds it as a lineup in the selected step, with throw and land times if `t
 
 ## Game server, gamemodes and plugin
 
-The API says "preset" for what the page calls a gamemode, and "mode" for its rules.
+The API says "preset" for what the page calls a gamemode, and "mode" for the starting point it is based on.
+A preset stores only what differs from its mode (`overrides`, by cvar; `values` for the few settings only Prophunt has).
 
 | Route | Purpose |
 |---|---|
 | `GET /api/server` | status: installed, installing (percent), running, config, connect link, warnings, platform |
-| `PUT /api/server/config` | change settings (validated; wrapper and SteamCMD path only from loopback unless allowed) |
+| `PUT /api/server/config` | change settings, also the server's own name, password, slots shown and sleep (`serverName`, `password`, `visibleSlots`, `sleep`; validated; wrapper and SteamCMD path only from loopback unless allowed) |
 | `POST /api/server/install` | install or update (SteamCMD app 730, anonymous login) |
 | `POST /api/server/start`, `/stop` | start the active preset (or, with none, the profile's map and mode); stop with `quit`, then SIGTERM, then a kill of the whole process group |
-| `GET /api/modes` | gamemodes (built in and from `<data dir>/modes`) and load errors |
+| `GET /api/modes` | the starting points (built in and from `<data dir>/modes`), the settings every gamemode has (`catalog`), and load errors |
 | `GET/POST /api/presets`, `PUT/DELETE /api/presets/{id}` | presets; a PUT on the running preset sends live settings at once and reports what waits for a map change or restart |
 | `POST /api/presets/{id}/launch` | make it active and start it; a server running another preset switches live (cvars it no longer sets go back to their defaults from `differences`, `game_alias` + `game_type` + `game_mode`, map change, a second load if the wrong gamemode cfg ran (happens leaving a Workshop map); players stay) unless it needs more player slots; the running preset restarts. The answer has `launch`: start, switch or restart |
 | `POST /api/server/capture/install` | install Metamod, CounterStrikeSharp and CaptureThrows |

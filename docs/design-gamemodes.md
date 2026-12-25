@@ -1,5 +1,10 @@
 # Server presets and the gamemode framework (plan)
 
+**Superseded in part (2026-12-26):** a gamemode (preset) is now a starting point (`modes/*.toml`: cvars, launch, maps) plus
+what differs from it, picked from one list of settings (`catalog.toml`) that every gamemode shares. There is no rules editor
+and no `{setting}` templating for new files; only Prophunt has settings of its own. The server's name, password, slots shown
+and sleep are set once for the server. The text below is the original plan.
+
 Status (2026-12-17): the gamemode maker (phase 4, settings, commands and maps only; no plugins or behaviour) is built: it writes mode.toml files with a `[playlist]` section. Earlier: **phase 1 built** (2026-12-16): sections 2, 3, 4 (types bool, int, float, enum, string,
 map), 5 (steps 1, 2, 4, 5; plugins in step 3 are phase 2) and the console dock. A `map` setting takes a stock map or a
 Workshop map ID, launched with `+host_workshop_map` (**unverified** on a real server). Checked on a real server:

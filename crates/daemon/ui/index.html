@@ -121,14 +121,14 @@ button:disabled{opacity:.45;cursor:default}
 .pcard.run::after{content:"Running";position:absolute;top:6px;right:8px;font-size:11px;color:#fff;background:#2fb344;border-radius:0;padding:0 6px}
 .badge{font-size:11px;border:1px solid currentColor;border-radius:0;padding:0 6px;margin-left:6px;white-space:nowrap}
 .b-live{color:var(--acc)}.b-map{color:var(--ct)}.b-restart{color:var(--t)}
-#pform{display:flex;flex-direction:column}
+
 .sect{border:1px solid var(--line);border-radius:0;padding:8px 10px}.sect.card{display:block}.sect[open]>summary{margin-bottom:6px}
 .sect>summary{cursor:pointer;font:600 13px var(--head);letter-spacing:.08em;color:var(--ink)}.secth{font:600 13px var(--head);letter-spacing:.08em;color:var(--ink);text-transform:uppercase;margin-bottom:6px}.secth::before{content:"// ";color:var(--acc)}#mn{margin:8px 0}#mn textarea{width:100%;box-sizing:border-box;resize:vertical}.sect>summary::before{content:"// ";color:var(--acc)}.sect>summary .q,.card h3 .q{vertical-align:2px}
 /* settings: one row each, label left, control right; long lists show one group at a time (.panes) */
 .srows{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(360px,100%),1fr));column-gap:40px}
 .panes{display:grid;grid-template-columns:176px minmax(0,1fr);gap:20px;margin-top:8px}.panes>div{height:0;min-height:100%;overflow-y:auto;scrollbar-gutter:stable;padding-right:10px;box-sizing:border-box}.panes.all{grid-template-columns:minmax(0,1fr)}.panes.all>div{height:auto;min-height:0;max-height:440px}.panes.all nav{display:none}
 .panes nav{display:flex;flex-direction:column;border-right:1px solid var(--line)}.panes nav button{border:0;border-left:2px solid transparent;background:none;text-align:left;padding:7px 10px;font-size:13px;color:var(--mute);display:flex;justify-content:space-between;gap:8px}.panes nav button:hover{color:var(--ink)}.panes nav button[aria-current=true]{color:var(--ink);border-left-color:var(--acc);background:var(--floor)}.panes nav i{font:500 11px var(--mono);color:var(--acc)}
-.panes section h4,#pform h4{margin:0 0 4px;font:600 13px var(--head);letter-spacing:.04em;color:var(--ink)}.panes.all section+section,#pform section+section{margin-top:14px}
+.panes section h4{margin:0 0 4px;font:600 13px var(--head);letter-spacing:.04em;color:var(--ink)}.panes.all section+section{margin-top:14px}
 @media(max-width:760px){.panes{grid-template-columns:minmax(0,1fr)}.panes>div{height:auto;min-height:0;max-height:60vh}.panes nav{flex-direction:row;flex-wrap:wrap;border:0}}
 .cmds th{text-align:left;padding-top:6px}.cmds td:first-child{white-space:nowrap}
 .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px}.grid2 label{display:flex;flex-direction:column;gap:2px}
@@ -158,7 +158,7 @@ div.mthumb.stock{background:url(maps.jpg) 0 0/700% 300%}
 .field{min-width:0;border-bottom:1px solid var(--line)}.field label{display:flex;flex-direction:row;align-items:center;height:100%;gap:12px;min-height:42px;padding:4px 0;box-sizing:border-box;cursor:pointer}
 .fh{display:flex;align-items:center;flex-wrap:wrap;color:var(--mute);font-size:12px}.field .fh{display:block;flex:1;min-width:0;color:var(--ink);font-size:14px;line-height:1.3}.fh small{color:var(--mute);font-size:12px}.field .q{opacity:0}.field:hover .q,.field .q:focus-visible{opacity:1}@media(hover:none){.field .q{opacity:1}}
 .fh .badge{border:0;padding:0;font-size:12px;opacity:.85}.field.set .fh{color:var(--acc)}
-.fc{flex:none;display:flex;align-items:center;gap:6px}.fc input,.fc select{box-sizing:border-box;height:30px;color:var(--ink);font-size:14px}.fc input[type=number]{width:92px}.fc input:not([type]){width:168px}.fc select{width:auto;min-width:92px;max-width:168px}#pform .fc select{max-width:210px}
+.fc{flex:none;display:flex;align-items:center;gap:6px}.fc input,.fc select{box-sizing:border-box;height:30px;color:var(--ink);font-size:14px}.fc input[type=number]{width:92px}.fc input:not([type]){width:168px}.fc select{width:auto;min-width:92px;max-width:168px}.fc .steps{max-width:128px;color:var(--mute)}.field.locked{opacity:.55}.field.lead{grid-column:1/-1;border-bottom-color:var(--mute)}
 .fc input[type=checkbox]{appearance:none;width:34px;height:18px;margin:0;padding:0;border:1px solid var(--mute);background:var(--bg);position:relative;cursor:pointer}.fc input[type=checkbox]::after{content:"";position:absolute;left:2px;top:2px;width:12px;height:12px;background:var(--mute)}.fc input[type=checkbox]:checked{background:var(--acc);border-color:var(--acc)}.fc input[type=checkbox]:checked::after{left:18px;background:var(--on)}
 #swizard ol{display:flex;gap:6px;flex-wrap:wrap;margin:0;padding:0;list-style:none;counter-reset:w}
 #swizard li{counter-increment:w;border:1px solid var(--line);border-radius:0;padding:6px 10px;color:var(--mute)}
@@ -379,6 +379,7 @@ body:not([data-tab=playbook]) .grip{display:none!important}
   <div class="scol" id="scolR">
   <section class="card" id="sfrcard" data-fold>
     <h3>Playing with friends <button type="button" class="q" data-tip="A server with a token is listed in CS2's community server browser, so strangers can find it. Private keeps them out.">?</button></h3>
+    <div class="grid2"><label>Server name<input id="svname" maxlength="100" placeholder="CS2's own"></label><label>Password<input id="spass" maxlength="60" autocomplete="off" spellcheck="false" placeholder="none"></label></div>
     <div class="row"><label class="inl"><input type="checkbox" id="sprivate"> Private: only people on my list can join</label><button type="button" class="q" data-tip="Anyone not on your list (Players and who can join) is kicked as soon as they connect, with a message to ask you. Turned-away players show up there with a Let in button. Needs the in-game plugin.">?</button></div>
     <div class="row"><label class="inl">Who can join <select id="sjoin"><option value="lan">Only my home network</option><option value="open">Anyone with my address (port forwarding)</option></select></label></div>
     <div class="row"><span id="sjoinhelp" class="mute small"></span><button type="button" class="q" id="sjoinq" data-tip="">?</button></div>
@@ -405,6 +406,8 @@ body:not([data-tab=playbook]) .grip{display:none!important}
         <label class="half"><span class="fh">Launch wrapper<button type="button" class="q" data-tip="A program the server runs through, for example steam-run on NixOS (picked automatically when it is on PATH).">?</button></span><input id="swrap"></label>
         <label class="half"><span class="fh">SteamCMD path<button type="button" class="q" data-tip="Empty: found automatically, or downloaded.">?</button></span><input id="ssteam"></label>
         <label class="full">Extra launch arguments<input id="sextra"></label>
+        <label class="full"><span class="fh">Player slots shown in the browser<button type="button" class="q" data-tip="-1 shows the real maximum, which each gamemode sets.">?</button></span><input id="svis" type="number" min="-1" max="64"></label>
+        <div class="row full"><label class="inl"><input type="checkbox" id="ssleep"> Sleep while nobody is on</label><button type="button" class="q" data-tip="Saves power. Prophunt always stays awake: sleeping resets what its maps set.">?</button></div>
         <div class="row full"><label class="inl"><input type="checkbox" id="supd"> <span id="supdl">Update the server when CS2 has an update</span></label><button type="button" class="q" id="supdq" data-tip="Steam is asked before each start; a CS2 update is downloaded first, then the server starts. Players on a newer game than the server get “Your client is out of date”.">?</button></div>
       </div>
       <div class="row"><button id="ssave">Save settings</button><button id="sinstall">Update server</button><button id="svalidate" title="SteamCMD checks every file and repairs what is damaged or missing">Check files</button></div>
@@ -420,7 +423,7 @@ body:not([data-tab=playbook]) .grip{display:none!important}
       <table class="tbl cmds">
         <tr><th colspan="2">General</th></tr><tr><td><code>/help, /menu</code></td><td>the commands of use right now, with what they do; <code>/help bot</code> how to use one and the commands that go with it</td></tr><tr><td><code>/s, /save [name]</code></td><td>stop and keep: your recording, your last throw, or the last jump or boost you made while training</td></tr><tr><td><code>/c, /cancel</code></td><td>cancel what is running: a round restart, your map vote, your recording, the trainer</td></tr>
         <tr><th colspan="2">Lineups</th></tr><tr><td><code>/rec [name]</code></td><td>record: throw (run-up included) = a lineup, walk = a route, walk far and throw = both, jump and stop there = a skill jump, on someone's head = a boost, spray through a wall = a wallbang; <code>/s</code> keeps it, <code>/s jump</code> or <code>/s route</code> corrects it</td></tr><tr><td><code>/rec round</code></td><td>the same from the next round start, with round times (restart in 10 s, 3 s freeze; admins: <code>-f</code> now)</td></tr><tr><td><code>/name &lt;name&gt;</code></td><td>rename the last one you saved</td></tr><tr><td><code>/lineups</code></td><td>this map's lineups; <code>/l 3</code> or <code>/l3</code> takes you to one</td></tr><tr><td><code>/last</code></td><td>back to your last throw spot</td></tr>
-        <tr><th colspan="2">Practice</th></tr><tr><td><code>/noclip, /nc</code></td><td>fly through walls (on/off)</td></tr><tr><td><code>/waypoint</code></td><td>remember this spot, until the map changes</td></tr><tr><td><code>/w</code></td><td>back to it (none yet: sets it here); during a <code>/rec</code> your try starts again from there</td></tr><tr><td><code>/spawns [all]</code></td><td>blue circles where a round can start you (all: every spawn point): press E in one, or looking at one, to stand exactly on that spawn (on/off)</td></tr><tr><td><code>/walls</code></td><td>players and bots glow through walls, for you only (on/off)</td></tr><tr><td><code>/god</code></td><td>no damage for you (on/off)</td></tr><tr><td><code>/bot</code></td><td>enemy bot on your spot with your weapon, which it does not fire (Server settings, Bots: whether you can kill it, and its respawn time)</td></tr><tr><td><code>/kickbot, /k [all]</code></td><td>kick the bot you aim at, or every bot you placed</td></tr><tr><td><code>/crouch [all]</code></td><td>crouch or stand the bot you aim at, or all</td></tr><tr><td><code>/boost</code></td><td>a crouched bot where you look: get on its head and jump, and it stands up under you; looking down: right under you</td></tr><tr><td><code>/boost stand</code></td><td>a boost bot that stands and stays standing</td></tr><tr><td><code>/boost crouch</code></td><td>a boost bot that stays crouched</td></tr><tr><td><code>/clear</code></td><td>remove smokes and fires</td></tr><tr><td><code>/rethrow</code></td><td>throw your last grenade again</td></tr><tr><td><code>/shots</code></td><td>show where your bullets hit (on/off, only you see them)</td></tr><tr><td><code>/bomb a|b|off</code></td><td>a planted bomb on site A or B that waits for <code>/explode</code>: the middle of the screen shows its damage where you stand (CS2's own numbers for the map, with the way you face and crouching) and arrows on the floor show the way the blast goes, coloured by its damage: red kills from full health, orange / yellow / green / blue need 76-100 / 51-75 / 26-50 / 25 or less health to live through, no arrow no damage</td></tr><tr><td><code>/explode</code></td><td>set the bomb off: your god mode is off for 5 s (everyone else keeps theirs; yours comes back with full health), and whoever it hurts is told how much</td></tr>
+        <tr><th colspan="2">Practice</th></tr><tr><td><code>/noclip, /nc</code></td><td>fly through walls (on/off)</td></tr><tr><td><code>/waypoint</code></td><td>remember this spot, until the map changes</td></tr><tr><td><code>/w</code></td><td>back to it (none yet: sets it here); during a <code>/rec</code> your try starts again from there</td></tr><tr><td><code>/spawns [all]</code></td><td>blue circles where a round can start you (all: every spawn point): press E in one, or looking at one, to stand exactly on that spawn (on/off)</td></tr><tr><td><code>/walls</code></td><td>players and bots glow through walls, for you only (on/off)</td></tr><tr><td><code>/god</code></td><td>no damage for you (on/off)</td></tr><tr><td><code>/bot</code></td><td>enemy bot on your spot with your weapon, which it does not fire (Settings, Bots: whether you can kill it, and its respawn time)</td></tr><tr><td><code>/kickbot, /k [all]</code></td><td>kick the bot you aim at, or every bot you placed</td></tr><tr><td><code>/crouch [all]</code></td><td>crouch or stand the bot you aim at, or all</td></tr><tr><td><code>/boost</code></td><td>a crouched bot where you look: get on its head and jump, and it stands up under you; looking down: right under you</td></tr><tr><td><code>/boost stand</code></td><td>a boost bot that stands and stays standing</td></tr><tr><td><code>/boost crouch</code></td><td>a boost bot that stays crouched</td></tr><tr><td><code>/clear</code></td><td>remove smokes and fires</td></tr><tr><td><code>/rethrow</code></td><td>throw your last grenade again</td></tr><tr><td><code>/shots</code></td><td>show where your bullets hit (on/off, only you see them)</td></tr><tr><td><code>/bomb a|b|off</code></td><td>a planted bomb on site A or B that waits for <code>/explode</code>: the middle of the screen shows its damage where you stand (CS2's own numbers for the map, with the way you face and crouching) and arrows on the floor show the way the blast goes, coloured by its damage: red kills from full health, orange / yellow / green / blue need 76-100 / 51-75 / 26-50 / 25 or less health to live through, no arrow no damage</td></tr><tr><td><code>/explode</code></td><td>set the bomb off: your god mode is off for 5 s (everyone else keeps theirs; yours comes back with full health), and whoever it hurts is told how much</td></tr>
         <tr><th colspan="2">Trainer</th></tr><tr><td><code>/train</code></td><td>on/off: land each grenade lineup, map after map</td></tr><tr><td><code>/train smokes|flashes|mollies|he</code></td><td>on/off: the same with only that grenade's lineups (<code>/train grenades</code> = HE)</td></tr><tr><td><code>/flashbot [off]</code></td><td>admins, training a flash: a bot where you stand, looking where you look, that the flash must blind; off: none</td></tr><tr><td><code>/train wall</code></td><td>on/off: the wallbangs, kill the bot through the wall (the circle shows where) (also <code>/train wallbangs</code>); easy: on the spot, aimed, circle, walls; medium: on the spot, circle; hard: near the spot, nothing</td></tr><tr><td><code>/adjust</code></td><td>wallbang trainer, admins: walls on, stand where you like and spray the bot, <code>/s</code> keeps your last spray that hit it (<code>/undo</code> brings the old one back)</td></tr><tr><td><code>/hint</code></td><td>on hard how to throw it, then the spot, then the aim; on medium the aim</td></tr><tr><td><code>/train reset</code></td><td>back on the spot and aim</td></tr><tr><td><code>/n, /next</code></td><td>next one</td></tr><tr><td><code>/train easy|medium|hard</code></td><td>spot and aim given, only the spot, or neither</td></tr>
         <tr><th colspan="2">Skill jumps and boosts</th></tr><tr><td><code>/train jumps</code></td><td>on/off: make each of the map's skill jumps, back to the start after every try</td></tr><tr><td><code>/train boosts</code></td><td>the same for the map's boosts, with a bot in your teammate's place</td></tr><tr><td><code>/s</code></td><td>the last try you made replaces the recording (admins)</td></tr><tr><td><code>/undo</code></td><td>back to the recording it replaced; again: the newer one (admins)</td></tr><tr><td><code>/train easy, medium, hard</code></td><td>jumps and boosts: a trail to follow and a green circle at the end, only the circle, or nothing; <code>/train jumps hard</code> sets one without starting it: lineups, jumps and boosts each keep their own</td></tr><tr><td><code>/jumps, /boosts</code></td><td>this map's skill jumps or boosts, numbered; <code>/train jumps 2</code> or <code>/train boosts 2</code> starts at one</td></tr>
         <tr><th colspan="2">Maps</th></tr><tr><td><code>/map</code></td><td>the playlist; <code>/map 2</code>, <code>/map mirage</code> or <code>/map next</code> starts a vote (<code>!yes</code> / <code>!no</code>, 20 s; admins: <code>-f</code> changes now)</td></tr><tr><td><code>/round</code></td><td>a round with normal times (3 s freeze, 1:55) to time things; restarts in 10 s (<code>/c</code> cancels; alone or admins with <code>-f</code>: now), then back to the gamemode&#39;s round</td></tr><tr><td><code>/ready</code></td><td>Versus gamemode: ready for a series; in 1v1 the first two ready players play, from 2v2 on the players ready on your side are your team; the teams pick the maps in turns (teammates vote, a tie is drawn) by their pictures (A / D, USE) or number (<code>!3</code>), a draw decides the order; while it runs: its maps and the score (an admin&#39;s <code>/c</code> stops it); alone: <code>/ready bot</code>, then <code>/ready win</code> or <code>/ready lose</code> skips a map</td></tr><tr><td><code>/rcon &lt;command&gt;</code></td><td>a server command (full admins)</td></tr>
@@ -544,21 +547,23 @@ body:not([data-tab=playbook]) .grip{display:none!important}
     <div class="row"><h2 style="flex:1">Gamemodes</h2><button id="pimp" title="Load a gamemode file someone exported">Import</button><button id="pnew" class="primary">+ New</button></div>
     <div id="pnewcard" class="sub" hidden>
       <label>Name<input id="pnname" maxlength="60" placeholder="My surf server"></label>
-      <label><span class="fh">Rules<button type="button" class="q" data-tip="What the gamemode is built on: game type, physics and its own settings. Pick “My own rules” to set everything yourself.">?</button></span><select id="pnewmode"></select></label>
-      <label>Start from<select id="pnfrom"></select></label>
+      <label><span class="fh">Start from<button type="button" class="q" data-tip="A starting point brings its game type, maps and settings, and you change what you like. Blank is CS2's own rules. Or take a copy of one of your gamemodes.">?</button></span><select id="pnfrom"></select></label>
       <div id="pnmdesc" class="mute small"></div>
       <div class="row"><button id="pncreate" class="primary">Create</button><button id="pncancel">Cancel</button></div>
     </div>
     <div id="presets" class="glist" role="list"></div>
     <div id="gmerr"></div>
-    <div class="mute small">Your own rules are saved as <code>mode.toml</code> files <button type="button" class="q" id="gmdirq" data-tip="">?</button></div>
   </aside>
   <div id="gmmain">
     <section class="card" id="psec" hidden>
-      <div class="row"><span class="dot" id="pdot"></span><h3 id="ptitle" style="flex:1">Gamemode</h3><button id="pexp" title="Save this gamemode as a file to share (with its rules when they are your own)">Export</button><button id="pdup" title="Make a copy of this gamemode, with the changes you have not saved">Duplicate</button></div>
+      <div class="row"><span class="dot" id="pgdot"></span><h3 id="ptitle" style="flex:1">Gamemode</h3><button id="pexp" title="Save this gamemode as a file to share (without passwords)">Export</button><button id="pdup" title="Make a copy of this gamemode, with the changes you have not saved">Duplicate</button></div>
       <div class="grid2">
         <label>Name<input id="prname" maxlength="60"></label>
-        <label><span class="fh">Rules<button type="button" class="q" id="pdescq" data-tip="">?</button></span><span class="row nowrap"><select id="prules" style="flex:1" aria-label="Rules"></select><button id="predit">Edit rules</button></span></label>
+        <label><span class="fh">Based on<button type="button" class="q" data-tip="The starting point: everything you have not changed here comes from it. Another one keeps your maps and what you changed.">?</button></span><select id="prules" aria-label="Based on"></select></label>
+        <label id="ptypel">Game type<select id="ptype">
+          <option value="casual">Casual</option><option value="competitive">Competitive</option><option value="wingman">Wingman</option>
+          <option value="deathmatch">Deathmatch</option><option value="custom">Custom (no game rules of its own)</option></select></label>
+        <label id="pmaxl">Max players<input id="pmax" type="number" min="1" max="64" step="1"></label>
       </div>
       <div id="pdesc" class="mute small"></div>
       <div id="pmsg" class="row mute small"></div>
@@ -566,46 +571,14 @@ body:not([data-tab=playbook]) .grip{display:none!important}
     <details id="plsec" class="sect card" open hidden><summary>Maps <span id="plsum" class="mute"></span> <button type="button" class="q" data-tip="The server starts on the first map here (or a random one, with Shuffle) and goes through the rest. Players type /map to see them; /map 2 or /map next starts a vote.">?</button></summary>
       <div id="plui"></div>
     </details>
-    <section class="card" id="pset" data-fold hidden>
-      <div class="row"><h3 style="flex:1">Settings</h3><input id="psearch" type="search" placeholder="Search all settings" aria-label="Search settings"></div>
-      <div id="pform"></div>
-    </section>
-    <details id="sxsec" class="sect card" hidden><summary>Server settings <span id="sxsum" class="mute"></span> <button type="button" class="q" data-tip="Any CS2 server setting, on top of the rules (these win). Change a value to keep it in this gamemode; ↺ puts it back.">?</button></summary>
-      <div class="row"><input id="sxsearch" type="search" placeholder="Search server settings" aria-label="Search server settings" style="flex:1"><label class="chk"><input type="checkbox" id="sxonly"> Only the ones changed</label></div>
+    <details id="sxsec" class="sect card" open hidden><summary>Settings <span id="sxsum" class="mute"></span> <button type="button" class="q" data-tip="Every setting, the same in all gamemodes, showing what this one runs with. Change a value to keep it in this gamemode; ↺ puts back what the starting point says.">?</button></summary>
+      <div class="row"><input id="sxsearch" type="search" placeholder="Search settings (god, gravity, bots, timer…)" aria-label="Search settings" style="flex:1"><label class="chk"><input type="checkbox" id="sxonly"> Only the ones changed</label></div>
       <div id="sxform"></div>
     </details>
     <details id="cmsec" class="sect card" hidden><summary>Extra <span id="cmsum" class="mute"></span> <button type="button" class="q" data-tip="Console lines run after everything else, on every map: any cvar or command, one per line, // for notes. On a running server, new lines run when you save. The Server tab's console has “Send + keep in gamemode”.">?</button></summary>
       <textarea id="pcmds" rows="4" spellcheck="false" placeholder="mp_give_player_c4 0&#10;sv_showimpacts 1&#10;// bot_add_ct" aria-label="Extra console lines"></textarea>
     </details>
     <div id="pbar" class="pbar" hidden><button id="pdel">Delete</button><span id="pnote" class="small"></span><button id="plaunch">Start</button><button id="psave" class="primary" disabled>Save</button></div>
-
-    <section class="card" id="gmed" hidden>
-      <div class="row"><button id="gmcancel" title="Back to the gamemode">‹ Back</button><h3 style="flex:1" id="gmtitle">New rules</h3><button id="gmsave" class="primary">Save</button><button id="gmrun">Save and start</button><button id="gmdel">Delete</button></div>
-      <div id="gmmsg" class="row mute small"></div>
-      <div class="grid2">
-        <label>Name<input id="gmname" maxlength="60" placeholder="e.g. Headshot DM"></label>
-        <label>Game type <select id="gmalias">
-          <option value="casual">Casual</option><option value="competitive">Competitive</option><option value="wingman">Wingman</option>
-          <option value="deathmatch">Deathmatch</option><option value="custom">Custom (no game rules of its own)</option></select></label>
-        <label>Max players <input id="gmmax" type="number" min="1" max="64" step="1"></label>
-      </div>
-      <label>Description<textarea id="gmdesc" rows="1" maxlength="500" placeholder="What it is, for whoever picks it"></textarea></label>
-      <label class="chk"><input type="checkbox" id="gmst"> Surf timer and HUD (SharpTimer) <button type="button" class="q" data-tip="SharpTimer is the surf/KZ timer plugin the manager installs with the in-game plugin: run timer from the map's zones, speed and keys on screen, !r.">?</button></label>
-      <details class="sect" open id="gmsetsec"><summary>Settings <span id="gmsetsum" class="mute"></span> <button type="button" class="q" data-tip="Change a value to put it in the rules; ↺ takes it out again (the server's own default then). Settings marked “plugin” need the in-game plugin.">?</button></summary>
-        <div class="row"><input id="gmsearch" type="search" placeholder="Search settings (god, gravity, bomb, bots…)" aria-label="Search settings" style="flex:1"><label class="chk"><input type="checkbox" id="gmonly"> Only the ones set</label></div>
-        <div id="gmset"></div>
-      </details>
-      <details class="sect" id="gmplsec" open><summary>Maps <span id="gmplsum" class="mute"></span> <button type="button" class="q" data-tip="Maps that come with these rules: a new gamemode starts with this list, and can change it.">?</button></summary>
-        <div id="gmplui"></div>
-      </details>
-      <details class="sect" id="gmcmsec"><summary>Extra <span id="gmcmsum" class="mute"></span> <button type="button" class="q" data-tip="Anything not in the settings: console lines run after the settings on every map, one per line, // for notes.">?</button></summary>
-        <textarea id="gmcmds" rows="4" spellcheck="false" placeholder="mp_weapons_allow_typecount 10&#10;// bot_add_ct" aria-label="Extra console lines"></textarea>
-      </details>
-      <details class="sect" id="gmtxsec" hidden><summary>As text (mode.toml) <button type="button" class="q" data-tip="The rules file itself, for anything the form does not offer. Save text checks it first. Saving the form above writes the file again from the form, so comments and anything the form does not know are lost.">?</button></summary>
-        <textarea id="gmtext" rows="16" spellcheck="false" aria-label="mode.toml"></textarea>
-        <div class="row"><button id="gmtxsave">Save text</button><span id="gmtxmsg" class="mute small"></span></div>
-      </details>
-    </section>
   </div>
 </main>
 
@@ -2282,6 +2255,7 @@ function renderServer() {
   const a = $("sconnect"); a.href = ss.connect.url; a.setAttribute("aria-disabled", String(!ss.running));
   { if (document.activeElement !== $("sjoin") && !frDirty) joinShow(c.lan ? "lan" : "open", c);
     if (!frDirty && document.activeElement !== $("sgslt")) $("sgslt").value = c.gslt;
+    if (!frDirty) for (const [id, v] of [["svname", c.serverName], ["spass", c.password]]) if (document.activeElement !== $(id)) $(id).value = v || "";
     $("sprivate").checked = !!c.private; }
   a.title = ss.running && !ss.listening ? "The server is still starting; connecting now will probably time out" : "";
   $("slogfile").textContent = ss.logFile ? "Server log file: " + ss.logFile : "";
@@ -2295,14 +2269,14 @@ function renderServer() {
   renderPeople();
   if (!sDirty) {
     const set = (id, v) => { if (document.activeElement !== $(id)) $(id).value = v; };
-    set("sport", c.port); set("shost", c.host); set("sauth", c.authkey); set("sdir", c.installDir); set("swrap", c.wrapper); set("ssteam", c.steamcmd); set("sextra", c.extraArgs);
+    set("sport", c.port); set("shost", c.host); set("sauth", c.authkey); set("sdir", c.installDir); set("swrap", c.wrapper); set("ssteam", c.steamcmd); set("sextra", c.extraArgs); set("svis", c.visibleSlots); $("ssleep").checked = c.sleep;
     $("supd").checked = c.autoUpdate !== false;
   }
   $("swrap").disabled = $("ssteam").disabled = !ss.execEditable;
   renderWizard(); renderPill();
   const run = (s && s.presetId) || null;
   if (run !== presetsSt.running || c.activePreset !== presetsSt.active) { presetsSt.running = run; presetsSt.active = c.activePreset; renderPresets(); }
-  else if (draft && $("gmed").hidden && $("pllist").dataset.now !== nowMap()) renderPlaylist();   // Playing now follows the server's map
+  else if (draft && $("pllist").dataset.now !== nowMap()) renderPlaylist();   // Playing now follows the server's map
 }
 /* the Server tab's gamemode picker: Start runs it, or switches the running server to it */
 let spTouched = false;
@@ -2580,17 +2554,18 @@ function joinShow(v, c) {
   $("sjoinhelp").textContent = v === "lan" ? "No token needed." : c && !token ? "Needs a server token: none saved yet." : "Needs a server token.";
 }
 $("sjoin").onchange = () => { frDirty = true; joinShow($("sjoin").value, ss && ss.config); };
-$("sgslt").oninput = () => { frDirty = true; };
+$("sgslt").oninput = $("svname").oninput = $("spass").oninput = () => { frDirty = true; };
 $("sfrsave").onclick = () => {
   const v = $("sjoin").value, gslt = $("sgslt").value.trim();
   if (v !== "lan" && !gslt) { $("sfrnote").textContent = "Paste a server token first (steps above)."; return; }
-  srvCall("PUT", "/api/server/config", { lan: v === "lan", gslt }).then(j => {
+  const c = (ss && ss.config) || {}, restart = c.lan !== (v === "lan") || c.gslt !== gslt;
+  srvCall("PUT", "/api/server/config", { lan: v === "lan", gslt, serverName: $("svname").value, password: $("spass").value }).then(j => {
     frDirty = false; ss = j; renderServer();
-    $("sfrnote").textContent = ss.running ? "Saved. Restart the server to apply." : "Saved.";
+    $("sfrnote").textContent = ss.running && restart ? "Saved. Restart the server to apply." : "Saved.";
   }).catch(e => { $("sfrnote").textContent = e.message; });
 };
 $("ssave").onclick = () => {
-  const body = { port: +$("sport").value, host: $("shost").value, authkey: $("sauth").value, installDir: $("sdir").value, extraArgs: $("sextra").value, autoUpdate: $("supd").checked };
+  const body = { port: +$("sport").value, host: $("shost").value, authkey: $("sauth").value, installDir: $("sdir").value, extraArgs: $("sextra").value, autoUpdate: $("supd").checked, visibleSlots: Math.round(+$("svis").value), sleep: $("ssleep").checked };
   if (!$("swrap").disabled) { body.wrapper = $("swrap").value; body.steamcmd = $("ssteam").value; }
   srvCall("PUT", "/api/server/config", body).then(j => { sDirty = false; ss = j; renderServer(); say("Server settings saved."); }).catch(e => { $("serr").hidden = false; $("serr").textContent = e.message; });
 };
@@ -2650,9 +2625,9 @@ function renderWizard() {
   $("wztext").textContent = !ss.installed ? "Then pick a gamemode and press Start." : !ss.running ? "Pick a gamemode (Practice is set up for lineups), then press Start." : !ss.listening ? "The server is starting…" : "";
 }
 
-/* gamemodes (presets in the API) and their rules (modes) */
+/* gamemodes (presets in the API) and their starting points (modes) */
 const APPLY = { live: ["live", "b-live"], map: ["next map", "b-map"], restart: ["restart", "b-restart"] };
-async function loadModes() { try { modesInfo = await srvCall("GET", "/api/modes"); modes = modesInfo.modes; } catch (e) { say("Could not load the rules: " + e.message); } return modes; }
+async function loadModes() { try { modesInfo = await srvCall("GET", "/api/modes"); modes = modesInfo.modes; } catch (e) { say("Could not load the starting points: " + e.message); } return modes; }
 async function loadPresets() {
   if (!modes.length) await loadModes();
   try { presetsSt = await srvCall("GET", "/api/presets"); } catch (e) { return; }
@@ -2663,17 +2638,15 @@ const modeOf = p => modes.find(m => m.id === p.mode);
 const presetName = id => (presetsSt.presets.find(p => p.id === id) || {}).name;
 const curPreset = () => presetsSt.presets.find(p => p.id === selPreset);
 /* the gamemodes list (Gamemodes tab), each with Start */
-const ruleName = m => m.name + (m.made ? " (mine)" : "");
 function renderModeOptions() {
-  const k = J(modes.map(m => [m.id, m.name, m.made]));
-  if ($("pnewmode").dataset.k !== k) { $("pnewmode").replaceChildren(...modes.map(m => new Option(ruleName(m), m.id)), new Option("My own rules…", "")); $("pnewmode").dataset.k = k; }
-  if ($("prules").dataset.k !== k) { $("prules").replaceChildren(...modes.map(m => new Option(ruleName(m), m.id))); $("prules").dataset.k = k; }
+  const k = J(modes.map(m => [m.id, m.name]));
+  if ($("prules").dataset.k !== k) { $("prules").replaceChildren(...modes.map(m => new Option(m.name, m.id))); $("prules").dataset.k = k; }
 }
 function selectPreset(id) {
-  if (id === selPreset && $("gmed").hidden) return;
+  if (id === selPreset) return;
   if (draftDirty && id !== selPreset && !confirmTwice("switch", "This gamemode has unsaved changes. Click Confirm to drop them, or Save first.")) return;
   if (id !== selPreset) { selPreset = id; draft = null; draftDirty = false; $("pmsg").replaceChildren(); }
-  gm = null; gmCtx = null; $("gmed").hidden = true; renderPresets(); if (ss) renderWizard();
+  renderPresets(); if (ss) renderWizard();
 }
 function renderPresets() {
   renderModeOptions();
@@ -2682,7 +2655,7 @@ function renderPresets() {
     r.className = "grow-r" + (p.id === selPreset ? " sel" : "") + (run ? " run" : ""); r.setAttribute("role", "listitem"); r.tabIndex = 0;
     if (p.id === selPreset) r.setAttribute("aria-current", "true");
     const map = pl.length ? mapName(pl[0]) + (pl.length > 1 ? ` +${pl.length - 1}` : "") : "";
-    r.innerHTML = `<span class="dot${run ? " on" : ""}"></span><span class="nm"><strong>${esc(p.name)}</strong><small>${esc([m ? m.name : p.mode + " (rules missing)", map].filter(Boolean).join(" · "))}</small></span>`;
+    r.innerHTML = `<span class="dot${run ? " on" : ""}"></span><span class="nm"><strong>${esc(p.name)}</strong><small>${esc([m ? m.name : p.mode + " (missing)", map].filter(Boolean).join(" · "))}</small></span>`;
     const go = btn(run ? "Running" : ss && ss.running ? "Switch" : "Start", false, e => { e.stopPropagation(); launch(p.id); }, "go");
     go.disabled = !m || !!(ss && (!ss.installed || ss.installing)); go.setAttribute("aria-label", (run ? "Restart " : "Start ") + p.name);
     go.title = run ? "Running. Click to restart the server with it (players are dropped)." : ss && ss.running ? "Switch the running server to it; players stay connected" : "Start the server with it";
@@ -2702,12 +2675,14 @@ function draftNote() {
   const p = curPreset(), m = p && modeOf(p);
   $("psave").disabled = !draftDirty; $("pbar").classList.toggle("dirty", !!draftDirty);
   if (!m || !draftDirty) { $("pnote").textContent = p ? "No unsaved changes" : ""; return; }
-  const kinds = new Set(m.settings.filter(s => J(draft.values[s.id]) !== J(p.values[s.id])).map(s => s.apply));
-  const po = p.overrides || {}, modeSets = new Set(m.cvars.map(c => c[0]));
+  const kinds = new Set(m.settings.filter(s => J(draft.values[s.id]) !== J(p.values[s.id])).map(s => s.apply)), sets = baseOf(m);
+  const po = p.overrides || {}, timer = draft.overrides.cs2m_sharptimer ?? sets.cs2m_sharptimer === "1";
   for (const k of new Set([...Object.keys(po), ...Object.keys(draft.overrides)])) {
     if (J(po[k]) === J(draft.overrides[k])) continue;
-    kinds.add(k in draft.overrides || modeSets.has(k) ? "live" : "restart");   // a removed one the gamemode does not set waits for a restart
+    kinds.add(timer && ["sv_airaccelerate", "sv_accelerate", "sv_air_max_wishspeed", "sv_friction"].includes(k) ? "map" : k in draft.overrides || k in sets ? "live" : "map");
   }
+  if ((draft.gameAlias || null) !== (p.gameAlias || null)) kinds.add("map");
+  if ((draft.maxPlayers || null) !== (p.maxPlayers || null)) kinds.add("restart");
   const oldC = p.commands || [], newC = cmdLines(draft.commands);
   if (newC.some(l => !oldC.includes(l))) kinds.add("live");
   if (oldC.some(l => !l.startsWith("//") && !newC.includes(l))) kinds.add("restart");
@@ -2718,40 +2693,33 @@ function draftNote() {
 function changedDraft() {
   const p = curPreset(), m = p && modeOf(p); if (!p || !draft) return false;
   const pick = (o, k) => o && o[k], keys = (a, b) => [...new Set([...Object.keys(a || {}), ...Object.keys(b || {})])], def = k => { const st = m && m.settings.find(x => x.id === k); return st ? st.default : undefined; };
-  const val = (o, k) => pick(o, k) === undefined ? def(k) : o[k], pl = x => { x = x || {}; return J([(x.maps || []).map(e => e.map), !!x.shuffle, x.minutes || 0, x.matchEnd !== false, x.vote !== false, !!x.draft, x.voteSeconds || 25]); };
-  return draft.name.trim() !== p.name || keys(draft.values, p.values).some(k => J(val(draft.values, k)) !== J(val(p.values, k)))
+  const val = (o, k) => pick(o, k) === undefined ? def(k) : o[k], pl = x => { x = x || {}; return J([(x.maps || []).map(e => e.map), !!x.shuffle, x.minutes || 0, x.matchEnd !== false, x.vote !== false, !!x.draft, x.voteSeconds || 25, x.teamSize || 1, x.bestOf || 3]); };
+  return draft.name.trim() !== p.name || (draft.gameAlias || null) !== (p.gameAlias || null) || (draft.maxPlayers || null) !== (p.maxPlayers || null) || keys(draft.values, p.values).some(k => J(val(draft.values, k)) !== J(val(p.values, k)))
     || keys(draft.overrides, p.overrides).some(k => J(pick(draft.overrides, k)) !== J(pick(p.overrides, k)))
     || J(cmdLines(draft.commands)) !== J(p.commands || []) || pl(draft.playlist) !== pl(p.playlist);
 }
 const dirty = () => { draftDirty = changedDraft(); if (!draftDirty && $("pmsg").textContent.startsWith("Not saved")) $("pmsg").replaceChildren(); draftNote(); };
 function renderPresetForm() {
-  const p = curPreset(), editing = !$("gmed").hidden;
-  ["psec", "pset", "plsec", "sxsec", "cmsec", "pbar"].forEach(id => { $(id).hidden = !p || editing; });
-  if (!p || editing) return;
+  const p = curPreset();
+  ["psec", "plsec", "sxsec", "cmsec", "pbar"].forEach(id => { $(id).hidden = !p; });
+  if (!p) return;
   const m = modeOf(p);
   if (!draft) {
-    draft = { name: p.name, values: clone(p.values), overrides: clone(p.overrides || {}), commands: (p.commands || []).join("\n"), playlist: clone(p.playlist || { maps: [], shuffle: false, minutes: 0, matchEnd: true, vote: true, voteSeconds: 25 }) };
+    draft = { name: p.name, gameAlias: p.gameAlias || null, maxPlayers: p.maxPlayers || null, values: clone(p.values), overrides: clone(p.overrides || {}), commands: (p.commands || []).join("\n"), playlist: clone(p.playlist || { maps: [], shuffle: false, minutes: 0, matchEnd: true, vote: true, voteSeconds: 25, teamSize: 1, bestOf: 3 }) };
     draftDirty = false; $("plnotes").textContent = "";
   }
   $("ptitle").textContent = p.name;
-  $("pdot").className = "dot" + (p.id === presetsSt.running ? " on" : "");
+  $("pgdot").className = "dot" + (p.id === presetsSt.running ? " on" : "");
   if (document.activeElement !== $("prname")) $("prname").value = draft.name;
   $("prules").value = p.mode;
-  $("predit").disabled = !m;
-  $("pdesc").textContent = m ? m.description : `The rules “${p.mode}” are missing, so this gamemode cannot start.`;
-  $("pdescq").dataset.tip = !m ? "" : m.made ? "Your own rules (made here). Edit rules changes them for every gamemode that uses them." : m.source === "builtin" ? "Built-in rules. Edit rules makes your own copy of them for this gamemode." : "Rules from your mode.toml folder.";
-  const q = $("psearch").value.trim().toLowerCase(), groups = new Map();
-  for (const st of m ? m.settings : []) {
-    if (st.type === "map" || q && !(st.label + " " + st.id + " " + st.help).toLowerCase().includes(q)) continue;   // maps live in the Maps list
-    const g = st.group || "General"; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(field(st));
-  }
-  $("pform").replaceChildren(...[...groups].map(([g, els]) => { const sec = document.createElement("section"), h = document.createElement("h4"), rows = document.createElement("div"); h.textContent = g; rows.className = "srows"; rows.append(...els); if (groups.size > 1) sec.append(h); sec.append(rows); return sec; }));
-  if (!groups.size) $("pform").textContent = q ? "None of these settings match; server settings below." : "These rules have no settings of their own: see Server settings.";
-  renderPlaylist(); renderServerSettings(m, q);
+  $("pdesc").textContent = m ? m.description : `The starting point “${p.mode}” is missing, so this gamemode cannot start.`;
+  const type = m && lockOf(m, "game_alias");
+  $("ptype").value = draft.gameAlias || (m ? m.launch.game_alias : "casual"); $("ptype").disabled = !!type; $("ptypel").title = type || "";
+  if (document.activeElement !== $("pmax")) $("pmax").value = draft.maxPlayers || (m ? m.launch.max_players : 10);
+  renderPlaylist(); renderSettings(m);
   if (document.activeElement !== $("pcmds")) $("pcmds").value = draft.commands;
   const nc = cmdLines(draft.commands).filter(l => !l.startsWith("//")).length;
   $("cmsum").textContent = nc ? `(${nc})` : "";
-  if (q) { $("cmsec").open = draft.commands.toLowerCase().includes(q) || $("cmsec").open; }
   $("pdel").disabled = p.id === presetsSt.running;
   renderLaunch();
   draftNote();
@@ -2789,50 +2757,65 @@ function resetBtn(st, title, f) {
   const b = Object.assign(document.createElement("button"), { type: "button", className: "x", title, innerHTML: '<svg width="14" height="14" aria-hidden="true"><use href="#i-reset"/></svg>' });
   b.setAttribute("aria-label", `${st.label}: ${title}`); b.onclick = e => { e.preventDefault(); f(); }; return b;
 }
-function field(st) {
-  const v = draft.values[st.id] !== undefined ? draft.values[st.id] : st.default, id = "pf-" + st.id;
-  const mark = () => { const d = J(draft.values[st.id] === undefined ? st.default : draft.values[st.id]) !== J(st.default); w.classList.toggle("set", d); b.hidden = !d; };
-  const w = fieldOf(st, v, x => { draft.values[st.id] = x; dirty(); mark(); if (st.id === "best_of") renderPlaylist(); }, id, "");
-  const b = resetBtn(st, "Back to the default", () => { draft.values[st.id] = st.default; dirty(); renderPresetForm(); $(id).focus(); });
-  w.querySelector(".fc").prepend(b); mark(); return w;
+/* what the starting point sets: cvar -> text, a setting's own defaults filled in */
+function baseOf(m) {
+  const val = Object.fromEntries((m ? m.settings : []).map(st => [st.id, st.default])), text = v => typeof v === "boolean" ? (v ? "1" : "0") : String(v);
+  return Object.fromEntries((m ? m.cvars : []).map(([k, t]) => [k, t.replace(/\{(\w+)\}/g, (_, x) => x in val ? text(val[x]) : "")]));
 }
-/* the server settings catalog: every entry the gamemode does not drive itself, grouped, with what applies now */
-function renderServerSettings(m, q) {
-  q = q || $("sxsearch").value.trim().toLowerCase();
-  const cat = modesInfo.catalog || [], fixed = {}, driven = new Set();
-  for (const [k, t] of m ? m.cvars : []) { if (/\{/.test(t)) driven.add(k); else fixed[k] = t; }
-  const groups = new Map(); let n = 0;
-  const only = $("sxonly").checked;
-  for (const st of cat) {
-    if (driven.has(st.id)) continue;
-    const set = Object.prototype.hasOwnProperty.call(draft.overrides, st.id); if (set) n++;
-    if (only && !set) continue;
-    if (q && !(st.label + " " + st.id + " " + st.help).toLowerCase().includes(q)) continue;
-    const base = st.id in fixed ? fromCfg(st, fixed[st.id]) : st.default;
-    const w = fieldOf(st, set ? draft.overrides[st.id] : base, x => {
-      const back = J(x) === J(base) && !Object.prototype.hasOwnProperty.call((curPreset() || {}).overrides || {}, st.id);   // changed and changed back
-      if (back) delete draft.overrides[st.id]; else draft.overrides[st.id] = x;
-      dirty(); if (!set || back) renderServerSettings(m, q);
-    }, "sx-" + st.id,
-      set ? `${st.id}, set by this gamemode` : st.id in fixed ? `${st.id}: the rules set ${fixed[st.id]}` : `${st.id}: not set (server default)`);
-    if (set) {
-      w.classList.add("set");
-      w.querySelector(".fc").prepend(resetBtn(st, `Back to ${st.id in fixed ? "what the rules set" : "the default"}`, () => { delete draft.overrides[st.id]; dirty(); renderServerSettings(m, q); }));
-    }
-    const g = st.group || "Other"; if (!groups.has(g)) groups.set(g, []); groups.get(g).push([w, set]);
+/* why a setting is fixed in this gamemode: the kind of game decides it, or a versus series does */
+const lockOf = (m, id) => { const l = ((m && m.locked) || []).find(x => x[0] === id); return l ? l[1] || "This kind of game decides it." : draft && draft.playlist.draft && (modesInfo.series || []).includes(id) ? "The series decides this (Maps: When a match ends)." : ""; };
+/* every setting, grouped: the starting point's own first (Prophunt's), then the server settings all gamemodes have */
+function renderSettings(m) {
+  const q = $("sxsearch").value.trim().toLowerCase(), only = $("sxonly").checked, sets = baseOf(m), groups = new Map(), own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+  let n = 0;
+  const add = (st, w, set) => { const g = st.group || "Other"; if (!groups.has(g)) groups.set(g, []); groups.get(g).push([w, set]); };
+  const show = (st, set) => { if (set) n++; return (!only || set) && (!q || (st.label + " " + st.id + " " + st.help + " " + st.group).toLowerCase().includes(q)); };
+  const back = (w, st, title, f) => { w.classList.add("set"); w.querySelector(".fc").prepend(resetBtn(st, title, () => { f(); dirty(); renderSettings(m); })); };
+  for (const st of m ? m.settings : []) {
+    const v = draft.values[st.id] !== undefined ? draft.values[st.id] : st.default, set = J(v) !== J(st.default);
+    if (!show(st, set)) continue;
+    const w = fieldOf(st, v, x => { draft.values[st.id] = x; dirty(); if (set !== (J(x) !== J(st.default))) renderSettings(m); }, "pf-" + st.id, "");
+    if (set) back(w, st, "Back to the default", () => { draft.values[st.id] = st.default; });
+    add(st, w, set);
   }
+  const now = id => own(draft.overrides, id) ? draft.overrides[id] : id in sets ? sets[id] === "1" : false;
+  for (const st of modesInfo.catalog || []) {
+    const lock = lockOf(m, st.id), set = !lock && own(draft.overrides, st.id);
+    if (!show(st, set) || st.needs && !now(st.needs) && !set && !q) continue;   // the timer's parts show once it is on
+    const base = st.id in sets ? fromCfg(st, sets[st.id]) : st.default;
+    const w = fieldOf(st, set ? draft.overrides[st.id] : base, x => {
+      const same = J(x) === J(base) && !own((curPreset() || {}).overrides || {}, st.id);   // changed and changed back
+      if (same) delete draft.overrides[st.id]; else draft.overrides[st.id] = x;
+      dirty(); if (!set || same || st.id === "cs2m_sharptimer" || st.id.startsWith("cs2m_cmd_")) renderSettings(m);
+    }, "sx-" + st.id, lock || (set ? `${st.id}, set by this gamemode` : st.id in sets ? `${st.id}: ${m.name} sets ${sets[st.id]}` : `${st.id}: not set (CS2's own value)`));
+    if (lock) { w.classList.add("locked"); w.title = lock; w.querySelectorAll("input,select").forEach(e => { e.disabled = true; }); }
+    if (set) back(w, st, `Back to ${st.id in sets ? "what " + m.name + " sets" : "the default"}`, () => { delete draft.overrides[st.id]; });
+    add(st, w, set);
+  }
+  if (groups.has("Player commands")) groups.get("Player commands").unshift([allCommands(m, sets), false]);
   const focus = document.activeElement && document.activeElement.id;
   settingPanes($("sxform"), groups, !!q || only);
-  if (focus && focus.startsWith("sx-") && $(focus)) { const el = $(focus); el.focus(); try { el.setSelectionRange(el.value.length, el.value.length); } catch (e) { /* number inputs */ } }
+  if (focus && /^(sx|pf)-/.test(focus) && $(focus)) { const el = $(focus); el.focus(); try { el.setSelectionRange(el.value.length, el.value.length); } catch (e) { /* number inputs */ } }
   if (q && groups.size) $("sxsec").open = true;
-  if (!groups.size) $("sxform").textContent = q ? "No server setting matches." : only ? "None changed yet." : "";
-  $("sxsum").textContent = n ? `(${n} set)` : "";
+  if (!groups.size) $("sxform").textContent = q ? "No setting matches." : only ? "None changed yet." : "";
+  $("sxsum").textContent = n ? `(${n} changed)` : "";
 }
-$("sxsearch").oninput = $("sxonly").onchange = () => { const p = curPreset(); if (p) renderServerSettings(modeOf(p), $("psearch").value.trim().toLowerCase()); };
-/* the rules' fixed cvar text ("1", "60") as a value for the catalog field */
+/* one switch for all practice commands, above the separate ones (/map is not one of them) */
+function allCommands(m, sets) {
+  const l = (modesInfo.catalog || []).filter(st => st.id.startsWith("cs2m_cmd_") && st.id !== "cs2m_cmd_maps"), at = st => st.id in draft.overrides ? draft.overrides[st.id] : st.id in sets ? +sets[st.id] : st.default;
+  const lv = new Set(l.map(at)), mixed = lv.size > 1, options = [...(mixed ? [{ label: "Mixed (see below)", value: -1 }] : []), ...l[0].options];
+  const w = fieldOf({ id: "cmds", label: "Practice commands", type: "enum", options, apply: "live", help: "Who may use the practice commands: /noclip, /god, /bot, /clear, /rethrow, /lineups, /train and /rec. The rows below change one kind at a time." }, mixed ? -1 : [...lv][0], v => {
+    if (v < 0) return;
+    for (const st of l) if (v === (st.id in sets ? +sets[st.id] : st.default)) delete draft.overrides[st.id]; else draft.overrides[st.id] = v;
+    dirty(); renderSettings(m);
+  }, "sx-allcmds", "");
+  w.classList.add("lead"); return w;
+}
+$("sxsearch").oninput = $("sxonly").onchange = () => { const p = curPreset(); if (p) renderSettings(modeOf(p)); };
+/* the starting point's cvar text ("1", "60") as a value for the catalog field */
 function fromCfg(st, t) { if (st.type === "bool") return t === "1" || t === "true"; if (st.type === "int" || st.type === "float" || (st.type === "enum" && typeof st.default === "number")) return +t; return t; }
 function fieldOf(st, v, set, id, note) {
-  let input;
+  let input, steps, step;
   if (st.type === "bool") { input = Object.assign(document.createElement("input"), { type: "checkbox", id, checked: !!v }); input.onchange = () => set(input.checked); }
   else if (st.type === "enum") {
     input = document.createElement("select"); input.id = id;
@@ -2843,7 +2826,7 @@ function fieldOf(st, v, set, id, note) {
     input = Object.assign(document.createElement("input"), { id, value: v == null ? "" : v });
     if (st.type === "int" || st.type === "float") {
       input.type = "number"; if (st.min != null) input.min = st.min; if (st.max != null) input.max = st.max; input.step = st.type === "int" ? "1" : "any";
-      input.oninput = () => set(input.value === "" ? null : +input.value);
+      input.oninput = () => { set(input.value === "" ? null : +input.value); if (steps) steps.value = step(); };
     } else input.oninput = () => set(input.value.trim());
   }
   // "Freeze time, seconds": the unit, or a note in brackets at the end, is shown smaller
@@ -2852,7 +2835,13 @@ function fieldOf(st, v, set, id, note) {
   const tip = [st.help, note].filter(Boolean).join("\n\n");
   if (tip) head.append(helpBtn(tip));
   if (st.apply !== "live") head.append(Object.assign(document.createElement("span"), { className: "badge " + APPLY[st.apply][1], textContent: APPLY[st.apply][0], title: st.apply === "map" ? "Takes effect at the next map change" : "Takes effect when the server restarts" }));
-  ctl.className = "fc"; ctl.append(input);
+  if (st.options && st.options.length && st.type !== "enum") {   // named values beside a number
+    step = () => { const o = st.options.findIndex(o => +o.value === +input.value && input.value !== ""); return o < 0 ? "" : String(o); };
+    steps = document.createElement("select"); steps.className = "steps"; steps.setAttribute("aria-label", st.label + ": common values");
+    steps.append(new Option("Other", ""), ...st.options.map((o, k) => new Option(o.label, String(k)))); steps.value = step();
+    steps.onchange = () => { if (steps.value === "") return input.focus(); input.value = st.options[+steps.value].value; input.oninput(); };
+  }
+  ctl.className = "fc"; if (steps) ctl.append(steps); ctl.append(input);
   const lab = document.createElement("label"); lab.htmlFor = id; lab.append(head, ctl);
   const wrap = document.createElement("div"); wrap.className = "field"; wrap.append(lab);
   return wrap;
@@ -2876,7 +2865,7 @@ function settingPanes(box, groups, all) {
 async function savePreset() {
   const p = curPreset(); if (!p) return null;
   const overrides = {}; for (const [k, v] of Object.entries(draft.overrides)) if (v !== null && v !== "" || typeof v === "string") overrides[k] = v;
-  const body = { values: draft.values, overrides, commands: cmdLines(draft.commands), playlist: draft.playlist };
+  const body = { gameAlias: draft.gameAlias, maxPlayers: draft.maxPlayers, values: draft.values, overrides, commands: cmdLines(draft.commands), playlist: draft.playlist };
   if (draft.name.trim() !== p.name) body.name = draft.name.trim();
   try {
     const j = await srvCall("PUT", "/api/presets/" + encodeURIComponent(p.id), body);
@@ -2885,23 +2874,15 @@ async function savePreset() {
 }
 /* what a saved change does to the running server, in words */
 function changeNote(c, m) {
-  const own = { commands: "the extra console lines", playlist: "the map list", game_alias: "the game type", sharptimer: "SharpTimer", max_players: "Max players" };
-  const lab = id => { const st = (m && m.settings.find(x => x.id === id)) || (modesInfo.catalog || []).find(x => x.id === id); return st ? st.label : own[id] || id; };
-  const part = (t, l) => l.length ? `${t}: ${l.map(lab).join(", ")}.` : "";
+  const own = { commands: "the extra console lines", playlist: "the map list", game_alias: "the game type", max_players: "Max players" };
+  const lab = id => { const st = (m && m.settings.find(x => x.id === id)) || (modesInfo.catalog || []).find(x => x.id === id || (x.also || []).includes(id)); return st ? st.label : own[id] || id; };
+  const part = (t, l) => l.length ? `${t}: ${[...new Set(l.map(lab))].join(", ")}.` : "";
   return [part("Applied now", c.live), part("At the next map", c.map), part("After a restart", c.restart)].filter(Boolean).join(" ");
 }
 const gotWaiting = j => { if (j.waiting && ss && ss.session) ss.session.waiting = j.waiting; };
 function showChanges(j) {
   gotWaiting(j);
   $("pmsg").textContent = j.running ? changeNote(j.changes, modeOf(j.preset)) || "Saved." : "Saved. Start it to use it."; renderLaunch();
-}
-/* after rules were saved: the gamemodes that follow them, and what the running server does with it */
-function rulesNote(j) {
-  if (j.presets) { presetsSt = j.presets; if (!draftDirty) draft = null; }
-  gotWaiting(j);
-  if (!j.running) return "";
-  if (j.error) return " The running server keeps the old rules: " + j.error + ".";
-  return " On the running server: " + (changeNote(j.changes, modes.find(x => x.id === j.id)) || "nothing changes.");
 }
 async function launch(id) {
   if (id === selPreset && draftDirty && !(await savePreset())) return;
@@ -2927,20 +2908,12 @@ $("prules").onchange = async () => {
     const j = await srvCall("PUT", "/api/presets/" + encodeURIComponent(p.id), { mode: to });
     presetsSt = j.list; draft = null; draftDirty = false; renderPresets();
     gotWaiting(j); renderLaunch();
-    $("pmsg").textContent = `${p.name} now uses the ${(modeOf(j.preset) || {}).name || to} rules.` + (j.running ? " " + changeNote(j.changes, modeOf(j.preset)) : "");
+    $("pmsg").textContent = `${p.name} is based on ${(modeOf(j.preset) || {}).name || to} now.` + (j.running ? " " + changeNote(j.changes, modeOf(j.preset)) : "");
   } catch (e) { $("prules").value = p.mode; $("pmsg").textContent = "Not changed: " + e.message; }
 };
-$("predit").onclick = () => {
-  const p = curPreset(), m = p && modeOf(p); if (!m) return;
-  if (draftDirty && !confirmTwice("rules", "This gamemode has unsaved changes. Save first, or click Confirm to drop them.")) return;
-  draft = null; draftDirty = false;
-  const d = draftOf(m); if (!m.made) d.name = freeRules(p.name + " rules");
-  openMaker(d, { preset: p.id });
-  if (!m.made) $("gmmsg").textContent = `${m.name} is built in: saving makes your own copy of its rules, and ${p.name} uses it from then on.`;
-};
-const freeRules = name => { const taken = new Set(modes.map(m => m.name)); let n = name, k = 2; while (taken.has(n)) n = `${name} ${k++}`; return n; };
 $("prname").oninput = () => { draft.name = $("prname").value; dirty(); };
-$("psearch").oninput = renderPresetForm;
+$("ptype").onchange = () => { const m = modeOf(curPreset()); draft.gameAlias = m && $("ptype").value === m.launch.game_alias ? null : $("ptype").value; dirty(); };
+$("pmax").oninput = () => { const m = modeOf(curPreset()), n = Math.round(+$("pmax").value) || null; draft.maxPlayers = m && n === m.launch.max_players ? null : n; dirty(); };
 $("psave").onclick = savePreset;
 $("plaunch").onclick = () => launch(selPreset);
 const freeName = name => { const taken = new Set(presetsSt.presets.map(p => p.name)); let n = name, k = 2; while (taken.has(n)) n = `${name} ${k++}`; return n; };
@@ -2951,29 +2924,25 @@ async function newPreset(mode, name, extra) {
     presetsSt = j.list; selPreset = j.preset.id; draft = null; draftDirty = false; $("pnewcard").hidden = true; renderPresets(); $("prname").focus(); say("Gamemode “" + n + "” created. Set it up, then Save.");
   } catch (e) { say("Could not create the gamemode: " + e.message); }
 }
-/* the New gamemode card: name, rules, and optionally everything from an existing gamemode */
+/* the New gamemode card: a name, and what to start from: a starting point, or a copy of a gamemode */
+const newFrom = () => { const [k, id] = $("pnfrom").value.split(":"); return k === "copy" ? { copy: presetsSt.presets.find(p => p.id === id) } : { mode: modes.find(m => m.id === id) }; };
 function renderNewCard() {
-  renderModeOptions();
-  const keep = $("pnfrom").value, own = $("pnewmode").value === "";
-  $("pnfrom").replaceChildren(new Option("The rules' defaults", ""), ...presetsSt.presets.map(p => new Option("A copy of " + p.name, p.id)));
-  $("pnfrom").value = presetsSt.presets.some(p => p.id === keep) && !own ? keep : "";
-  $("pnfrom").disabled = own;
-  const m = modes.find(x => x.id === $("pnewmode").value), from = presetsSt.presets.find(p => p.id === $("pnfrom").value);
-  $("pnmdesc").textContent = own ? "Opens the rules editor: game type, map, any server setting. Saving makes the gamemode." : (m ? m.description : "") + (from ? ` Copies ${from.name}'s maps, server settings and extra lines${from.mode === $("pnewmode").value ? ", and its settings" : ""}.` : "");
+  const keep = $("pnfrom").value, part = (label, l) => { const g = document.createElement("optgroup"); g.label = label; g.append(...l); return g; };
+  $("pnfrom").replaceChildren(part("Starting points", modes.map(m => new Option(m.name, "mode:" + m.id))), part("A copy of", presetsSt.presets.map(p => new Option(p.name, "copy:" + p.id))));
+  $("pnfrom").value = [...$("pnfrom").options].some(o => o.value === keep) ? keep : "mode:blank";
+  const { copy, mode } = newFrom();
+  $("pnmdesc").textContent = copy ? `Everything ${copy.name} has: maps, settings and extra lines.` : mode ? mode.description : "";
 }
 $("pnew").onclick = () => { const c = $("pnewcard"); c.hidden = !c.hidden; if (!c.hidden) { renderNewCard(); $("pnname").focus(); } };
 $("pncancel").onclick = () => { $("pnewcard").hidden = true; };
-$("pnewmode").onchange = $("pnfrom").onchange = renderNewCard;
-$("pnfrom").addEventListener("change", () => { const f = presetsSt.presets.find(p => p.id === $("pnfrom").value); if (f) $("pnewmode").value = f.mode; renderNewCard(); });
+$("pnfrom").onchange = renderNewCard;
 $("pncreate").onclick = () => {
-  const mode = $("pnewmode").value, m = modes.find(x => x.id === mode), from = presetsSt.presets.find(p => p.id === $("pnfrom").value);
-  if (!mode) { const d = blankDraft(); d.name = $("pnname").value.trim(); $("pnewcard").hidden = true; $("pnname").value = ""; return openMaker(d, { newGamemode: true }); }
-  const name = $("pnname").value.trim() || (from ? from.name + " copy" : m ? m.name : "Gamemode");
-  const extra = from ? { overrides: from.overrides || {}, commands: from.commands || [], playlist: from.playlist, values: from.mode === mode ? from.values : undefined } : {};
-  newPreset(mode, name, extra).then(() => { $("pnname").value = ""; });
+  const { copy, mode } = newFrom(); if (!copy && !mode) return;
+  const name = $("pnname").value.trim() || (copy ? copy.name + " copy" : mode.id === "blank" ? "My gamemode" : mode.name);
+  newPreset(copy ? copy.mode : mode.id, name, copy ? { gameAlias: copy.gameAlias || null, maxPlayers: copy.maxPlayers || null, values: copy.values, overrides: copy.overrides || {}, commands: copy.commands || [], playlist: copy.playlist } : {}).then(() => { $("pnname").value = ""; });
 };
 $("pnname").addEventListener("keydown", e => { if (e.key === "Enter") $("pncreate").click(); });
-/* Export / Import: one JSON file with the gamemode and, when they are your own, its rules */
+/* Export / Import: one JSON file with the gamemode and, when it is a mode.toml of your own, its starting point */
 $("pexp").onclick = async () => {
   const p = curPreset(); if (!p) return;
   try {
@@ -2982,7 +2951,7 @@ $("pexp").onclick = async () => {
     a.href = URL.createObjectURL(new Blob([JSON.stringify(j, null, 2)], { type: "application/json" }));
     a.download = (p.name.replace(/[^\w\- ]+/g, "").trim() || "gamemode") + ".cs2m-gamemode.json";
     document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-    $("pmsg").textContent = `Exported ${p.name}${j.rules.toml ? " with its rules" : ""}` + (draftDirty ? " as last saved (unsaved changes are not in the file)." : ".");
+    $("pmsg").textContent = `Exported ${p.name}` + (draftDirty ? " as last saved (unsaved changes are not in the file)." : ".");
   } catch (e) { $("pmsg").textContent = "Export failed: " + e.message; }
 };
 async function importGamemode(b) {
@@ -3007,13 +2976,13 @@ $("pimp").onclick = () => {
 $("pdup").onclick = () => {
   const p = curPreset(); if (!p) return;
   const overrides = {}; for (const [k, v] of Object.entries(draft.overrides)) if (v !== null) overrides[k] = v;
-  newPreset(p.mode, draft.name + " copy", { values: draft.values, overrides, commands: cmdLines(draft.commands), playlist: draft.playlist });
+  newPreset(p.mode, draft.name + " copy", { gameAlias: draft.gameAlias, maxPlayers: draft.maxPlayers, values: draft.values, overrides, commands: cmdLines(draft.commands), playlist: draft.playlist });
 };
 
 /* map playlist */
 const stockName = k => { const n = catalog[k] && catalog[k].display_name; return n && /_night$/.test(k) && !/night/i.test(n) ? n + " (Night)" : n; };
 const mapName = e => e.title || stockName(e.map) || e.map;
-/* The Maps part of both editors: a window to tick maps in (CS2's own, and Workshop maps the
+/* The Maps part of the editor: a window to tick maps in (CS2's own, and Workshop maps the
    gamemodes use), the list in play order, and when the map changes. Ids start with `pre`. */
 const MAPUI = {};
 function mapUi(pre, listId, wsId, list, changed, label) {
@@ -3024,9 +2993,10 @@ function mapUi(pre, listId, wsId, list, changed, label) {
     <div id="${pre}notes" class="mute small" role="status"></div><div id="${pre}pick" class="mpicks"></div></div>`;
   $("wsdlg").before(dlg);   // before it, so the Workshop window opens on top
   $(pre + "ui").innerHTML = `<div class="row"><button id="${pre}open">+ Add maps</button></div><ol id="${listId}" class="mrows"></ol>
-    <div class="row opts"><label class="inl">When a match ends <select id="${pre}when"><option value="vote">players vote for the next map</option><option value="end">go to the next map</option><option value="">stay on the same map</option><option value="draft">Versus: the teams pick the maps</option></select></label><button type="button" class="q" data-tip="The vote offers the next five maps in the list; players type !1 to !5. Any time during a match, players can also start a vote with /map next or /map 2 (who may is under Server settings, Player commands). Both need the in-game plugin. Versus (1v1 to 5v5): the players type /ready, the teams pick the maps from this list in turns, and a draw decides the order. Players per team and best of 1, 3 or 5 are under Settings of the Versus rules.">?</button>
+    <div class="row opts"><label class="inl">When a match ends <select id="${pre}when"><option value="vote">players vote for the next map</option><option value="end">go to the next map</option><option value="">stay on the same map</option><option value="draft">Versus: the teams pick the maps</option></select></label><button type="button" class="q" data-tip="The vote offers the next five maps in the list; players type !1 to !5. Any time during a match, players can also start a vote with /map next or /map 2 (who may is under Settings, Player commands). Both need the in-game plugin. Versus (1v1 to 5v5): the players type /ready, the teams pick the maps from this list in turns, and a draw decides the order. Everyone else watches.">?</button>
+      <span id="${pre}serl" class="row opts" hidden><label class="inl">Players per team <select id="${pre}team">${[1, 2, 3, 4, 5].map(n => `<option value="${n}">${n}v${n}</option>`).join("")}</select></label><label class="inl">Best of <select id="${pre}bo"><option value="1">1 map</option><option value="3">3 maps</option><option value="5">5 maps</option></select></label><button type="button" class="q" data-tip="1v1: the first two who type /ready play. From 2v2 on, the players ready on a side are its team; the maps need enough spawns. Both teams pick the same number of maps, one more in all than can be needed: 2, 4 or 6. A change counts from the next series on.">?</button></span>
       <label class="inl" id="${pre}minl">Time limit <input id="${pre}min" type="number" min="0" max="1440" step="1" style="width:4em" aria-label="Minutes per map"> min per map</label><button type="button" class="q" data-tip="Time per map, whatever the match is doing: when it is up, the vote starts (or the next map comes), with a warning in chat a minute before. 0 = no limit.">?</button>
-      <label class="inl" id="${pre}secl"><span>Vote lasts</span> <input id="${pre}vs" type="number" min="10" max="120" step="5" style="width:4em"> s</label>
+      <label class="inl" id="${pre}secl"><span style="color:inherit;font-size:inherit">Vote lasts</span> <input id="${pre}vs" type="number" min="10" max="120" step="5" style="width:4em"> s</label>
       <label class="inl" id="${pre}ordl">Order <select id="${pre}shuf"><option value="">as listed</option><option value="1">shuffled</option></select></label><span id="${pre}need" class="mute small" role="status"></span></div>`;
   const ui = MAPUI[pre] = { pre, listId, list, changed, seen: new Map() }, inp = $(pre + "add");
   const show = on => {
@@ -3062,7 +3032,9 @@ function mapUi(pre, listId, wsId, list, changed, label) {
     openWs(() => list().maps, changed, label());
   };
   $(pre + "shuf").onchange = () => { list().shuffle = !!$(pre + "shuf").value; changed(); };
-  $(pre + "when").onchange = () => { const v = $(pre + "when").value; list().matchEnd = !!v; list().vote = v === "vote"; list().draft = v === "draft"; if (!v || v === "draft") list().minutes = 0; changed(); };
+  $(pre + "when").onchange = () => { const v = $(pre + "when").value; list().matchEnd = !!v; list().vote = v === "vote"; list().draft = v === "draft"; if (!v || v === "draft") list().minutes = 0; changed(); if (curPreset()) renderSettings(modeOf(curPreset())); };
+  $(pre + "team").onchange = () => { list().teamSize = +$(pre + "team").value; changed(); };
+  $(pre + "bo").onchange = () => { list().bestOf = +$(pre + "bo").value; changed(); };
   $(pre + "vs").onchange = () => { list().voteSeconds = Math.max(10, Math.min(120, Math.round(+$(pre + "vs").value || 25))); changed(); };
   $(pre + "min").oninput = () => { list().minutes = Math.max(0, Math.min(1440, Math.round(+$(pre + "min").value || 0))); changed(); };
 }
@@ -3118,7 +3090,8 @@ function drawMaps(pre, now) {
   if (document.activeElement !== $(pre + "min")) $(pre + "min").value = pl.minutes || 0;
   if (document.activeElement !== $(pre + "vs")) $(pre + "vs").value = pl.voteSeconds || 25;
   $(pre + "minl").hidden = !!pl.draft || !pl.matchEnd && !pl.minutes; $(pre + "minl").nextElementSibling.hidden = $(pre + "minl").hidden; $(pre + "secl").hidden = !pl.draft && !(pl.matchEnd && pl.vote); $(pre + "secl").firstChild.textContent = pl.draft ? "Time per pick" : "Vote lasts"; $(pre + "ordl").hidden = !!pl.draft;
-  const need = pre === "pl" && draft && +(draft.values || {}).best_of === 5 ? 6 : 4;
+  $(pre + "serl").hidden = !pl.draft; $(pre + "team").value = String(pl.teamSize || 1); $(pre + "bo").value = String(pl.bestOf || 3);
+  const need = pl.bestOf === 5 ? 6 : 4;
   $(pre + "need").textContent = pl.draft && pl.maps.length < need ? `Needs at least ${need} maps${need > 4 ? " for a best of 5" : ""} (${pl.maps.length} now).` : "";
   const n = pl.maps.length;
   $(pre + "sum").textContent = n ? `(${n} map${n > 1 ? "s" : ""}, ${pl.shuffle ? "shuffled" : "starts on " + mapTitle(pl.maps[0])})` : "(empty)";
@@ -3130,10 +3103,9 @@ function renderPlaylist() {
   $("pllist").dataset.now = nowMap();
   drawMaps("pl", p.id === presetsSt.running ? nowMap() : null);
   const m = modeOf(p);
-  if (!draft.playlist.maps.length && m && m.playlist && m.playlist.maps.length) $("plsum").textContent = "(empty: saving puts the rules' maps back)";
+  if (!draft.playlist.maps.length && m && m.playlist && m.playlist.maps.length) $("plsum").textContent = "(empty: saving puts the starting point's maps back)";
 }
 mapUi("pl", "pllist", "plws", () => draft ? draft.playlist : { maps: [] }, () => { dirty(); renderPlaylist(); }, () => curPreset() ? curPreset().name + "'s maps" : "");
-mapUi("gmpl", "gmpl", "gmws", () => gm ? gm.playlist : { maps: [] }, () => renderMakerMaps(), () => "these rules' maps");
 /* Workshop browser: one panel for both playlists. Add puts a map at the end of the list it was opened for. */
 let wsTarget = null, wsPage = 1, wsBusy = false;
 const WS_CHIPS = ["surf", "kz", "bhop", "aim", "1v1", "prefire", "retake", "awp", "hns", "deathrun", "minigame"];
@@ -3350,122 +3322,7 @@ $("bdclear").onclick = () => copyText(unbindLine(), "Copied with unbinds. Paste 
 $("bdcopy").onclick = () => copyText($("bdline").value, "Copied. Paste it into the CS2 console (~) once.", $("bdcopy"));
 renderBinds();
 
-/* rules editor (gamemode files, mode.toml) */
-let gmCtx = null; // { preset: id }: editing the rules of this gamemode; { newGamemode: true }: saving makes a gamemode with them
-let gm = null; // the rules being edited: { id (null = new), name, description, gameAlias, maxPlayers, sharptimer, settings, commands, playlist }
-const tmplVal = v => typeof v === "boolean" ? (v ? "1" : "0") : String(v);
-/* any gamemode as an editor draft: every cvar at its default value; catalog cvars become settings, the rest commands */
-function draftOf(m) {
-  const val = Object.fromEntries(m.settings.map(st => [st.id, st.default])), sub = t => t.replace(/\{(\w+)\}/g, (_, k) => k in val ? tmplVal(val[k]) : "");
-  const cat = modesInfo.catalog || [], settings = {}, commands = [];
-  for (const [k, t] of m.cvars) { const st = cat.find(c => c.id === k), v = sub(t); if (st) settings[k] = fromCfg(st, v); else commands.push(`${k} "${v}"`); }
-  for (const c of m.commands) { const line = sub(c).trim(); if (line) commands.push(line); }
-  return {
-    id: m.made ? m.id : null, name: m.made ? m.name : m.name + " (my copy)", description: m.description, gameAlias: sub(m.launch.game_alias),
-    maxPlayers: +sub(m.launch.max_players) || 10, sharptimer: ["1", "true"].includes(sub(m.launch.sharptimer).trim()),
-    settings, commands: commands.join("\n"), playlist: clone(m.playlist || { maps: [], shuffle: false, minutes: 0, matchEnd: true, vote: true, voteSeconds: 25 }),
-  };
-}
-const blankDraft = () => ({ id: null, name: "", description: "", gameAlias: "casual", maxPlayers: 10, sharptimer: false, settings: {}, commands: "", playlist: { maps: [{ map: "de_dust2", title: "" }], shuffle: false, minutes: 0, matchEnd: true, vote: true, voteSeconds: 25 } });
-function openMaker(d, ctx) {
-  gm = d; gmCtx = ctx || null; $("gmed").hidden = false; $("gmmsg").textContent = ""; $("gmsearch").value = ""; $("gmonly").checked = !!d.id || Object.keys(d.settings).length > 0;
-  $("gmtitle").textContent = d.id ? "Rules: " + d.name : "New rules"; $("gmdel").hidden = !d.id;
-  $("gmtxsec").hidden = !d.id; $("gmtxsec").open = false; $("gmtxmsg").textContent = "";
-  renderPresetForm();
-  $("gmname").value = d.name; $("gmdesc").value = d.description; $("gmalias").value = d.gameAlias; $("gmmax").value = d.maxPlayers;
-  $("gmst").checked = d.sharptimer; $("gmcmds").value = d.commands; $("gmcmsec").open = !!d.commands.trim();
-  renderMakerSettings(); renderMakerMaps(); $("gmmain").scrollTop = 0; $("gmname").focus();
-}
-function closeMaker() { gm = null; gmCtx = null; $("gmed").hidden = true; renderPresets(); }
-function renderMakerSettings() {
-  const q = $("gmsearch").value.trim().toLowerCase(), only = $("gmonly").checked, groups = new Map(), has = k => Object.prototype.hasOwnProperty.call(gm.settings, k);
-  for (const st of modesInfo.catalog || []) {
-    const set = has(st.id);
-    if (only && !set) continue;
-    if (q && !(st.label + " " + st.id + " " + st.help + " " + st.group).toLowerCase().includes(q)) continue;
-    const w = fieldOf(st, set ? gm.settings[st.id] : st.default, x => { const was = has(st.id); gm.settings[st.id] = x; if (!was) renderMakerSettings(); else gmSum(); }, "gx-" + st.id, set ? st.id : `${st.id}: not set (server default)`);
-    if (set) {
-      w.classList.add("set");
-      w.querySelector(".fc").prepend(resetBtn(st, "Back to the default (takes it out of the rules)", () => { delete gm.settings[st.id]; renderMakerSettings(); }));
-    }
-    if (st.id.startsWith("cs2m_")) w.querySelector(".fh").append(Object.assign(document.createElement("span"), { className: "badge", textContent: "plugin" }));
-    const g = st.group || "Other"; if (!groups.has(g)) groups.set(g, []); groups.get(g).push([w, set]);
-  }
-  const focus = document.activeElement && document.activeElement.id;
-  settingPanes($("gmset"), groups, !!q || only);
-  if (focus && focus.startsWith("gx-") && $(focus)) { const el = $(focus); el.focus(); try { el.setSelectionRange(el.value.length, el.value.length); } catch (e) { /* number inputs */ } }
-  if (!groups.size) $("gmset").textContent = q || only ? "No setting matches." : "";
-  gmSum();
-}
-function gmSum() { const n = Object.keys(gm.settings).length; $("gmsetsum").textContent = `(${n} set of ${(modesInfo.catalog || []).length})`; const c = cmdLines(gm.commands).filter(l => !l.startsWith("//")).length; $("gmcmsum").textContent = c ? `(${c})` : ""; }
-function renderMakerMaps() { drawMaps("gmpl", null); }
-function makerBody() {
-  const settings = {}; for (const [k, v] of Object.entries(gm.settings)) if (v !== null) settings[k] = v;
-  return { name: $("gmname").value.trim(), description: $("gmdesc").value.trim(), gameAlias: $("gmalias").value, maxPlayers: Math.round(+$("gmmax").value || 0), sharptimer: $("gmst").checked, settings, commands: cmdLines(gm.commands), playlist: gm.playlist };
-}
-/* Saves the rules; a gamemode being edited moves onto a new copy, and "My own rules" makes its gamemode now. */
-async function saveMaker() {
-  let j;
-  try {
-    j = gm.id ? await srvCall("PUT", "/api/modes/" + encodeURIComponent(gm.id), makerBody()) : await srvCall("POST", "/api/modes", makerBody());
-  } catch (e) { $("gmmsg").textContent = "Not saved: " + e.message; return null; }
-  modesInfo = j.list; modes = modesInfo.modes; gm.id = j.id; $("gmtitle").textContent = "Rules: " + $("gmname").value.trim(); $("gmdel").hidden = false; $("gmtxsec").hidden = false;
-  if ($("gmtxsec").open) loadRulesText();
-  renderModes();
-  let note = "Saved.";
-  try {
-    if (gmCtx && gmCtx.preset) {
-      const p = presetsSt.presets.find(x => x.id === gmCtx.preset);
-      if (p && p.mode !== j.id) { const r = await srvCall("PUT", "/api/presets/" + encodeURIComponent(p.id), { mode: j.id }); presetsSt = r.list; gotWaiting(r); note += ` ${p.name} uses these rules now.` + (r.running ? " " + changeNote(r.changes, modeOf(r.preset)) : ""); }
-    } else if (gmCtx && gmCtx.newGamemode) {
-      const r = await srvCall("POST", "/api/presets", { name: freeName($("gmname").value.trim() || "Gamemode"), mode: j.id });
-      presetsSt = r.list; selPreset = r.preset.id; draft = null; draftDirty = false; gmCtx = { preset: r.preset.id };
-      note += ` Gamemode “${r.preset.name}” made with them.`;
-    }
-  } catch (e) { note += " " + e.message; }
-  note += rulesNote(j);
-  $("gmmsg").textContent = note; renderPresets();
-  return j.id;
-}
-/* the rules as mode.toml text */
-async function loadRulesText() {
-  if (!gm || !gm.id) return;
-  try { $("gmtext").value = (await srvCall("GET", "/api/modes/" + encodeURIComponent(gm.id) + "/toml")).text; }
-  catch (e) { $("gmtxmsg").textContent = e.message; }
-}
-$("gmtxsec").addEventListener("toggle", () => { if ($("gmtxsec").open) loadRulesText(); });
-$("gmtxsave").onclick = async () => {
-  if (!gm || !gm.id) return;
-  const text = $("gmtext").value;
-  try {
-    const j = await srvCall("PUT", "/api/modes/" + encodeURIComponent(gm.id) + "/toml", { text });
-    modesInfo = j.list; modes = modesInfo.modes; renderModes();
-    const m = modes.find(x => x.id === j.id);
-    if (m && m.made) { openMaker(draftOf(m), gmCtx); $("gmtxsec").open = true; }
-    $("gmtxmsg").textContent = "Saved." + (j.made ? "" : " Without made_with = \"cs2-manager\" the form cannot open these rules again.") + rulesNote(j); renderPresets();
-  } catch (e) { $("gmtxmsg").textContent = "Not saved: " + e.message; }
-};
-$("gmsearch").oninput = $("gmonly").onchange = renderMakerSettings;
-$("gmcmds").oninput = () => { gm.commands = $("gmcmds").value; gmSum(); };
-$("gmsave").onclick = saveMaker;
-$("gmrun").onclick = async () => {
-  const id = await saveMaker(); if (!id) return;
-  let pid = gmCtx && gmCtx.preset;
-  if (!pid) {
-    const p = presetsSt.presets.find(x => x.mode === id);
-    if (p) pid = p.id;
-    else { try { const j = await srvCall("POST", "/api/presets", { name: freeName($("gmname").value.trim() || "Gamemode"), mode: id }); presetsSt = j.list; pid = j.preset.id; } catch (e) { $("gmmsg").textContent = "Saved, but no gamemode made: " + e.message; return; } }
-  }
-  selPreset = pid; draft = null; draftDirty = false; closeMaker(); launch(pid);
-};
-$("gmcancel").onclick = closeMaker;
-$("gmdel").onclick = async () => {
-  if (!gm || !gm.id || !confirmTwice("gmdel-" + gm.id, "Click Confirm to delete these rules.")) return;
-  try { modesInfo = await srvCall("DELETE", "/api/modes/" + encodeURIComponent(gm.id)); modes = modesInfo.modes; closeMaker(); renderModes(); say("Rules deleted."); }
-  catch (e) { $("gmmsg").textContent = e.message; }
-};
 function renderModes() {
-  $("gmdirq").dataset.tip = "Rules you make or edit here are saved as mode.toml files in " + (modesInfo.userDir || "the manager's data folder") + ". Rules made elsewhere can be put there too.";
   $("gmerr").replaceChildren(...(modesInfo.errors || []).map(e => Object.assign(document.createElement("div"), { className: "warn", textContent: "Not loaded: " + e })));
   renderModeOptions();
 }

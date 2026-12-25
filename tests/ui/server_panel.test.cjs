@@ -31,7 +31,7 @@ class ES { constructor() {} addEventListener() {} close() {} }
   await until(() => $("presets").childElementCount === 6, 3000, "presets");
   ok([...$("presets").children].map(b => b.querySelector("strong").textContent).join(",") === "Practice,Competitive,Surf,KZ,Prophunt,Versus", "starter preset cards");
   ok($("presets").children[0].classList.contains("sel") && $("ptitle").textContent === "Practice" && $("spick").value === "practice", "Practice is selected, in the Server tab's picker and the Gamemodes tab's form");
-  ok($("pf-bots") && $("pf-bots").type === "number" && $("pf-pip_preview").type === "checkbox" && !$("pform").textContent.includes("live") && $("pform").querySelector(".q[data-tip]"), "form generated from the rules: only map/restart badges, help behind ?");
+  ok($("sx-bot_quota") && $("sx-bot_quota").type === "number" && $("sx-sv_grenade_trajectory_prac_pipreview").checked && $("sx-sv_cheats").checked && $("sxform").querySelector(".q[data-tip]"), "every setting in one form, with what Practice sets; help behind ?");
   ok($("sconnect").getAttribute("aria-disabled") === "true", "Connect is disabled while the server is not running");
   ok($("sstart").disabled && $("sstop").disabled, "Start and Stop are disabled before install");
   type("sdir", INST); type("ssteam", FAKE); type("sport", "27020"); type("shost", "127.0.0.1");
@@ -106,11 +106,11 @@ class ES { constructor() {} addEventListener() {} close() {} }
   await until(() => $("presets").children[0].classList.contains("run"), 3000, "running badge");
   ok($("presets").children[0].classList.contains("run") && $("plaunch").hidden && $("sstart").textContent === "Running" && $("sstart").disabled, "the running gamemode is marked; Start says Running; no Restart in the bar with nothing waiting");
   ok($("ptxt").textContent.includes("de_inferno") && $("ptxt").textContent.includes("Practice") && !$("pstop").hidden, "status pill: " + $("ptxt").textContent);
-  type("pf-bots", "2"); ok(!$("psave").disabled && !$("pf-bots").closest(".field").querySelector("button.x").hidden, "a changed setting gets a reset button");
-  type("pf-bots", "0"); ok($("psave").disabled && $("pnote").textContent === "No unsaved changes", "changed back by hand: nothing to save");
-  type("pf-bots", "3"); $("pf-bots").closest(".field").querySelector("button.x").click(); ok($("pf-bots").value === "0" && $("psave").disabled, "reset puts the default back: nothing to save");
+  type("sx-bot_quota", "2"); ok(!$("psave").disabled && !$("sx-bot_quota").closest(".field").querySelector("button.x").hidden, "a changed setting gets a reset button");
+  type("sx-bot_quota", "0"); ok($("psave").disabled && $("pnote").textContent === "No unsaved changes", "changed back by hand: nothing to save");
+  type("sx-bot_quota", "3"); $("sx-bot_quota").closest(".field").querySelector("button.x").click(); ok($("sx-bot_quota").value === "0" && $("psave").disabled, "reset puts the default back: nothing to save");
   $("plshuf").value = "1"; $("plshuf").dispatchEvent(new w.Event("change")); ok(!$("psave").disabled, "map order changed"); $("plshuf").value = ""; $("plshuf").dispatchEvent(new w.Event("change")); ok($("psave").disabled, "and back");
-  type("pf-bots", "2"); ok($("pnote").textContent === "Unsaved changes. Saving: applies at once", "before saving, the form says the change applies at once");
+  type("sx-bot_quota", "2"); ok($("pnote").textContent === "Unsaved changes. Saving: applies at once", "before saving, the form says the change applies at once");
   $("psave").click(); await until(() => $("pmsg").textContent.includes("Applied now"), 3000, "live save");
   ok($("pmsg").textContent.includes("Applied now: Bots"), "after saving: " + $("pmsg").textContent);
   ok($("plaunch").hidden, "a live change needs no Restart button");
@@ -147,11 +147,8 @@ class ES { constructor() {} addEventListener() {} close() {} }
   ok($("hint").textContent === "The server did not start: Port 27015 is in use.", "an exit says why: " + $("hint").textContent);
   ok($("sstat").textContent === "Installed, stopped" && $("sconnect").getAttribute("aria-disabled") === "true", "stopped; Connect disabled again");
   pick("spick", "surf"); $("sedit").click(); await until(() => !$("gmp").hidden && $("ptitle").textContent === "Surf", 3000, "edit from the Server tab");
-  ok($("srvp").hidden && !$("gmp").hidden && $("presets").querySelector(".sel strong").textContent === "Surf" && $("prules").value === "surf" && $("prules").options.length === 7, "Edit gamemode opens it in the Gamemodes tab, with its rules");
-  $("predit").click(); await until(() => !$("gmed").hidden, 2000, "rules editor");
-  ok($("psec").hidden && $("gmname").value === "Surf rules" && $("gmmsg").textContent.includes("built in") && $("gx-sv_airaccelerate") && $("gx-sv_airaccelerate").value === "150", "Edit rules on built-in rules opens a copy: " + $("gmmsg").textContent);
-  $("gmcancel").click(); ok($("gmed").hidden && !$("psec").hidden, "Back returns to the gamemode");
-  const q = $("pform").querySelector(".q"); q.dispatchEvent(new w.MouseEvent("mouseover", { bubbles: true }));
+  ok($("srvp").hidden && !$("gmp").hidden && $("presets").querySelector(".sel strong").textContent === "Surf" && $("prules").value === "surf" && $("prules").options.length === 8, "Edit gamemode opens it in the Gamemodes tab, with its starting point");
+  const q = $("sxform").querySelector(".q"); q.dispatchEvent(new w.MouseEvent("mouseover", { bubbles: true }));
   ok(!$("tip").hidden && $("tip").textContent === q.dataset.tip, "hovering ? shows its help");
   ok(!$("pill").hidden && $("ptxt").textContent === "Server stopped", "the pill stays on other tabs: " + $("ptxt").textContent);
   $("tab-playbook").click(); ok($("srvp").hidden && $("gmp").hidden && w.getComputedStyle($("left")).display !== "none", "back to the playbook");

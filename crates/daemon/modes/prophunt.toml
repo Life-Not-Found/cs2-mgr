@@ -1,21 +1,8 @@
 id = "prophunt"
 name = "Prophunt"
-version = "1.0"
+version = "2.0"
 description = "Hide as a prop, or seek. The whole game runs inside Angel's Prophunt Workshop maps (cs_script): props get 60 s to hide, about 30% of players seek with an M4A1-S, missed shots cost seekers health. In game: !i opens the info menu, !r rerolls your prop. Needs about 3 players or more."
 icon = "box"
-
-[settings.map]
-label = "Map"
-type = "map"
-default = ""
-help = "Leave empty to play the gamemode's maps (Prophunt Dust2, Inferno, Mirage, Nuke, Office). Only Prophunt maps work: the game is in the map."
-
-[settings.max_players]
-label = "Max players"
-type = "int"
-min = 2
-max = 64
-default = 16
 
 [settings.hide_time]
 label = "Hiding time: seekers released after (seconds) (SeekerRespawnTime)"
@@ -24,7 +11,7 @@ min = 5
 max = 120
 default = 60
 apply = "live"
-group = "Round"
+group = "Prophunt: round"
 help = "How long props hide before the seekers are released. Takes effect at the next round."
 
 [settings.round_time]
@@ -34,7 +21,7 @@ min = 1
 max = 60
 default = 6
 apply = "live"
-group = "Round"
+group = "Prophunt: round"
 help = "Takes effect at the next round. The map's forced taunts and wallhack grenades are timed for 6-minute rounds."
 
 [settings.random_seekers]
@@ -42,14 +29,14 @@ label = "Random seekers every round (RandomSeekers)"
 type = "bool"
 default = true
 apply = "live"
-group = "Round"
+group = "Prophunt: round"
 
 [settings.reroll_mid_round]
 label = "Reroll every prop mid-round (ForceReroll)"
 type = "bool"
 default = true
 apply = "live"
-group = "Props"
+group = "Prophunt: props"
 help = "Halfway through, every prop becomes a new one and the seekers are blinded while props hide again."
 
 [settings.rerolls]
@@ -59,7 +46,7 @@ min = 0
 max = 10
 default = 3
 apply = "live"
-group = "Props"
+group = "Prophunt: props"
 help = "How often a prop can change into another one (R or !r)."
 
 [settings.taunts]
@@ -67,7 +54,7 @@ label = "Forced taunts (ForceTaunt)"
 type = "bool"
 default = true
 apply = "live"
-group = "Props"
+group = "Prophunt: props"
 help = "Props make a sound every minute. How often is fixed by the map."
 
 [settings.clones]
@@ -77,7 +64,7 @@ min = 0
 max = 10
 default = 4
 apply = "live"
-group = "Props"
+group = "Prophunt: props"
 
 [settings.miss_damage]
 label = "Health lost per missed shot (MissDamage)"
@@ -86,7 +73,7 @@ min = 0
 max = 25
 default = 2
 apply = "live"
-group = "Seekers"
+group = "Prophunt: seekers"
 help = "A seeker's shot or knife swing that hits no prop costs this much health. 0 turns it off. The damage a hit does to a prop is fixed by the map (25 a hit: small props 25 health, medium 50, big 100)."
 
 [settings.wallhack_grenades]
@@ -94,7 +81,7 @@ label = "Wallhack grenades (TAGrenade)"
 type = "bool"
 default = true
 apply = "live"
-group = "Seekers"
+group = "Prophunt: seekers"
 help = "A random seeker gets a grenade that outlines nearby props, with 2 minutes and 1 minute left."
 
 [settings.knife]
@@ -102,7 +89,7 @@ label = "Seekers get a knife"
 type = "bool"
 default = true
 apply = "live"
-group = "Seekers"
+group = "Prophunt: seekers"
 help = "Off: seekers are released with only the M4A1-S. A seeker who has a knife already keeps it until their next release."
 
 [settings.radar]
@@ -110,7 +97,7 @@ label = "Radar"
 type = "bool"
 default = false
 apply = "live"
-group = "Seekers"
+group = "Prophunt: seekers"
 help = "The map turns the radar off."
 
 [cvars]
@@ -131,11 +118,25 @@ cs2m_ph_knife = "{knife}"
 cs2m_ph_radar = "{radar}"
 # Hibernation resets every game cvar, the map cfg's included, and nothing runs that again.
 sv_hibernate_when_empty = "0"
+# Practice commands (/noclip, /god, /bot, ...) would give props away: nobody.
+cs2m_cmd_noclip = "0"
+cs2m_cmd_god = "0"
+cs2m_cmd_bots = "0"
+cs2m_cmd_clear = "0"
+cs2m_cmd_rethrow = "0"
+cs2m_cmd_lineups = "0"
+cs2m_cmd_trainer = "0"
+cs2m_cmd_record = "0"
+
+# Settings the map decides itself.
+[locked]
+game_alias = "Prophunt maps only run as Casual."
+mp_roundtime = "Use Round time under Prophunt: the map sets this one."
+sv_disable_radar = "Use Radar under Prophunt: the map turns it off."
 
 [launch]
 game_alias = "casual"
-map = "{map}"
-max_players = "{max_players}"
+max_players = 16
 
 # Angel's Prophunt maps; IDs and titles checked against the Steam API (all live, updated 2026-09-28 for Prophunt 2.0).
 [playlist]

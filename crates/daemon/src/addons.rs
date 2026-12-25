@@ -354,7 +354,15 @@ pub fn sync_sharptimer(csgo: &Path, on: bool) -> Result<Option<String>, String> 
 /// SharpTimer stays loaded for every preset, so a switch needs no restart. These are the settings that change
 /// how the game plays: (key, value for presets that use SharpTimer = its own default, value for all others).
 /// Each one is checked by SharpTimer 0.4.3 where it acts, so a change applies without reloading it.
-const SHARPTIMER_PROFILE: [(&str, &str, &str); 23] = [
+const SHARPTIMER_PROFILE: [(&str, &str, &str); 30] = [
+    // No ranks (decided for surf): no rank tags, !rank or !top; no chat adverts.
+    ("sharptimer_rank_enabled", "false", "false"),
+    ("sharptimer_top_enabled", "false", "false"),
+    ("sharptimer_display_rank_tags_chat", "false", "false"),
+    ("sharptimer_display_rank_tags_scoreboard", "false", "false"),
+    ("sharptimer_ad_messages_enabled", "false", "false"),
+    ("sharptimer_ad_sr_enabled", "false", "false"),
+    ("sharptimer_checkpoints_enabled", "false", "false"),
     ("sharptimer_enable_timer_hud", "true", "false"),
     ("sharptimer_enable_velocity_hud", "true", "false"),
     ("sharptimer_enable_keys_hud", "true", "false"),

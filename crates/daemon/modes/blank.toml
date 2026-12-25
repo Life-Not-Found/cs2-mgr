@@ -1,0 +1,23 @@
+id = "blank"
+name = "Blank"
+version = "1.0"
+description = "CS2's own rules for the game type you pick, and nothing else: set the rest yourself under Settings."
+icon = "plus"
+
+[cvars]
+sv_cheats = "0"
+mp_team_intro_type = "none"   # no team walk-out animation when the first round starts
+# Practice commands (/noclip, /god, /bot, ...): admins only.
+cs2m_cmd_noclip = "2"
+cs2m_cmd_god = "2"
+cs2m_cmd_bots = "2"
+cs2m_cmd_clear = "2"
+cs2m_cmd_rethrow = "2"
+cs2m_cmd_lineups = "2"
+cs2m_cmd_trainer = "2"
+cs2m_cmd_record = "2"
+
+[launch]
+game_alias = "casual"
+map = "de_dust2"
+max_players = 10

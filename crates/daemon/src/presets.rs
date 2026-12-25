@@ -1,17 +1,19 @@
 //! Gamemodes and presets (docs/design-gamemodes.md, phase 1).
 //!
-//! A gamemode is a `mode.toml`: a settings schema (the UI builds its form from it), cvar templates, commands to run
-//! after them, and launch options. A preset is a gamemode plus saved values. Starting a preset writes
+//! What the UI calls a gamemode is a preset here: a name, maps, settings and a starting point (`mode.toml`: cvars,
+//! commands, launch options, and settings only that kind of game has, like Prophunt's). Every other setting is in
+//! catalog.toml, the same for all gamemodes; a preset keeps only what differs from its starting point. Starting one writes
 //! `game/csgo/cfg/cs2m/active.cfg` and a managed `exec cs2m/active.cfg` block into `server.cfg` and
 //! `gamemode_<alias>_server.cfg`. The second hook matters: CS2 runs server.cfg, then gamemode_<alias>.cfg (which would
 //! override our cvars), then gamemode_<alias>_server.cfg last (seen in a real server log, 2026-12-16).
-//! Layering, last wins: profile (servers.rs ServerConfig) < mode defaults < preset values.
+//! Layering, last wins: the server's own (servers.rs) < starting point < preset < what a versus series needs (SERIES).
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
 
-const BUILTIN: [(&str, &str); 7] = [
+const BUILTIN: [(&str, &str); 8] = [
+    ("blank", include_str!("../modes/blank.toml")),
     ("practice", include_str!("../modes/practice.toml")),
     ("competitive", include_str!("../modes/competitive.toml")),
     ("casual", include_str!("../modes/casual.toml")),
@@ -52,9 +54,15 @@ pub struct Setting {
     pub default: Value,
     pub min: Option<f64>,
     pub max: Option<f64>,
+    /// An enum's choices; on a number, named values offered beside the field.
     pub options: Vec<Opt>,
-    /// When a change takes effect: live (console), map (next map load) or restart. Settings used in [launch] are
-    /// forced to map (the map itself) or restart, whatever the file says.
+    /// Catalog: more cvars that get the same value (round time on every kind of map).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub also: Vec<String>,
+    /// Catalog: a switch that has to be on for this one to do anything.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub needs: String,
+    /// When a change takes effect: live (console), map (next map load) or restart.
     pub apply: String,
     pub group: String,
     pub help: String,
@@ -64,10 +72,7 @@ pub struct Setting {
 #[derive(Clone, Debug, Serialize)]
 pub struct Launch {
     pub game_alias: String,
-    pub map: String,
-    pub max_players: String,
-    /// "1"/"true" (or a {setting} that gives one): load SharpTimer for this preset (surf timer and HUD).
-    pub sharptimer: String,
+    pub max_players: u16,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -84,10 +89,10 @@ pub struct Mode {
     pub cvars: Vec<(String, String)>,
     pub commands: Vec<String>,
     pub launch: Launch,
-    /// Maps that come with the gamemode: a preset with no playlist of its own uses these.
+    /// Maps that come with it: a preset with no playlist of its own uses these.
     pub playlist: Playlist,
-    /// Written by the gamemode maker (`made_with = "cs2-manager"`), so the maker can open it again.
-    pub made: bool,
+    /// Server settings this kind of game decides itself (cvar or `game_alias`), with the reason shown.
+    pub locked: Vec<(String, String)>,
 }
 
 fn valid_id(s: &str) -> bool {
@@ -138,21 +143,12 @@ fn to_json(v: &toml::Value) -> Value {
     serde_json::to_value(v).unwrap_or(Value::Null)
 }
 
-pub fn parse_mode(text: &str, source: &str, path: Option<PathBuf>) -> Result<Mode, String> {
-    let t: toml::Table = text.parse().map_err(|e: toml::de::Error| e.message().to_string())?;
-    let id = str_of(&t, "id");
-    if !valid_id(&id) {
-        return Err(format!("id {id:?}: lowercase letters, digits, - and _ only"));
-    }
-    let name = str_of(&t, "name");
-    if name.is_empty() || name.len() > 60 {
-        return Err("name is required (at most 60 characters)".into());
-    }
+fn parse_settings(t: &toml::Table) -> Result<Vec<Setting>, String> {
     let mut settings = Vec::new();
     if let Some(st) = t.get("settings").and_then(|v| v.as_table()) {
         for (sid, sv) in st {
             let s = sv.as_table().ok_or(format!("settings.{sid} must be a table"))?;
-            // Setting ids double as cvar names in the catalog and made gamemodes, so up to 64 like a cvar.
+            // Setting ids double as cvar names in the catalog and in older rules, so up to 64 like a cvar.
             if sid.is_empty() || sid.len() > 64 || !sid.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_') {
                 return Err(format!("setting id {sid:?}: lowercase letters, digits and _ only"));
             }
@@ -181,6 +177,8 @@ pub fn parse_mode(text: &str, source: &str, path: Option<PathBuf>) -> Result<Mod
                 min: num("min"),
                 max: num("max"),
                 options,
+                also: s.get("also").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()).unwrap_or_default(),
+                needs: str_of(s, "needs"),
                 apply,
                 group: str_of(s, "group"),
                 help: str_of(s, "help"),
@@ -194,6 +192,20 @@ pub fn parse_mode(text: &str, source: &str, path: Option<PathBuf>) -> Result<Mod
             settings.push(setting);
         }
     }
+    Ok(settings)
+}
+
+pub fn parse_mode(text: &str, source: &str, path: Option<PathBuf>) -> Result<Mode, String> {
+    let t: toml::Table = text.parse().map_err(|e: toml::de::Error| e.message().to_string())?;
+    let id = str_of(&t, "id");
+    if !valid_id(&id) {
+        return Err(format!("id {id:?}: lowercase letters, digits, - and _ only"));
+    }
+    let name = str_of(&t, "name");
+    if name.is_empty() || name.len() > 60 {
+        return Err("name is required (at most 60 characters)".into());
+    }
+    let settings = parse_settings(&t)?;
     let ids: Vec<String> = settings.iter().map(|s| s.id.clone()).collect();
     let known = |tmpl: &str, what: &str| -> Result<(), String> {
         for r in refs(tmpl) {
@@ -239,42 +251,54 @@ pub fn parse_mode(text: &str, source: &str, path: Option<PathBuf>) -> Result<Mod
         }
         known(c, "commands.after")?;
     }
-    let l = t.get("launch").and_then(|v| v.as_table()).ok_or("[launch] is required (game_alias and map)")?;
-    let launch = Launch { game_alias: str_of(l, "game_alias"), map: str_of(l, "map"), max_players: { let m = str_of(l, "max_players"); if m.is_empty() { "10".into() } else { m } }, sharptimer: str_of(l, "sharptimer") };
-    known(&launch.sharptimer, "launch.sharptimer")?;
-    for (what, tmpl) in [("launch.game_alias", &launch.game_alias), ("launch.map", &launch.map), ("launch.max_players", &launch.max_players)] {
-        if tmpl.is_empty() {
-            return Err(format!("{what} is required"));
-        }
-        known(tmpl, what)?;
+    let l = t.get("launch").and_then(|v| v.as_table()).ok_or("[launch] is required (game_alias)")?;
+    // Launch options are plain values; older files name a setting ("{max_players}"), whose default counts then.
+    let defaults: Map<String, Value> = settings.iter().map(|s| (s.id.clone(), s.default.clone())).collect();
+    let launch_text = |k: &str| -> Result<String, String> {
+        let v = l.get(k).map(|v| cvar_text(&to_json(v))).unwrap_or_default();
+        known(&v, &format!("launch.{k}"))?;
+        Ok(subst(&v, &defaults).trim().to_string())
+    };
+    let (game_alias, map, max_players, timer) = (launch_text("game_alias")?, launch_text("map")?, launch_text("max_players")?, launch_text("sharptimer")?);
+    if !GAME_ALIASES.contains(&game_alias.as_str()) {
+        return Err(format!("launch.game_alias {game_alias:?} is not one of {}", GAME_ALIASES.join(", ")));
     }
-    // Settings the launch line depends on cannot apply live.
-    for s in settings.iter_mut() {
-        let r = format!("{{{}}}", s.id);
-        if launch.max_players.contains(&r) {
-            s.apply = "restart".into();
-        } else if launch.map.contains(&r) || launch.game_alias.contains(&r) {
-            s.apply = "map".into();
-        }
+    let max_players = if max_players.is_empty() { 10 } else { max_players.parse::<u16>().ok().filter(|n| (1..=64).contains(n)).ok_or("launch.max_players must be 1 to 64")? };
+    if matches!(timer.as_str(), "1" | "true") && !cvars.iter().any(|(k, _)| k == TIMER) {
+        cvars.push((TIMER.into(), "1".into()));
     }
-    let playlist = match t.get("playlist") {
+    let mut playlist = match t.get("playlist") {
         None => Playlist::default(),
         Some(v) => {
             let p: Playlist = v.clone().try_into().map_err(|e: toml::de::Error| format!("[playlist]: {}", e.message()))?;
             normalize_playlist(&p).map_err(|e| format!("[playlist]: {e}"))?
         }
     };
-    // Maps live in one place, the map list: a map setting's default becomes the list's first map.
-    let mut playlist = playlist;
-    for s in settings.iter_mut().filter(|s| s.kind == "map") {
-        if let Some(m) = s.default.as_str().filter(|m| !m.is_empty()) {
-            starts_on(&mut playlist, m);
+    // Maps live in one place, the map list.
+    for m in settings.iter().filter(|s| s.kind == "map").filter_map(|s| s.default.as_str()).chain([map.as_str()]).filter(|m| !m.is_empty()) {
+        if !valid_map(m) {
+            return Err(format!("map {m:?} is not a map name or Workshop ID"));
         }
-        s.default = json!("");
+        starts_on(&mut playlist, m);
+    }
+    // A setting that only repeats a server setting (older rules made in the manager) is that server setting: its default
+    // becomes the starting point's value. What nothing uses any more goes.
+    for (k, v) in cvars.iter_mut() {
+        if *v == format!("{{{k}}}") && setting_of(k).is_some() {
+            *v = subst(v, &defaults);
+        }
+    }
+    let used: Vec<String> = cvars.iter().map(|(_, v)| v).chain(&commands).flat_map(|t| refs(t)).collect();
+    let settings: Vec<Setting> = settings.into_iter().filter(|s| s.kind != "map" && used.contains(&s.id)).collect();
+    let mut locked = Vec::new();
+    for (k, v) in t.get("locked").and_then(|v| v.as_table()).into_iter().flatten() {
+        if k != "game_alias" && setting_of(k).is_none() {
+            return Err(format!("locked.{k} is not a server setting"));
+        }
+        locked.push((k.clone(), v.as_str().unwrap_or("").to_string()));
     }
     Ok(Mode {
         playlist,
-        made: str_of(&t, "made_with") == MADE_WITH,
         id,
         name,
         version: str_of(&t, "version"),
@@ -285,7 +309,8 @@ pub fn parse_mode(text: &str, source: &str, path: Option<PathBuf>) -> Result<Mod
         settings,
         cvars,
         commands,
-        launch,
+        launch: Launch { game_alias, max_players },
+        locked,
     })
 }
 
@@ -429,7 +454,7 @@ pub struct Plan {
     /// Saved values that had to be adjusted to fit the gamemode (see normalize_saved).
     pub notes: Vec<String>,
     pub playlist: Playlist,
-    /// The map setting was empty, so the server starts on the playlist's first map (a random one when it shuffles).
+    /// The server starts on the playlist's first map (a random one when it shuffles), not on one it was told.
     pub from_playlist: bool,
     /// The preset uses SharpTimer (always loaded when installed; hidden and inactive otherwise).
     pub sharptimer: bool,
@@ -499,71 +524,97 @@ impl Plan {
 pub const ENDLESS_ROUND: [(&str, &str); 4] =
     [("mp_ignore_round_win_conditions", "1"), ("mp_roundtime", "60"), ("mp_roundtime_defuse", "60"), ("mp_roundtime_hostage", "60")];
 
-fn endless_round(cvars: &mut Vec<(String, String)>, overrides: &Map<String, Value>) {
-    if !cvars.iter().any(|(k, v)| k == "cs2m_endless_round" && matches!(v.trim(), "1" | "true")) {
-        return;
+/// The catalog's switch for SharpTimer. Not a cvar: Plan::sharptimer carries it.
+const TIMER: &str = "cs2m_sharptimer";
+
+/// What a versus series needs in any gamemode; it wins over everything, and the editor locks these.
+pub const SERIES: [(&str, &str); 11] = [
+    // The plugin ends the warmup once everyone is in, and runs active.cfg again then: Workshop maps set their own rules.
+    ("mp_warmup_pausetimer", "1"),
+    ("cs2m_no_warmup", "0"),
+    ("cs2m_endless_round", "0"),
+    ("mp_ignore_round_win_conditions", "0"),
+    ("mp_respawn_on_death_ct", "0"),
+    ("mp_respawn_on_death_t", "0"),
+    ("mp_limitteams", "0"),
+    ("mp_autoteambalance", "0"),
+    ("mp_autokick", "0"),
+    ("bot_quota", "0"),
+    ("cs2m_draft", "1"),
+];
+
+fn put(cvars: &mut Vec<(String, String)>, k: &str, v: &str) {
+    match cvars.iter_mut().find(|(n, _)| n == k) {
+        Some(c) => c.1 = v.into(),
+        None => cvars.push((k.into(), v.into())),
     }
-    for (k, v) in ENDLESS_ROUND.into_iter().filter(|(k, _)| !overrides.contains_key(*k)) {
-        match cvars.iter_mut().find(|(n, _)| n == k) {
-            Some(c) => c.1 = v.into(),
-            None => cvars.push((k.into(), v.into())),
-        }
-    }
+}
+
+fn is_on(v: &str) -> bool {
+    matches!(v.trim(), "1" | "true")
 }
 
 pub fn plan(mode: &Mode, preset: &Preset) -> Result<Plan, String> {
     let (values, mut notes) = normalize_saved(mode, &preset.values);
-    // A preset without maps of its own uses the gamemode's.
+    // A preset without maps of its own uses the starting point's.
     let own = if preset.playlist.maps.is_empty() && !mode.playlist.maps.is_empty() { &mode.playlist } else { &preset.playlist };
     let playlist = normalize_playlist(own).unwrap_or_else(|e| {
         notes.push(format!("{e}; the playlist is not used"));
         Playlist::default()
     });
-    for s in &mode.settings {
-        // An empty map means the playlist's first map, so it is fine when there is a playlist.
-        let empty = values.get(&s.id).and_then(Value::as_str) == Some("");
-        if empty && (s.required || s.kind == "map") && !(s.kind == "map" && !playlist.maps.is_empty()) {
-            return Err(if s.kind == "map" { "the map list is empty: add a map under Maps before starting".into() } else { format!("{} is empty: set it in the gamemode before starting", s.label) });
-        }
+    let Some(first) = playlist.maps.first() else {
+        return Err("the map list is empty: add a map under Maps before starting".into());
+    };
+    let map = first.map.clone();
+    let game_alias = preset.game_alias.clone().filter(|a| GAME_ALIASES.contains(&a.as_str()) && !is_locked(mode, "game_alias")).unwrap_or_else(|| mode.launch.game_alias.clone());
+    let mut max_players = preset.max_players.unwrap_or(mode.launch.max_players).clamp(1, 64);
+    if playlist.drafts() {
+        max_players = max_players.max(playlist.team_size as u16 * 2);
     }
-    let sharptimer = matches!(subst(&mode.launch.sharptimer, &values).trim(), "1" | "true");
-    let game_alias = subst(&mode.launch.game_alias, &values);
-    if !GAME_ALIASES.contains(&game_alias.as_str()) {
-        return Err(format!("launch.game_alias {game_alias:?} is not one of {}", GAME_ALIASES.join(", ")));
-    }
-    // The map setting wins when it is set; empty, the server starts on the playlist's first map.
-    let set = subst(&mode.launch.map, &values);
-    let from_playlist = set.is_empty() && !playlist.maps.is_empty();
-    let map = if from_playlist { playlist.maps[0].map.clone() } else { set };
-    if !valid_map(&map) {
-        return Err(format!("map {map:?} is not a map name or Workshop ID"));
-    }
-    let max_players = subst(&mode.launch.max_players, &values).parse::<u16>().ok().filter(|n| (1..=64).contains(n)).ok_or("max players must be 1 to 64")?;
-    let mut cvars: Vec<(String, String)> = mode.cvars.iter().map(|(k, t)| (k.clone(), subst(t, &values))).collect();
-    for (k, v) in &cvars {
-        if !safe_value(v) {
+    let mut cvars: Vec<(String, String)> = Vec::new();
+    for (k, t) in &mode.cvars {
+        let v = subst(t, &values);
+        if !safe_value(&v) {
             return Err(format!("{k}: value {v:?} is not allowed"));
         }
+        cvars.push((k.clone(), v));
     }
-    // The preset's server settings win over the gamemode's cvars of the same name.
-    let (overrides, more) = overrides_saved(&preset.overrides);
-    notes.extend(more);
-    for (k, v) in &overrides {
-        let text = cvar_text(v);
-        match cvars.iter_mut().find(|(n, _)| n == k) {
-            Some(c) => c.1 = text,
-            None => cvars.push((k.clone(), text)),
+    // One setting for several cvars: the starting point may name only the first.
+    for (k, v) in cvars.clone() {
+        for a in setting_of(&k).filter(|s| s.id == k).map(|s| s.also.as_slice()).unwrap_or_default() {
+            if !cvars.iter().any(|(n, _)| n == a) {
+                cvars.push((a.clone(), v.clone()));
+            }
         }
     }
-    endless_round(&mut cvars, &overrides);
+    // The preset's server settings win over the starting point's cvars of the same name.
+    let (mut overrides, more) = overrides_saved(&preset.overrides);
+    overrides.retain(|k, _| !is_locked(mode, k));
+    notes.extend(more);
+    let mut own: Vec<&str> = Vec::new();
+    for (k, v) in &overrides {
+        let text = cvar_text(v);
+        for c in cvars_of(k) {
+            put(&mut cvars, c, &text);
+            own.push(c);
+        }
+    }
     if playlist.drafts() {
-        cvars.retain(|(k, _)| k != "cs2m_draft");
-        cvars.push(("cs2m_draft".into(), "1".into()));
+        for (k, v) in SERIES {
+            put(&mut cvars, k, v);
+        }
+        put(&mut cvars, "cs2m_team_size", &playlist.team_size.to_string());
+        put(&mut cvars, "cs2m_best_of", &playlist.best_of.to_string());
+    } else if cvars.iter().any(|(k, v)| k == "cs2m_endless_round" && is_on(v)) {
+        for (k, v) in ENDLESS_ROUND.into_iter().filter(|(k, _)| !own.contains(k)) {
+            put(&mut cvars, k, v);
+        }
     }
     if playlist.votes() || playlist.drafts() {
-        cvars.retain(|(k, _)| k != "cs2m_vote_seconds");
-        cvars.push(("cs2m_vote_seconds".into(), playlist.vote_seconds.to_string()));
+        put(&mut cvars, "cs2m_vote_seconds", &playlist.vote_seconds.to_string());
     }
+    let sharptimer = cvars.iter().any(|(k, v)| k == TIMER && is_on(v));
+    cvars.retain(|(k, _)| k != TIMER);
     let mut commands: Vec<String> = mode.commands.iter().map(|c| subst(c, &values)).collect();
     for c in &preset.commands {
         if valid_command(c).is_ok() && !is_comment(c) {
@@ -586,14 +637,14 @@ pub fn plan(mode: &Mode, preset: &Preset) -> Result<Plan, String> {
         cvars: if sharptimer { cvars } else { cvars.into_iter().filter(|(k, _)| !k.starts_with("sharptimer_")).collect() },
         notes,
         playlist,
-        from_playlist,
+        from_playlist: true,
         sharptimer,
         resets: Vec::new(),
     })
 }
 
-fn sets_cvar(mode: &Mode, p: &Preset, cvar: &str) -> bool {
-    mode.cvars.iter().any(|(k, _)| k == cvar) || p.overrides.contains_key(cvar) || p.commands.iter().any(|c| c.trim_start().starts_with(cvar))
+fn is_locked(mode: &Mode, id: &str) -> bool {
+    mode.locked.iter().any(|(k, _)| k == id)
 }
 
 /// What a saved change needs: ids per apply level, and the console lines to send right away.
@@ -663,7 +714,10 @@ impl Changes {
                 }
                 None => "restart",
             };
-            self.wait(level, &u.id, u.wait);
+            // Several cvars of one setting wait as one.
+            if !self.waits.iter().any(|w| w.key == u.wait.key && w.restart == (level != "map")) {
+                self.wait(level, &u.id, u.wait);
+            }
         }
         resets
     }
@@ -679,7 +733,9 @@ impl Changes {
                 self.console.extend(DRAFT_LINES.iter().map(|(k, v)| format!("{k} \"{v}\"")));
                 self.console.push("cs2m_draft \"1\"".into());
             }
-            self.console.push(format!("cs2m_vote_seconds \"{}\"", new.vote_seconds));
+            for (k, v) in [("cs2m_vote_seconds", new.vote_seconds), ("cs2m_team_size", new.team_size), ("cs2m_best_of", new.best_of)] {
+                self.console.push(format!("{k} \"{v}\""));
+            }
         } else if old.drafts() {
             self.console.extend(["cs2m_draft \"0\"".into(), "mp_match_end_restart \"0\"".into()]);
         }
@@ -695,8 +751,25 @@ impl Changes {
     }
 }
 
+/// The movement SharpTimer sets on every player command (addons.rs SHARPTIMER_MOVEMENT).
+const TIMER_MOVEMENT: [&str; 4] = ["sv_airaccelerate", "sv_accelerate", "sv_air_max_wishspeed", "sv_friction"];
+
+/// The server setting a cvar belongs to, by its own name or as one of several a setting sets.
+fn setting_of(cvar: &str) -> Option<&'static Setting> {
+    catalog().iter().find(|s| s.id == cvar || s.also.iter().any(|a| a == cvar))
+}
+
+fn id_of(cvar: &str) -> String {
+    setting_of(cvar).map_or_else(|| cvar.to_string(), |s| s.id.clone())
+}
+
+/// The cvars a server setting sets.
+fn cvars_of(id: &str) -> Vec<&'static str> {
+    catalog_setting(id).into_iter().flat_map(|s| std::iter::once(s.id.as_str()).chain(s.also.iter().map(String::as_str))).collect()
+}
+
 fn label_of(mode: &Mode, id: &str) -> String {
-    mode.settings.iter().find(|s| s.id == id).or_else(|| catalog_setting(id)).map_or_else(|| id.to_string(), |s| s.label.clone())
+    mode.settings.iter().find(|s| s.id == id).or_else(|| setting_of(id)).map_or_else(|| id.to_string(), |s| s.label.clone())
 }
 
 fn first_word(line: &str) -> &str {
@@ -707,66 +780,16 @@ fn command_wait(line: &str) -> Wait {
     Wait { key: format!("c:{line}"), label: format!("removed line: {line}"), was: line.into(), ..Default::default() }
 }
 
-/// Everything an edit of a gamemode changes: settings (by their apply level), server settings (live), console lines
-/// (new ones run at once) and the playlist (used at once). Call `settle` after it.
+/// Everything an edit of a gamemode changes (plan_changes). Nothing when either cannot run: there is no server to tell.
 pub fn preset_changes(mode: &Mode, old: &Preset, new: &Preset) -> Changes {
-    let nv = normalize_saved(mode, &new.values).0;
-    let mut c = changes(mode, &normalize_saved(mode, &old.values).0, &nv);
-    let (oo, no) = (overrides_saved(&old.overrides).0, overrides_saved(&new.overrides).0);
-    // What the server runs before and after: a removed override goes back to it, and Endless round's cvars follow it.
-    let (op, np) = (plan(mode, old).ok(), plan(mode, new).ok());
-    let planned = |p: &Option<Plan>, k: &str| p.as_ref().and_then(|p| p.cvars.iter().find(|(n, _)| n == k).map(|(_, v)| v.clone()));
-    let mut keys: Vec<&String> = oo.keys().chain(no.keys()).collect();
-    keys.sort();
-    keys.dedup();
-    for k in keys {
-        if oo.get(k) == no.get(k) {
-            continue;
-        }
-        // A removed override goes back to the gamemode's value, or without one to the server's default (settle).
-        let val = match no.get(k) {
-            Some(v) => cvar_text(v),
-            None => match planned(&np, k).or_else(|| mode.cvars.iter().find(|(n, _)| n == k).map(|(_, t)| subst(t, &nv))) {
-                Some(v) => v,
-                None => {
-                    c.unset(k, k, Wait { key: format!("o:{k}"), label: label_of(mode, k), was: oo.get(k).map(cvar_text).unwrap_or_default(), ..Default::default() });
-                    continue;
-                }
-            },
-        };
-        c.live.push(k.clone());
-        c.done.push(format!("o:{k}"));
-        c.console.push(format!("{k} \"{val}\""));
+    match (plan(mode, old), plan(mode, new)) {
+        (Ok(o), Ok(n)) => plan_changes(mode, &o, &n),
+        _ => Changes::default(),
     }
-    for (k, _) in ENDLESS_ROUND.into_iter().filter(|(k, _)| !oo.contains_key(*k) && !no.contains_key(*k)) {
-        let (was, now) = (planned(&op, k), planned(&np, k));
-        if was == now {
-            continue;
-        }
-        match now {
-            Some(v) => {
-                c.live.push(k.into());
-                c.done.push(format!("o:{k}"));
-                c.console.push(format!("{k} \"{v}\""));
-            }
-            None => c.unset(k, k, Wait { key: format!("o:{k}"), label: label_of(mode, k), was: was.unwrap_or_default(), ..Default::default() }),
-        }
-    }
-    let added: Vec<String> = new.commands.iter().filter(|l| !is_comment(l) && !old.commands.contains(l) && valid_command(l).is_ok()).cloned().collect();
-    if !added.is_empty() {
-        c.live.push("commands".into());
-        c.done.extend(added.iter().map(|l| format!("c:{}", l.trim())));
-        c.console.extend(added);
-    }
-    for l in old.commands.iter().filter(|l| !is_comment(l) && !new.commands.contains(l)) {
-        c.unset("commands", first_word(l), command_wait(l.trim()));
-    }
-    c.playlist(&old.playlist, &new.playlist, sets_cvar(mode, new, "mp_match_restart_delay"));
-    c
 }
 
-/// What an edit of the rules under a running gamemode changes, from the plan the server runs to the new one. `mode` is
-/// the new rules. Call `settle` after it.
+/// What changes from the plan the server runs to the new one: settings (by when they take effect), console lines (new
+/// ones run at once) and the playlist (used at once). `mode` is the new plan's starting point. Call `settle` after it.
 pub fn plan_changes(mode: &Mode, old: &Plan, new: &Plan) -> Changes {
     let mut c = Changes::default();
     let find = |p: &Plan, k: &str| p.cvars.iter().find(|(n, _)| n == k).map(|(_, v)| v.clone());
@@ -778,17 +801,18 @@ pub fn plan_changes(mode: &Mode, old: &Plan, new: &Plan) -> Changes {
         }
         let r = mode.cvars.iter().find(|(n, _)| n == k).map(|(_, t)| refs(t)).unwrap_or_default();
         let level = |l: &str| mode.settings.iter().any(|s| s.apply == l && r.contains(&s.id));
-        // The same key a gamemode edit uses for this setting.
-        let id = if r.len() == 1 { r[0].clone() } else { k.clone() };
+        let id = if r.len() == 1 { r[0].clone() } else { id_of(k) };
         let key = if r.len() == 1 { format!("s:{id}") } else { format!("o:{id}") };
-        if level("restart") || level("map") {
+        // SharpTimer sets the movement itself and takes new values when a map loads.
+        let timer = new.sharptimer && old.sharptimer && TIMER_MOVEMENT.contains(&k.as_str());
+        if level("restart") || level("map") || timer {
             let l = if level("restart") { "restart" } else { "map" };
             c.wait(l, &id, Wait { key, label: label_of(mode, &id), was: was.unwrap_or_default(), now: v.clone(), ..Default::default() });
         } else {
             if !c.live.contains(&id) {
                 c.live.push(id);
             }
-            c.done.extend([key, format!("o:{k}")]);
+            c.done.extend([key, format!("o:{}", id_of(k))]);
             if !k.starts_with("sharptimer_") {
                 c.console.push(cvar_line(k, v));
             }
@@ -796,7 +820,8 @@ pub fn plan_changes(mode: &Mode, old: &Plan, new: &Plan) -> Changes {
     }
     for (k, v) in &old.cvars {
         if find(new, k).is_none() && !PLAYLIST_CVARS.contains(&k.as_str()) && !k.starts_with("sharptimer_") {
-            c.unset(k, k, Wait { key: format!("o:{k}"), label: label_of(mode, k), was: v.clone(), ..Default::default() });
+            let id = id_of(k);
+            c.unset(&id, k, Wait { key: format!("o:{id}"), label: label_of(mode, k), was: v.clone(), ..Default::default() });
         }
     }
     let added: Vec<String> = new.commands.iter().filter(|l| !old.commands.contains(l)).cloned().collect();
@@ -815,54 +840,10 @@ pub fn plan_changes(mode: &Mode, old: &Plan, new: &Plan) -> Changes {
         c.wait("restart", "max_players", Wait { key: "s:max_players".into(), label: "Max players".into(), was: old.max_players.to_string(), now: new.max_players.to_string(), ..Default::default() });
     }
     if old.sharptimer != new.sharptimer {
-        c.wait("map", "sharptimer", Wait { key: "s:sharptimer".into(), label: "SharpTimer".into(), was: old.sharptimer.to_string(), now: new.sharptimer.to_string(), ..Default::default() });
+        c.live.push(TIMER.into());   // shown or hidden at once (servers.rs send_sharptimer)
     }
     let own = new.cvars.iter().any(|(k, _)| k == "mp_match_restart_delay") || new.commands.iter().any(|l| l.starts_with("mp_match_restart_delay"));
     c.playlist(&old.playlist, &new.playlist, own);
-    c
-}
-
-/// After an edit of its rules, a gamemode's values that were just the rules' defaults follow the new defaults, and so
-/// does a map list that was the rules' own. What was changed in the gamemode stays.
-pub fn follow_rules(old: &Mode, new: &Mode, p: &mut Preset) -> bool {
-    let before = p.clone();
-    p.values = normalize_saved(old, &p.values).0;
-    let (od, nd) = (normalize_saved(old, &Map::new()).0, normalize_saved(new, &Map::new()).0);
-    for s in new.settings.iter().filter(|s| s.kind != "map") {
-        if od.contains_key(&s.id) && p.values.get(&s.id) == od.get(&s.id) {
-            p.values.insert(s.id.clone(), nd[&s.id].clone());
-        }
-    }
-    p.values = normalize_saved(new, &p.values).0;
-    if p.playlist == old.playlist && !new.playlist.maps.is_empty() {
-        p.playlist = new.playlist.clone();
-    }
-    fill_playlist(p, new);
-    before.values != p.values || before.playlist != p.playlist
-}
-
-pub fn changes(mode: &Mode, old: &Map<String, Value>, new: &Map<String, Value>) -> Changes {
-    let mut c = Changes::default();
-    let mut live_ids = Vec::new();
-    for s in &mode.settings {
-        if old.get(&s.id) == new.get(&s.id) {
-            continue;
-        }
-        let key = format!("s:{}", s.id);
-        if s.apply == "live" {
-            c.live.push(s.id.clone());
-            live_ids.push(s.id.clone());
-            c.done.push(key);
-        } else {
-            let text = |v: &Map<String, Value>| v.get(&s.id).map(cvar_text).unwrap_or_default();
-            c.wait(&s.apply, &s.id, Wait { key, label: s.label.clone(), was: text(old), now: text(new), ..Default::default() });
-        }
-    }
-    for (k, t) in &mode.cvars {
-        if refs(t).iter().any(|r| live_ids.contains(r)) {
-            c.console.push(cvar_line(k, &subst(t, new)));
-        }
-    }
     c
 }
 
@@ -891,119 +872,9 @@ pub fn user_modes_dir(data_dir: &Path) -> PathBuf {
     data_dir.join("modes")
 }
 
-// ------------------------------------------------------------------ gamemode maker
-
-const MADE_WITH: &str = "cs2-manager";
-
-/// What the gamemode maker sends: a whole gamemode built from catalog settings. Each picked setting becomes a setting
-/// of the gamemode (its value is the default, so presets can still change it) and a `cvar = "{cvar}"` line.
-#[derive(Clone, Debug, Default, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-pub struct ModeDraft {
-    pub name: String,
-    pub description: String,
-    pub game_alias: String,
-    /// Default map: a map name or Workshop ID; empty = the playlist's first map.
-    pub map: String,
-    pub max_players: u16,
-    pub sharptimer: bool,
-    /// Catalog setting id (= cvar) -> value.
-    pub settings: Map<String, Value>,
-    /// Console lines run after the cvars (`//` comments allowed).
-    pub commands: Vec<String>,
-    pub playlist: Playlist,
-}
-
-fn toml_of(v: &Value) -> toml::Value {
-    match v {
-        Value::Bool(b) => toml::Value::Boolean(*b),
-        Value::Number(n) => n.as_i64().map(toml::Value::Integer).unwrap_or_else(|| toml::Value::Float(n.as_f64().unwrap_or(0.0))),
-        other => toml::Value::String(other.as_str().map(str::to_string).unwrap_or_else(|| other.to_string())),
-    }
-}
-
-/// The mode.toml for a draft, checked by parsing it back. Errors name the field.
-pub fn draft_toml(id: &str, d: &ModeDraft) -> Result<String, String> {
-    use toml::{Table, Value as T};
-    if !valid_id(id) {
-        return Err(format!("id {id:?}: lowercase letters, digits, - and _ only"));
-    }
-    if !valid_name(&d.name) {
-        return Err("name: 1 to 60 characters".into());
-    }
-    if d.description.len() > 500 || d.description.chars().any(|c| c.is_control() && c != '\n') {
-        return Err("description: at most 500 characters".into());
-    }
-    if !GAME_ALIASES.contains(&d.game_alias.as_str()) {
-        return Err(format!("game type must be one of {}", GAME_ALIASES.join(", ")));
-    }
-    if !(1..=64).contains(&d.max_players) {
-        return Err("max players: 1 to 64".into());
-    }
-    let playlist = normalize_playlist(&d.playlist)?;
-    let map = d.map.trim();
-    if map.is_empty() && playlist.maps.is_empty() {
-        return Err("add at least one map".into());
-    }
-    if !map.is_empty() && !valid_map(map) {
-        return Err(format!("map {map:?} is not a map name or Workshop ID"));
-    }
-    let commands = normalize_commands(&d.commands.iter().map(|c| json!(c)).collect::<Vec<_>>())?;
-
-    let mut t = Table::new();
-    t.insert("id".into(), T::String(id.into()));
-    t.insert("name".into(), T::String(d.name.trim().into()));
-    t.insert("description".into(), T::String(d.description.trim().into()));
-    t.insert("made_with".into(), T::String(MADE_WITH.into()));
-    let mut settings = Table::new();
-    let mut st = |id: &str, f: Vec<(&str, T)>| {
-        settings.insert(id.into(), T::Table(f.into_iter().map(|(k, v)| (k.to_string(), v)).collect()));
-    };
-    st("map", vec![("label", T::String("Map".into())), ("type", T::String("map".into())), ("default", T::String(map.into())), ("apply", T::String("map".into())), ("group", T::String("Map and players".into())), ("help", T::String("Empty: the playlist's first map.".into()))]);
-    st("max_players", vec![("label", T::String("Max players".into())), ("type", T::String("int".into())), ("min", T::Integer(1)), ("max", T::Integer(64)), ("default", T::Integer(d.max_players as i64)), ("apply", T::String("restart".into())), ("group", T::String("Map and players".into()))]);
-    let mut cvars = Table::new();
-    let mut keys: Vec<&String> = d.settings.keys().collect();
-    keys.sort_by_key(|k| catalog().iter().position(|c| &c.id == *k).unwrap_or(usize::MAX));
-    for k in keys {
-        let c = catalog_setting(k).ok_or_else(|| format!("{k} is not one of the server settings the manager knows; add it as a command line instead"))?;
-        let v = check(c, &d.settings[k]).map_err(|e| format!("{}: {e}", c.label))?;
-        let mut f = vec![("label", T::String(c.label.clone())), ("type", T::String(c.kind.clone()))];
-        if let Some(m) = c.min { f.push(("min", toml_of(&json!(m)))); }
-        if let Some(m) = c.max { f.push(("max", toml_of(&json!(m)))); }
-        if !c.options.is_empty() {
-            f.push(("options", T::Array(c.options.iter().map(|o| T::Table([("label".to_string(), T::String(o.label.clone())), ("value".to_string(), toml_of(&o.value))].into_iter().collect())).collect())));
-        }
-        f.push(("default", toml_of(&v)));
-        f.push(("apply", T::String(c.apply.clone())));
-        if !c.group.is_empty() { f.push(("group", T::String(c.group.clone()))); }
-        if !c.help.is_empty() { f.push(("help", T::String(c.help.clone()))); }
-        st(k, f);
-        cvars.insert(k.clone(), T::String(format!("{{{k}}}")));
-    }
-    t.insert("settings".into(), T::Table(settings));
-    t.insert("cvars".into(), T::Table(cvars));
-    let lines: Vec<T> = commands.iter().filter(|c| !is_comment(c)).map(|c| T::String(c.clone())).collect();
-    if !lines.is_empty() {
-        t.insert("commands".into(), T::Table([("after".to_string(), T::Array(lines))].into_iter().collect()));
-    }
-    let mut launch = Table::new();
-    launch.insert("game_alias".into(), T::String(d.game_alias.clone()));
-    launch.insert("map".into(), T::String("{map}".into()));
-    launch.insert("max_players".into(), T::String("{max_players}".into()));
-    launch.insert("sharptimer".into(), T::String(if d.sharptimer { "1" } else { "" }.into()));
-    t.insert("launch".into(), T::Table(launch));
-    if !playlist.maps.is_empty() {
-        let p = toml::Value::try_from(&playlist).map_err(|e| e.to_string())?;
-        t.insert("playlist".into(), p);
-    }
-    let text = format!("# Made with CS2 Manager's gamemode maker: edit it there (Gamemodes tab). This file is replaced on save.\n{}", toml::to_string(&t).map_err(|e| e.to_string())?);
-    parse_mode(&text, "user", None).map_err(|e| format!("could not build the gamemode: {e}"))?;
-    Ok(text)
-}
-
 // ------------------------------------------------------------------ presets
 
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Preset {
     pub id: String,
@@ -1011,7 +882,12 @@ pub struct Preset {
     pub mode: String,
     #[serde(default)]
     pub values: Map<String, Value>,
-    /// Server settings from the catalog (cvar -> value), set after the gamemode's cvars, so they win.
+    /// None: the starting point's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub game_alias: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_players: Option<u16>,
+    /// Server settings from the catalog (cvar -> value) that differ from the starting point's.
     #[serde(default)]
     pub overrides: Map<String, Value>,
     /// The preset's own console lines, run after the gamemode's commands. `//` lines are comments.
@@ -1054,10 +930,13 @@ pub struct Playlist {
     pub draft: bool,
     /// How long that vote runs (or a draft pick may take), in seconds.
     pub vote_seconds: u32,
+    /// The series: players per team (1 to 5) and best of 1, 3 or 5 maps.
+    pub team_size: u32,
+    pub best_of: u32,
 }
 
 /// Plugin cvars that follow the playlist, not a setting of their own.
-const PLAYLIST_CVARS: [&str; 2] = ["cs2m_vote_seconds", "cs2m_draft"];
+const PLAYLIST_CVARS: [&str; 4] = ["cs2m_vote_seconds", "cs2m_draft", "cs2m_team_size", "cs2m_best_of"];
 
 /// Maps a draft needs in the list: what a best of 3 picks. A best of 5 needs 6; the plugin and the UI say so.
 pub const DRAFT_MAPS: usize = 4;
@@ -1068,7 +947,7 @@ pub const DRAFT_LINES: [(&str, &str); 3] = [("mp_endmatch_votenextmap", "0"), ("
 /// Unless it says otherwise, a playlist has the players vote for the next map when a match ends.
 impl Default for Playlist {
     fn default() -> Self {
-        Playlist { maps: vec![], shuffle: false, minutes: 0, match_end: true, vote: true, draft: false, vote_seconds: 25 }
+        Playlist { maps: vec![], shuffle: false, minutes: 0, match_end: true, vote: true, draft: false, vote_seconds: 25, team_size: 1, best_of: 3 }
     }
 }
 
@@ -1099,10 +978,15 @@ pub fn moved_settings(overrides: &mut Map<String, Value>, pl: &mut Playlist) -> 
 
 // ------------------------------------------------------------------ server settings, commands, playlist
 
-/// The server settings any preset can add (catalog.toml). The setting id is the cvar.
+/// The server settings every preset has (catalog.toml). The setting id is the cvar.
 pub fn catalog() -> &'static [Setting] {
     static C: std::sync::OnceLock<Vec<Setting>> = std::sync::OnceLock::new();
-    C.get_or_init(|| parse_mode(include_str!("../catalog.toml"), "builtin", None).unwrap_or_else(|e| panic!("catalog.toml: {e}")).settings)
+    C.get_or_init(|| include_str!("../catalog.toml").parse::<toml::Table>().map_err(|e| e.to_string()).and_then(|t| parse_settings(&t)).unwrap_or_else(|e| panic!("catalog.toml: {e}")))
+}
+
+/// Something set_extras takes in `overrides`.
+pub fn is_setting(k: &str) -> bool {
+    catalog_setting(k).is_some() || matches!(k, "mp_roundtime_defuse" | "mp_timelimit" | "cs2m_vote_seconds")
 }
 
 fn catalog_setting(cvar: &str) -> Option<&'static Setting> {
@@ -1212,9 +1096,13 @@ pub fn normalize_playlist(p: &Playlist) -> Result<Playlist, String> {
     if !(10..=120).contains(&p.vote_seconds) {
         return Err("the map vote runs 10 to 120 seconds".into());
     }
-    // An empty list gets the rules' maps.
-    if p.draft && (1..DRAFT_MAPS).contains(&p.maps.len()) {
-        return Err(format!("the teams picking the maps needs at least {DRAFT_MAPS} maps in the list"));
+    if !(1..=5).contains(&p.team_size) || ![1, 3, 5].contains(&p.best_of) {
+        return Err("a series is 1 to 5 players per team, best of 1, 3 or 5".into());
+    }
+    // The teams pick one map more than can be needed. An empty list gets the starting point's maps.
+    let need = DRAFT_MAPS.max(if p.best_of == 5 { 6 } else { 0 });
+    if p.draft && (1..need).contains(&p.maps.len()) {
+        return Err(format!("the teams picking the maps needs at least {need} maps in the list"));
     }
     let mut maps = Vec::new();
     for m in &p.maps {
@@ -1266,55 +1154,108 @@ fn starts_on(pl: &mut Playlist, map: &str) {
     pl.maps.insert(0, e);
 }
 
-/// The map list is the one place for a gamemode's maps: a map saved in a map setting (older versions, or an API call)
-/// moves to the front of the list, and a gamemode with no maps gets its rules' (Prophunt's five), so the editor shows
-/// its own list and nothing falls back silently. Returns true when it changed anything.
-pub fn fill_playlist(p: &mut Preset, mode: &Mode) -> bool {
-    let taken = moved_settings(&mut p.overrides, &mut p.playlist);
-    let mut moved = false;
-    for s in mode.settings.iter().filter(|s| s.kind == "map") {
-        let Some(v) = p.values.get_mut(&s.id) else { continue };
-        if let Some(m) = v.as_str().map(str::to_string).filter(|m| !m.is_empty() && valid_map(m)) {
-            starts_on(&mut p.playlist, &m);
-            *v = json!("");
-            moved = true;
-        }
-    }
-    if moved {
-        return true;
-    }
-    if p.playlist.maps.is_empty() && !mode.playlist.maps.is_empty() {
-        p.playlist = mode.playlist.clone();
-        return true;
-    }
-    taken
-}
+/// Settings the starting points had of their own before they were server settings.
+const MOVED: [(&str, &str); 28] = [
+    ("bots", "bot_quota"),
+    ("max_rounds", "mp_maxrounds"),
+    ("overtime", "mp_overtime_enable"),
+    ("round_time", "mp_roundtime"),
+    ("freeze_time", "mp_freezetime"),
+    ("trail", "sv_grenade_trajectory_prac_trailtime"),
+    ("pip_preview", "sv_grenade_trajectory_prac_pipreview"),
+    ("infinite_ammo", "sv_infinite_ammo"),
+    ("buy_anywhere", "mp_buy_anywhere"),
+    ("difficulty", "sv_airaccelerate"),
+    ("movement", "sv_airaccelerate"),
+    ("autobhop", "sv_autobunnyhopping"),
+    ("train_hits", "cs2m_train_hits"),
+    ("train_radius", "cs2m_train_radius"),
+    ("train_flash_blind", "cs2m_train_flash_blind"),
+    ("train_trail", "cs2m_train_trail"),
+    ("train_mode", "cs2m_train_mode"),
+    ("train_mode_jumps", "cs2m_train_mode_jumps"),
+    ("train_mode_boosts", "cs2m_train_mode_boosts"),
+    ("train_mode_wallbangs", "cs2m_train_mode_wallbangs"),
+    ("train_miss_resets", "cs2m_train_miss_resets"),
+    ("normal_movement", "cs2m_normal_movement"),
+    ("sharptimer", TIMER),
+    ("st_timer", "sharptimer_enable_timer_hud"),
+    ("st_speed", "sharptimer_enable_velocity_hud"),
+    ("st_keys", "sharptimer_enable_keys_hud"),
+    ("st_sync", "sharptimer_enable_strafesync_hud"),
+    ("st_mapinfo", "sharptimer_enable_map_name_hud"),
+];
 
-/// fill_playlist for a whole list (presets.json at startup), and saved server settings in today's form.
-pub fn fill_playlists(list: &mut [Preset], modes: &[Mode]) -> bool {
-    let mut changed = false;
-    for p in list.iter_mut() {
-        // Values saved in an older form (true/false for a setting that is now a choice) in today's form, so the
-        // editor shows them; ones that do not fit any more stay as they are (left out when planning, with a note).
-        for (k, v) in p.overrides.iter_mut() {
-            if let Some(Ok(x)) = catalog_setting(k).map(|s| check(s, v)) {
-                if x != *v {
-                    *v = x;
-                    changed = true;
+/// Server settings that belong to the whole server now (servers.rs), not to a gamemode.
+pub const SERVER_WIDE: [&str; 4] = ["hostname", "sv_password", "sv_visiblemaxplayers", "sv_hibernate_when_empty"];
+
+/// Brings a gamemode into today's form: settings saved under an older name become server settings, a map saved in a map
+/// setting goes to the front of the map list, an empty list gets the starting point's maps, and what only repeats the
+/// starting point is left out, so the gamemode follows it. Returns true when it changed anything.
+pub fn tidy(p: &mut Preset, mode: &Mode) -> bool {
+    let before = p.clone();
+    moved_settings(&mut p.overrides, &mut p.playlist);
+    let old: Vec<String> = p.values.keys().filter(|k| !mode.settings.iter().any(|s| s.id == **k)).cloned().collect();
+    for k in old {
+        let Some(v) = p.values.remove(&k) else { continue };
+        let n = v.as_u64().and_then(|n| u32::try_from(n).ok());
+        match k.as_str() {
+            "map" => {
+                if let Some(m) = v.as_str().map(str::trim).filter(|m| valid_map(m)) {
+                    starts_on(&mut p.playlist, m);
+                }
+            }
+            "max_players" => p.max_players = p.max_players.or(n.filter(|n| (1..=64).contains(n)).map(|n| n as u16)),
+            "team_size" => p.playlist.team_size = n.filter(|n| (1..=5).contains(n)).unwrap_or(1),
+            "best_of" => p.playlist.best_of = n.filter(|n| matches!(n, 1 | 3 | 5)).unwrap_or(3),
+            _ => {
+                let id = MOVED.iter().find(|(o, _)| *o == k).map_or(k.as_str(), |(_, id)| id);
+                // At its default and not set by the starting point: it was saved only because every value was.
+                let set = |s: &Setting| check(s, &v).is_ok_and(|v| v != s.default) || mode.cvars.iter().any(|(c, _)| c == id);
+                if catalog_setting(id).is_some_and(|s| check(s, &v).is_ok() && set(s)) {
+                    p.overrides.entry(id.to_string()).or_insert(v);
                 }
             }
         }
-        if let Some(m) = modes.iter().find(|m| m.id == p.mode) {
-            changed |= fill_playlist(p, m);
+    }
+    // Round time was two settings; most maps are bomb maps.
+    if let Some(v) = p.overrides.remove("mp_roundtime_defuse") {
+        p.overrides.insert("mp_roundtime".into(), v);
+    }
+    let mut keep = Map::new();
+    for (k, v) in std::mem::take(&mut p.overrides) {
+        let Some(s) = catalog_setting(&k).filter(|_| !is_locked(mode, &k)) else { continue };
+        // Saved in an older form (true/false for what is a choice now); one that does not fit stays (plan leaves it out, with a note).
+        let v = check(s, &v).unwrap_or(v);
+        let base = mode.cvars.iter().find(|(c, _)| *c == k).map(|(_, t)| t.clone());
+        if base != Some(cvar_text(&v)) {
+            keep.insert(k, v);
         }
-        // A setting that no longer exists cannot be shown or cleared in the editor, and saving would refuse it.
-        let n = p.overrides.len();
-        changed |= moved_settings(&mut p.overrides, &mut p.playlist);
-        p.overrides.retain(|k, _| catalog_setting(k).is_some());
-        changed |= p.overrides.len() != n;
+    }
+    p.overrides = keep;
+    p.max_players = p.max_players.filter(|n| *n != mode.launch.max_players);
+    p.game_alias = p.game_alias.take().filter(|a| *a != mode.launch.game_alias && !is_locked(mode, "game_alias"));
+    if p.playlist.maps.is_empty() && !mode.playlist.maps.is_empty() {
+        p.playlist = Playlist { team_size: p.playlist.team_size, best_of: p.playlist.best_of, ..mode.playlist.clone() };
+    }
+    // A best of 5 needs more maps than an older version asked for.
+    if p.playlist.draft && p.playlist.best_of == 5 && p.playlist.maps.len() < 6 {
+        p.playlist.best_of = 3;
+    }
+    *p != before
+}
+
+/// tidy for a whole list (presets.json at startup).
+pub fn tidy_all(list: &mut [Preset], modes: &[Mode]) -> bool {
+    let mut changed = false;
+    for p in list.iter_mut() {
+        if let Some(m) = modes.iter().find(|m| m.id == p.mode) {
+            changed |= tidy(p, m);
+        }
     }
     changed
 }
+
 /// The gamemodes a new install starts with, snapshotted with scripts/snapshot-defaults.sh into
 /// defaults/gamemodes.json. Practice starts on the profile's old map when there is one; settings the catalog no
 /// longer knows are left out.
@@ -1324,8 +1265,8 @@ pub fn starter_presets(legacy_map: &str, now: u64) -> Vec<Preset> {
         p.created = now;
         p.last_used = 0;
         p.overrides.retain(|k, v| catalog_setting(k).is_some_and(|s| check(s, v).is_ok()));
-        if p.id == "practice" && valid_map(legacy_map) && !is_workshop(legacy_map) && p.values.contains_key("map") {
-            p.values.insert("map".into(), json!(legacy_map));
+        if p.id == "practice" && valid_map(legacy_map) && !is_workshop(legacy_map) {
+            starts_on(&mut p.playlist, legacy_map);
         }
     }
     list
@@ -1456,37 +1397,24 @@ mod tests {
     use super::*;
 
     #[test]
-    fn made_gamemode_round_trips() {
-        let d: ModeDraft = serde_json::from_value(json!({
-            "name": "Gun game lite", "description": "Test", "gameAlias": "deathmatch", "map": "", "maxPlayers": 12, "sharptimer": false,
-            "settings": { "cs2m_godmode": true, "sv_gravity": 400, "mp_death_drop_gun": 0, "mp_t_default_primary": "weapon_ak47" },
-            "commands": ["// a comment", "mp_teamname_1 \"Blue team\""],
-            "playlist": { "maps": [{ "map": "de_inferno" }, { "map": "3070321829", "title": "surf_beginner" }], "shuffle": true },
-        })).unwrap();
-        let text = draft_toml("gun-game-lite", &d).unwrap();
-        let m = parse_mode(&text, "user", None).unwrap();
-        assert!(m.made);
-        assert_eq!(m.playlist.maps.len(), 2);
-        assert!(m.playlist.shuffle);
-        assert_eq!(m.settings.iter().find(|s| s.id == "sv_gravity").unwrap().default, json!(400.0));
-        let p = Preset { id: "p".into(), name: "P".into(), mode: m.id.clone(), ..Default::default() };
+    fn rules_made_before_server_settings_still_load() {
+        // What the old rules editor wrote: every server setting a setting of its own, launch options as {settings}.
+        let text = "id = \"dm\"\nname = \"Headshot DM\"\nmade_with = \"cs2-manager\"\n\
+[settings.map]\ntype = \"map\"\ndefault = \"de_nuke\"\n[settings.max_players]\ntype = \"int\"\nmin = 1\nmax = 64\ndefault = 12\n\
+[settings.sv_gravity]\ntype = \"float\"\ndefault = 400.0\napply = \"live\"\n[settings.mp_roundtime_defuse]\ntype = \"float\"\ndefault = 3\n\
+[settings.knives]\ntype = \"bool\"\ndefault = true\napply = \"live\"\n\
+[cvars]\nsv_gravity = \"{sv_gravity}\"\nmp_roundtime_defuse = \"{mp_roundtime_defuse}\"\nmp_some_knives = \"{knives}\"\n\
+[launch]\ngame_alias = \"deathmatch\"\nmap = \"{map}\"\nmax_players = \"{max_players}\"\nsharptimer = \"1\"\n";
+        let m = parse_mode(text, "user", None).unwrap();
+        assert_eq!(m.settings.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(), ["knives"], "only what is not a server setting stays its own");
+        assert_eq!((m.launch.max_players, m.launch.game_alias.as_str(), m.playlist.maps[0].map.as_str()), (12, "deathmatch", "de_nuke"));
+        let mut p = preset("dm", json!({ "map": "", "max_players": 20, "sv_gravity": 300.0, "knives": false, "mp_roundtime_defuse": 3 }));
+        assert!(tidy(&mut p, &m));
+        assert_eq!((p.max_players, p.overrides.get("sv_gravity"), p.values.len()), (Some(20), Some(&json!(300.0)), 1));
         let plan = plan(&m, &p).unwrap();
-        assert_eq!(plan.map, "de_inferno");
-        assert!(plan.from_playlist);
-        assert_eq!(plan.max_players, 12);
-        assert_eq!(plan.game_alias, "deathmatch");
         let cfg = plan.cfg();
-        for line in ["cs2m_godmode \"1\"", "sv_gravity \"400\"", "mp_death_drop_gun \"0\"", "mp_t_default_primary \"weapon_ak47\"", "mp_teamname_1 \"Blue team\""] {
-            assert!(cfg.contains(line), "{line} missing from\n{cfg}");
-        }
-        assert!(!cfg.contains("a comment"));
-        // Unknown settings, bad values and a missing map are refused.
-        let bad = |f: &dyn Fn(&mut ModeDraft)| { let mut x = d.clone(); f(&mut x); draft_toml("x", &x).unwrap_err() };
-        assert!(bad(&|x| { x.settings.insert("not_a_cvar".into(), json!(1)); }).contains("not one of"));
-        assert!(bad(&|x| { x.settings.insert("sv_gravity".into(), json!(99999)); }).contains("Gravity"));
-        assert!(bad(&|x| { x.playlist.maps.clear(); }).contains("add at least one map"));
-        assert!(bad(&|x| { x.commands = vec!["say hi; quit".into()]; }).contains("one command per line"));
-        assert!(bad(&|x| { x.game_alias = "zombies".into(); }).contains("game type"));
+        assert!(plan.sharptimer && cfg.contains("sv_gravity \"300\"") && cfg.contains("mp_some_knives \"0\"") && cfg.contains("mp_roundtime_defuse \"3\""), "{cfg}");
+        assert!(!cfg.contains("cs2m_sharptimer"), "the timer switch is not a cvar");
     }
 
     fn modes() -> Vec<Mode> {
@@ -1499,6 +1427,11 @@ mod tests {
     }
     fn preset(mode: &str, v: Value) -> Preset {
         Preset { id: "p".into(), name: "P".into(), mode: mode.into(), values: v.as_object().unwrap().clone(), ..Default::default() }
+    }
+    /// A gamemode on `mode` with maps and server settings.
+    fn game(mode: &str, maps: &[&str], set: Value) -> Preset {
+        let maps = maps.iter().map(|m| PlaylistMap { map: m.to_string(), title: String::new() }).collect();
+        Preset { overrides: normalize_overrides(set.as_object().unwrap()).unwrap(), playlist: Playlist { maps, ..Default::default() }, ..preset(mode, json!({})) }
     }
 
     #[test]
@@ -1522,7 +1455,7 @@ mod tests {
             Preset { id: "ph".into(), name: "Prophunt".into(), mode: "prophunt".into(), ..Default::default() },
             Preset { playlist: Playlist { maps: vec![PlaylistMap { map: "3070321829".into(), title: "surf_beginner".into() }], ..Default::default() }, id: "surf".into(), name: "Surf".into(), mode: "surf".into(), ..Default::default() },
         ];
-        assert!(fill_playlists(&mut list, &modes));
+        assert!(tidy_all(&mut list, &modes));
         assert_eq!(list[0].playlist.maps.len(), 5, "Prophunt's own list is the rules' five maps");
         assert!(list[0].playlist.match_end && list[0].playlist.vote);
         assert_eq!(list[1].playlist.maps.len(), 1, "a gamemode with its own maps keeps them");
@@ -1530,12 +1463,12 @@ mod tests {
         let maps = |p: &Preset| p.playlist.maps.iter().map(|m| m.map.clone()).collect::<Vec<_>>();
         let mut old = vec![preset("practice", json!({ "map": "de_nuke" })), preset("practice", json!({ "map": "de_nuke" })), preset("competitive", json!({}))];
         old[1].playlist.maps = ["de_mirage", "de_nuke"].map(|m| PlaylistMap { map: m.into(), title: "".into() }).to_vec();
-        assert!(fill_playlists(&mut old, &modes));
+        assert!(tidy_all(&mut old, &modes));
         assert_eq!((maps(&old[0]), maps(&old[1]), maps(&old[2])), (vec!["de_nuke".into()], vec!["de_nuke".into(), "de_mirage".into()], vec!["de_dust2".into()]));
-        assert_eq!(old[0].values["map"], json!(""));
+        assert!(old[0].values.is_empty());
         assert_eq!(plan(&mode("practice"), &old[1]).unwrap().map, "de_nuke");
-        assert!(!fill_playlists(&mut old, &modes));
-        assert!(!fill_playlists(&mut list, &modes), "nothing to fill the second time");
+        assert!(!tidy_all(&mut old, &modes));
+        assert!(!tidy_all(&mut list, &modes), "nothing to fill the second time");
     }
 
     #[test]
@@ -1549,27 +1482,83 @@ mod tests {
             normalize_overrides(&p.overrides).unwrap_or_else(|e| panic!("{}: {e}", p.id));
             plan(&m, p).unwrap_or_else(|e| panic!("{}: {e}", p.id));
             assert_eq!(p.created, 7);
+            let mut t = p.clone();
+            tidy(&mut t, &m);
+            assert_eq!((t.values, t.overrides), (p.values.clone(), p.overrides.clone()), "{}: holds only what differs from its starting point", p.id);
         }
-        assert_eq!(list.iter().find(|p| p.id == "practice").unwrap().values["map"], json!("de_nuke"), "Practice starts on the profile's old map");
+        assert_eq!(list.iter().find(|p| p.id == "practice").unwrap().playlist.maps[0].map, "de_nuke", "Practice starts on the profile's old map");
     }
 
     #[test]
-    fn builtins_parse_in_file_order() {
+    fn builtins_only_have_settings_no_other_gamemode_could_use() {
         let ids: Vec<String> = modes().iter().map(|m| m.id.clone()).collect();
-        assert_eq!(ids, ["practice", "competitive", "casual", "surf", "kz", "prophunt", "versus"]);
-        let s: Vec<String> = mode("surf").settings.iter().map(|s| s.id.clone()).collect();
-        assert_eq!(s, ["map", "difficulty", "autobhop", "sharptimer", "st_timer", "st_speed", "st_keys", "st_sync", "st_mapinfo", "max_players"]);
+        assert_eq!(ids, ["blank", "practice", "competitive", "casual", "surf", "kz", "prophunt", "versus"]);
+        for m in modes() {
+            assert_eq!(m.settings.len(), if m.id == "prophunt" { 11 } else { 0 }, "{}", m.id);
+            // A starting point's value of a server setting is one the editor can show.
+            for (k, v) in &m.cvars {
+                if let Some(s) = catalog_setting(k) {
+                    let j = match s.kind.as_str() { "bool" => json!(v == "1"), "string" => json!(v), "enum" => v.parse::<f64>().map_or(json!(v), |f| json!(f)), _ => json!(v.parse::<f64>().unwrap()) };
+                    assert!(check(s, &j).is_ok(), "{}: {k} = {v}", m.id);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn saved_gamemodes_come_into_todays_form() {
+        let mut p = preset("practice", json!({ "map": "de_nuke", "bots": 2, "infinite_ammo": true, "trail": 7, "train_mode": "medium", "train_hits": 5, "buy_anywhere": false }));
+        p.overrides = json!({ "hostname": "X", "mp_roundtime_defuse": 5, "sv_cheats": true, "nope": 1 }).as_object().unwrap().clone();
+        let m = mode("practice");
+        assert!(tidy(&mut p, &m));
+        assert!(p.values.is_empty());
+        assert_eq!(json!(p.overrides), json!({ "bot_quota": 2, "sv_grenade_trajectory_prac_trailtime": 7, "cs2m_train_mode": "medium", "mp_buy_anywhere": false, "mp_roundtime": 5.0 }), "what the starting point says anyway is left out");
+        assert!(!tidy(&mut p, &m), "nothing left to do");
+        let cfg = plan(&m, &p).unwrap().cfg();
+        for l in ["mp_roundtime \"5\"", "mp_roundtime_defuse \"5\"", "mp_roundtime_hostage \"5\"", "bot_quota \"2\"", "sv_infinite_ammo \"1\""] {
+            assert!(cfg.contains(l), "{l} in {cfg}");
+        }
+        // Surf and KZ named the same thing differently; the timer's parts keep their values; slots follow when they are the same.
+        let mut s = preset("surf", json!({ "difficulty": 800, "sharptimer": false, "st_mapinfo": false, "max_players": 16 }));
+        tidy(&mut s, &mode("surf"));
+        assert_eq!(json!(s.overrides), json!({ "sv_airaccelerate": 800.0, "cs2m_sharptimer": false, "sharptimer_enable_map_name_hud": false }));
+        assert_eq!(s.max_players, None);
+        let mut v = preset("versus", json!({ "team_size": 2, "best_of": 5, "round_time": 1.5, "freeze_time": 3 }));
+        tidy(&mut v, &mode("versus"));
+        assert_eq!((v.playlist.team_size, v.playlist.best_of, v.playlist.maps.len()), (2, 5, 7), "a series setting is part of the map list");
+        assert_eq!(json!(v.overrides), json!({ "mp_roundtime": 1.5 }));
+    }
+
+    #[test]
+    fn locked_settings_stay_the_games_own() {
+        let m = mode("prophunt");
+        let mut p = game("prophunt", &["3758986810"], json!({ "mp_roundtime": 3, "mp_maxrounds": 17 }));
+        p.game_alias = Some("deathmatch".into());
+        let was = plan(&m, &p).unwrap();
+        assert!(was.game_alias == "casual" && !was.cfg().contains("mp_roundtime ") && was.cfg().contains("mp_maxrounds \"17\""));
+        tidy(&mut p, &m);
+        assert!(p.game_alias.is_none() && p.overrides.len() == 1);
+        // A series wins over settings that would stop it, in any gamemode, and has room for everyone.
+        let mut p = game("practice", &["aim_a", "aim_b", "aim_c", "aim_d"], json!({ "mp_respawn_on_death_t": true }));
+        p.playlist = normalize_playlist(&Playlist { draft: true, team_size: 5, ..p.playlist }).unwrap();
+        p.max_players = Some(4);
+        let plan = plan(&mode("practice"), &p).unwrap();
+        assert_eq!(plan.max_players, 10);
+        for (k, v) in SERIES {
+            assert!(plan.cvars.contains(&(k.to_string(), v.to_string())), "{k}");
+        }
+        assert!(!plan.cfg().contains("mp_roundtime"), "Practice's endless round is off in a series");
     }
 
     #[test]
     fn a_draft_runs_the_maps() {
         let m = mode("versus");
         let mut p = preset("versus", json!({ "max_rounds": 16 }));
-        fill_playlist(&mut p, &m);
+        tidy(&mut p, &m);
         assert!(p.playlist.drafts() && !p.playlist.votes() && p.playlist.maps.len() >= DRAFT_MAPS);
         let was = plan(&m, &p).unwrap();
         let cfg = was.cfg();
-        for l in ["cs2m_draft \"1\"", "cs2m_best_of \"3\"", "cs2m_team_size \"1\"", "cs2m_vote_seconds \"25\"", "mp_maxrounds \"16\"", "mp_warmup_pausetimer \"1\"", "mp_endmatch_votenextmap \"0\"", "mp_match_end_restart \"1\""] {
+        for l in ["cs2m_draft \"1\"", "cs2m_best_of \"3\"", "cs2m_team_size \"1\"", "cs2m_vote_seconds \"25\"", "mp_maxrounds \"16\"", "mp_warmup_pausetimer \"1\"", "mp_min_halftime_duration \"3\"", "mp_roundtime_hostage \"2\"", "mp_endmatch_votenextmap \"0\"", "mp_match_end_restart \"1\""] {
             assert!(cfg.contains(l), "{l} in {cfg}");
         }
         // Back to a vote while the server runs: the plugin is told, and the vote's lines come.
@@ -1579,44 +1568,41 @@ mod tests {
         assert!(!now.cfg().contains("cs2m_draft"));
         let c = plan_changes(&m, &was, &now);
         assert!(c.console.contains(&"cs2m_draft \"0\"".to_string()) && c.console.contains(&"mp_match_restart_delay \"35\"".to_string()), "{:?}", c.console);
+        // Other numbers for the next series reach the plugin at once.
+        let mut bigger = plan(&m, &Preset { playlist: Playlist { draft: true, team_size: 2, ..p.playlist.clone() }, ..p.clone() }).unwrap();
+        bigger.max_players = was.max_players;
+        let c = plan_changes(&m, &was, &bigger);
+        assert!(c.console.contains(&"cs2m_team_size \"2\"".to_string()) && c.live == ["playlist"], "{c:?}");
         // Three maps are too few; a draft sets the rest itself.
         let maps = |n: usize| (0..n).map(|i| PlaylistMap { map: format!("aim_{i}"), title: String::new() }).collect::<Vec<_>>();
         let pl = |n| normalize_playlist(&Playlist { maps: maps(n), draft: true, minutes: 30, ..Default::default() });
         assert!(pl(3).unwrap_err().contains("at least 4"));
+        assert!(normalize_playlist(&Playlist { maps: maps(5), draft: true, best_of: 5, ..Default::default() }).unwrap_err().contains("at least 6"));
+        assert!(normalize_playlist(&Playlist { best_of: 2, ..Default::default() }).is_err());
         assert!(pl(0).is_ok());
         let ok = pl(4).unwrap();
         assert!(ok.minutes == 0 && !ok.vote && ok.match_end);
     }
 
-    #[test]
-    fn launch_settings_cannot_be_live() {
-        let c = mode("competitive");
-        let a = |id: &str| c.settings.iter().find(|s| s.id == id).unwrap().apply.clone();
-        assert_eq!(a("map"), "map");
-        assert_eq!(a("max_players"), "restart");
-        assert_eq!(a("bots"), "live");
-    }
+
 
     #[test]
     fn golden_practice_cfg() {
-        let p = plan(&mode("practice"), &preset("practice", json!({"map": "de_mirage", "bots": 2, "trail": 5}))).unwrap();
+        let p = plan(&mode("practice"), &game("practice", &["de_mirage"], json!({"bot_quota": 2, "sv_grenade_trajectory_prac_trailtime": 5}))).unwrap();
         assert_eq!((p.map.as_str(), p.game_alias.as_str(), p.max_players, p.cheats.as_deref()), ("de_mirage", "competitive", 10, Some("1")));
         let want = "// Written by CS2 Manager for preset \"P\" (gamemode practice). Change the preset in CS2 Manager; this file is replaced.\n\
 sv_cheats \"1\"\nmp_team_intro_type \"none\"\nsv_infinite_ammo \"1\"\nammo_grenade_limit_total \"5\"\nsv_grenade_trajectory_prac_trailtime \"5\"\n\
 sv_grenade_trajectory_prac_pipreview \"1\"\nmp_buy_anywhere \"1\"\n\
 mp_buytime \"9999\"\nmp_maxmoney \"60000\"\nmp_startmoney \"60000\"\nmp_freezetime \"0\"\n\
 mp_limitteams \"0\"\nmp_autoteambalance \"0\"\nmp_respawn_on_death_ct \"1\"\nmp_respawn_on_death_t \"1\"\ncs2m_endless_round \"1\"\n\
-cs2m_train_hits \"5\"\ncs2m_train_radius \"80\"\ncs2m_train_flash_blind \"1.5\"\ncs2m_train_miss_resets \"1\"\ncs2m_train_trail \"1\"\n\
-cs2m_train_mode \"easy\"\ncs2m_train_mode_jumps \"easy\"\ncs2m_train_mode_boosts \"easy\"\ncs2m_train_mode_wallbangs \"easy\"\ncs2m_normal_movement \"1\"\n\
-cs2m_no_warmup \"1\"\nbot_quota_mode \"normal\"\nbot_quota \"2\"\n\
+cs2m_normal_movement \"1\"\ncs2m_no_warmup \"1\"\nbot_quota_mode \"normal\"\nbot_quota \"2\"\n\
 mp_ignore_round_win_conditions \"1\"\nmp_roundtime \"60\"\nmp_roundtime_defuse \"60\"\nmp_roundtime_hostage \"60\"\nmp_warmup_end\n";
         assert_eq!(p.cfg(), want);
         // Endless round off (a server setting over the rules' 1): the game mode's own round; on again: live.
-        let mut off = preset("practice", json!({"map": "de_mirage"}));
-        off.overrides = normalize_overrides(json!({"cs2m_endless_round": false}).as_object().unwrap()).unwrap();
+        let off = game("practice", &["de_mirage"], json!({"cs2m_endless_round": false}));
         let cfg = plan(&mode("practice"), &off).unwrap().cfg();
         assert!(cfg.contains("cs2m_endless_round \"0\"") && !cfg.contains("mp_ignore_round_win_conditions") && !cfg.contains("mp_roundtime"));
-        let on = preset("practice", json!({"map": "de_mirage"}));
+        let on = game("practice", &["de_mirage"], json!({}));
         let c = preset_changes(&mode("practice"), &off, &on);
         assert!(c.console.contains(&"mp_ignore_round_win_conditions \"1\"".to_string()) && c.console.contains(&"mp_roundtime \"60\"".to_string()), "{:?}", c.console);
         let c = preset_changes(&mode("practice"), &on, &off);
@@ -1627,59 +1613,77 @@ mp_ignore_round_win_conditions \"1\"\nmp_roundtime \"60\"\nmp_roundtime_defuse \
     fn golden_surf_cfg_and_workshop() {
         let m = mode("surf");
         assert!(plan(&m, &preset("surf", json!({}))).unwrap_err().contains("is empty"));
-        let p = plan(&m, &preset("surf", json!({"map": "3070321829", "difficulty": 800, "autobhop": true}))).unwrap();
-        assert!(p.cfg().contains("sv_airaccelerate \"800\"\nsv_accelerate \"10\"\nsv_autobunnyhopping \"1\"\n"));
+        let was = game("surf", &["3070321829"], json!({"sv_airaccelerate": 800, "sv_autobunnyhopping": true}));
+        let p = plan(&m, &was).unwrap();
+        assert!(p.sharptimer && p.cfg().contains("sv_airaccelerate \"800\"\nsv_accelerate \"10\"\n") && p.cfg().contains("sv_autobunnyhopping \"1\"\n") && p.cfg().contains("cs2m_cmd_noclip \"0\""));
         assert_eq!(p.changelevel(), "host_workshop_map 3070321829");
         assert_eq!(p.game_alias, "casual");
+        // SharpTimer takes other movement when a map loads; without it that is live. Its display changes at once.
+        let c = preset_changes(&m, &was, &game("surf", &["3070321829"], json!({"sv_airaccelerate": 100, "sv_autobunnyhopping": true, "sharptimer_enable_keys_hud": false})));
+        assert_eq!((c.map, c.live, c.console), (vec!["sv_airaccelerate".to_string()], vec!["sharptimer_enable_keys_hud".to_string()], vec![]));
+        let off = |a: i32| game("surf", &["3070321829"], json!({"sv_airaccelerate": a, "cs2m_sharptimer": false, "sharptimer_enable_keys_hud": false}));
+        assert!(!plan(&m, &off(100)).unwrap().cfg().contains("sharptimer"));
+        assert_eq!(preset_changes(&m, &off(100), &off(200)).console, ["sv_airaccelerate \"200\""]);
+        assert!(preset_changes(&m, &was, &off(800)).live.contains(&"cs2m_sharptimer".to_string()));
     }
 
     #[test]
     fn kz_plan() {
         let m = mode("kz");
-        let p = plan(&m, &preset("kz", json!({"map": "3121168339", "movement": 100}))).unwrap();
-        let cfg = p.cfg();
+        let cfg = plan(&m, &game("kz", &["3121168339"], json!({"sv_airaccelerate": 100}))).unwrap().cfg();
         assert!(cfg.contains("sv_airaccelerate \"100\"") && cfg.contains("sv_staminajumpcost \"0\"") && cfg.contains("cs2m_godmode \"1\""), "{cfg}");
-        assert!(cfg.contains("sharptimer_checkpoints_enabled 1\n"), "{cfg}");
-        assert_eq!(p.changelevel(), "host_workshop_map 3121168339");
-        let v = plan(&m, &preset("kz", json!({"map": "3121168339"}))).unwrap().cfg();
-        assert!(v.contains("sv_airaccelerate \"12\""));
+        assert!(cfg.contains("sharptimer_checkpoints_enabled 1\n") && cfg.contains("cs2m_cmd_noclip \"0\""), "{cfg}");
+        assert!(plan(&m, &game("kz", &["3121168339"], json!({}))).unwrap().cfg().contains("sv_airaccelerate \"12\""));
     }
 
     #[test]
     fn values_are_checked() {
-        let m = mode("surf");
+        let m = mode("prophunt");
         let bad = |v: Value| normalize(&m, v.as_object().unwrap()).unwrap_err();
-        assert!(bad(json!({"difficulty": 123})).contains("options"));
-        assert!(bad(json!({"map": "de_dust2; quit"})).contains("Workshop"));
-        assert!(bad(json!({"max_players": 99})).contains("between"));
-        assert!(bad(json!({"autobhop": "yes"})).contains("true or false"));
-        let ok = normalize(&m, json!({"difficulty": 400.0, "junk": 1}).as_object().unwrap()).unwrap();
-        assert_eq!(ok["difficulty"], json!(400));
+        assert!(bad(json!({"clones": 99})).contains("between"));
+        assert!(bad(json!({"knife": "yes"})).contains("true or false"));
+        let ok = normalize(&m, json!({"clones": 3.0, "junk": 1}).as_object().unwrap()).unwrap();
+        assert_eq!(ok["clones"], json!(3));
         assert!(ok.get("junk").is_none());
+        let bad = |v: Value| normalize_overrides(v.as_object().unwrap()).unwrap_err();
+        assert!(bad(json!({"cs2m_train_mode": "expert"})).contains("options"));
+        assert_eq!(normalize_overrides(json!({"sv_airaccelerate": 123}).as_object().unwrap()).unwrap()["sv_airaccelerate"], json!(123.0), "a number's named values are only shortcuts");
     }
 
     #[test]
     fn saved_values_that_no_longer_fit_are_adjusted_not_fatal() {
-        let m = mode("practice");
-        let p = preset("practice", json!({"trail": 10, "bots": "lots", "map": "de_nuke"}));
+        let m = mode("prophunt");
+        let mut p = preset("prophunt", json!({"clones": 50, "rerolls": "lots"}));
+        p.overrides = json!({ "sv_gravity": -5 }).as_object().unwrap().clone();
         let plan = plan(&m, &p).unwrap();
-        assert!(plan.cvars.contains(&("sv_grenade_trajectory_prac_trailtime".into(), "8".into())), "clamped to the new max");
-        assert!(plan.cvars.contains(&("bot_quota".into(), "0".into())), "unusable value falls back to the default");
-        assert_eq!(plan.notes.len(), 2);
-        assert_eq!(plan.map, "de_nuke");
+        assert!(plan.cvars.contains(&("cs2m_ph_clones".into(), "10".into())), "clamped to the new max");
+        assert!(plan.cvars.contains(&("cs2m_ph_rerolls".into(), "3".into())), "unusable value falls back to the default");
+        assert_eq!(plan.notes.len(), 3);
     }
 
     #[test]
     fn change_classes_and_console_lines() {
+        let m = mode("prophunt");
+        let c = preset_changes(&m, &preset("prophunt", json!({})), &preset("prophunt", json!({"clones": 2})));
+        assert_eq!((c.live, c.console), (vec!["clones".to_string()], vec!["cs2m_ph_clones \"2\"".to_string()]));
         let m = mode("practice");
-        let a = normalize(&m, &Map::new()).unwrap();
-        let mut b = a.clone();
-        b.insert("bots".into(), json!(3));
-        b.insert("map".into(), json!("de_nuke"));
-        let c = changes(&m, &a, &b);
-        assert_eq!(c.live, ["bots"]);
-        assert_eq!(c.map, ["map"]);
-        assert_eq!(c.console, ["bot_quota \"3\""]);
+        let a = game("practice", &["de_mirage"], json!({}));
+        let mut b = game("practice", &["de_mirage"], json!({"bot_quota": 3, "cs2m_endless_round": false, "mp_roundtime": 4}));
+        b.max_players = Some(20);
+        b.game_alias = Some("casual".into());
+        let mut c = preset_changes(&m, &a, &b);
+        let mut live = c.live.clone();
+        live.sort();
+        assert_eq!(live, ["bot_quota", "cs2m_endless_round", "mp_roundtime"]);
+        assert!(c.console.contains(&"mp_roundtime_hostage \"4\"".to_string()), "one setting, every kind of map: {:?}", c.console);
+        assert_eq!((c.map.clone(), c.restart.clone()), (vec!["game_alias".to_string()], vec!["max_players".to_string()]));
+        c.settle(&Default::default(), None);
+        assert!(c.restart.contains(&"mp_ignore_round_win_conditions".to_string()));
+        // Back again: the round time's three cvars wait as one setting.
+        let mut c = preset_changes(&mode("competitive"), &game("competitive", &["de_mirage"], json!({"mp_roundtime": 4})), &game("competitive", &["de_mirage"], json!({})));
+        let known = ENDLESS_ROUND.iter().map(|(k, _)| (k.to_string(), "1.92".to_string())).collect();
+        assert_eq!(c.settle(&known, None).len(), 3);
+        assert_eq!((c.map.len(), c.waits.len()), (1, 1));
     }
 
     #[test]
@@ -1690,6 +1694,8 @@ mp_ignore_round_win_conditions \"1\"\nmp_roundtime \"60\"\nmp_roundtime_defuse \
         assert!(parse_mode(&format!("{base}[cvars]\nsv_x = \"1; quit\"\n"), "user", None).is_err());
         assert!(parse_mode(&format!("{base}[commands]\nafter = [\"say hi; quit\"]\n"), "user", None).is_err());
         assert!(parse_mode(&base.replace("id = \"x\"", "id = \"../x\""), "user", None).is_err());
+        assert!(parse_mode(&format!("{base}[locked]\nsv_nope = \"x\"\n"), "user", None).unwrap_err().contains("not a server setting"));
+        assert!(parse_mode(&base.replace("casual", "zombies"), "user", None).unwrap_err().contains("game_alias"));
         assert!(parse_mode(&format!("{base}[settings.a]\ntype = \"int\"\ndefault = 5\nmax = 3\n"), "user", None).unwrap_err().contains("default"));
     }
 
@@ -1719,11 +1725,11 @@ mp_ignore_round_win_conditions \"1\"\nmp_roundtime \"60\"\nmp_roundtime_defuse \
         assert_eq!(check(s, &json!(2)).unwrap(), json!(2));
         assert!(check(s, &json!(3)).is_err());
         let comp = starter_presets("de_dust2", 0).into_iter().find(|p| p.id == "competitive").unwrap();
-        assert_eq!(normalize_overrides(&comp.overrides).unwrap()["cs2m_cmd_god"], json!(2));
-        let mut old = vec![Preset { overrides: json!({ "cs2m_cmd_noclip": false, "cs2m_cmd_route": false }).as_object().cloned().unwrap(), ..comp }];
-        assert!(fill_playlists(&mut old, &[]));
+        assert!(plan(&mode("competitive"), &comp).unwrap().cfg().contains("cs2m_cmd_god \"2\""));
+        let mut old = vec![Preset { overrides: json!({ "cs2m_cmd_noclip": false, "cs2m_cmd_god": 2, "cs2m_cmd_route": false }).as_object().cloned().unwrap(), ..comp }];
+        assert!(tidy_all(&mut old, &modes()));
         assert_eq!(old[0].overrides["cs2m_cmd_noclip"], json!(0));
-        assert!(!old[0].overrides.contains_key("cs2m_cmd_route"), "a removed setting goes, or the gamemode could not be saved");
+        assert_eq!(old[0].overrides.len(), 1, "a removed setting goes, or the gamemode could not be saved; so does what Competitive says anyway");
         normalize_overrides(&old[0].overrides).unwrap();
     }
 
@@ -1740,17 +1746,20 @@ mp_ignore_round_win_conditions \"1\"\nmp_roundtime \"60\"\nmp_roundtime_defuse \
     fn catalog_parses_and_overrides_win() {
         assert!(catalog().len() > 50);
         assert!(catalog().iter().all(|s| s.apply == "live" && valid_cvar_name(&s.id)));
-        let mut p = preset("practice", json!({"map": "de_mirage"}));
-        p.overrides = normalize_overrides(json!({"mp_roundtime": 5, "hostname": "My practice", "sv_gravity": 400}).as_object().unwrap()).unwrap();
+        let mut p = game("practice", &["de_mirage"], json!({"mp_roundtime": 5, "mp_teamname_1": "My team", "sv_gravity": 400}));
+        p.playlist.vote = false;
         p.commands = vec!["// my lines".into(), "mp_give_player_c4 1".into(), "say \"hello there\"".into()];
         let plan = plan(&mode("practice"), &p).unwrap();
         let cfg = plan.cfg();
         assert!(cfg.contains("mp_roundtime \"5\"\n") && !cfg.contains("mp_roundtime \"60\""), "override replaces the gamemode's value in place");
-        assert!(cfg.contains("hostname \"My practice\"\n") && cfg.contains("sv_gravity \"400\"\n"));
+        assert!(cfg.contains("mp_teamname_1 \"My team\"\n") && cfg.contains("sv_gravity \"400\"\n"));
         assert!(cfg.ends_with("mp_warmup_end\nmp_give_player_c4 1\nsay \"hello there\"\n"), "preset commands after the gamemode's, comments left out");
+        assert!(SERVER_WIDE.iter().all(|k| catalog_setting(k).is_none()), "the server's own settings are not a gamemode's");
+        assert!(catalog().iter().all(|s| s.also.iter().all(|a| catalog_setting(a).is_none()) && (s.needs.is_empty() || catalog_setting(&s.needs).is_some())));
+        assert!(MOVED.iter().all(|(_, id)| catalog_setting(id).is_some()) && SERIES.iter().all(|(k, _)| *k == "cs2m_draft" || catalog_setting(k).is_some()));
         assert!(normalize_overrides(json!({"rcon_password": "x"}).as_object().unwrap()).unwrap_err().contains("not one of"));
         assert!(normalize_overrides(json!({"sv_gravity": -5}).as_object().unwrap()).is_err());
-        assert!(normalize_overrides(json!({"hostname": "a\"b"}).as_object().unwrap()).is_err());
+        assert!(normalize_overrides(json!({"mp_teamname_1": "a\"b"}).as_object().unwrap()).is_err());
     }
 
     #[test]
@@ -1773,18 +1782,10 @@ mp_ignore_round_win_conditions \"1\"\nmp_roundtime \"60\"\nmp_roundtime_defuse \
         p.playlist = Playlist { maps: vec![PlaylistMap { map: "3070321829".into(), title: "surf_beginner".into() }, PlaylistMap { map: "de_dust2".into(), title: "".into() }], minutes: 20, ..Default::default() };
         let pl = plan(&m, &p).unwrap();
         assert_eq!((pl.map.as_str(), pl.playlist.maps.len(), pl.playlist.minutes, pl.from_playlist), ("3070321829", 2, 20, true));
-        // A map that is set wins over the playlist; an emptied map with no playlist cannot launch.
-        let mut q = preset("practice", json!({ "map": "de_nuke" }));
-        q.playlist = p.playlist.clone();
-        let ql = plan(&mode("practice"), &q).unwrap();
-        assert_eq!((ql.map.as_str(), ql.from_playlist), ("de_nuke", false));
-        q.values.insert("map".into(), json!(""));
-        assert_eq!(plan(&mode("practice"), &q).unwrap().map, "3070321829");
-        q.playlist = Playlist::default();
-        assert_eq!(plan(&mode("practice"), &q).unwrap().map, "de_dust2", "no maps: the rules' own");
+        assert_eq!(plan(&mode("practice"), &preset("practice", json!({}))).unwrap().map, "de_dust2", "no maps: the starting point's own");
         assert!(normalize_playlist(&Playlist { maps: vec![PlaylistMap { map: "bad map".into(), title: "".into() }], ..Default::default() }).is_err());
 
-        let old = preset("practice", json!({}));
+        let old = game("practice", &["de_dust2", "de_mirage"], json!({}));
         let mut new = old.clone();
         new.overrides.insert("sv_gravity".into(), json!(400));
         new.commands = vec!["bot_kick".into()];
@@ -1800,41 +1801,12 @@ mp_ignore_round_win_conditions \"1\"\nmp_roundtime \"60\"\nmp_roundtime_defuse \
         a.overrides.insert("sv_gravity".into(), json!(400));
         a.commands = vec!["bot_kick".into()];
         let mut c = preset_changes(&mode("practice"), &a, &old);
-        assert_eq!(c.console, ["mp_roundtime \"60\""]);
+        assert_eq!(c.console, ["mp_roundtime \"60\"", "mp_roundtime_defuse \"60\"", "mp_roundtime_hostage \"60\""]);
         c.settle(&Default::default(), None);
         assert_eq!(c.restart, ["sv_gravity", "commands"]);
         let mut c = preset_changes(&mode("practice"), &a, &old);
         let resets = c.settle(&[("sv_gravity".to_string(), "800".to_string())].into(), None);
         assert_eq!(resets, [("sv_gravity".to_string(), "800".to_string())]);
         assert_eq!((c.map, c.restart), (vec!["sv_gravity".to_string()], vec!["commands".to_string()]));
-    }
-
-    #[test]
-    fn rules_edits_are_classified_and_followed() {
-        let make = |max: u16, alias: &str, set: Value, cmds: Value, maps: Value| {
-            let d: ModeDraft = serde_json::from_value(json!({ "name": "R", "gameAlias": alias, "maxPlayers": max, "settings": set, "commands": cmds, "playlist": { "maps": maps } })).unwrap();
-            parse_mode(&draft_toml("r", &d).unwrap(), "user", None).unwrap()
-        };
-        let a = make(10, "casual", json!({ "sv_gravity": 400, "mp_friendlyfire": true, "sv_airaccelerate": 100 }), json!(["mp_warmuptime 5"]), json!([{ "map": "de_dust2" }]));
-        let b = make(12, "deathmatch", json!({ "sv_gravity": 500, "mp_friendlyfire": true, "mp_freezetime": 2 }), json!(["mp_warmuptime 9"]), json!([{ "map": "de_dust2" }, { "map": "de_nuke" }]));
-        let mut p = Preset { id: "p".into(), name: "P".into(), mode: "r".into(), values: normalize(&a, &Map::new()).unwrap(), ..Default::default() };
-        fill_playlist(&mut p, &a);
-        let old = plan(&a, &p).unwrap();
-        let mut own = p.clone();
-        own.values.insert("sv_gravity".into(), json!(300));
-        own.playlist.maps.push(PlaylistMap { map: "de_inferno".into(), title: "".into() });
-        assert!(follow_rules(&a, &b, &mut p));
-        assert_eq!(p.playlist.maps.len(), 2);
-        let new = plan(&b, &p).unwrap();
-        let mut c = plan_changes(&b, &old, &new);
-        let resets = c.settle(&[("sv_airaccelerate".to_string(), "12".to_string())].into(), Some(&new));
-        assert_eq!(resets, [("sv_airaccelerate".to_string(), "12".to_string())]);
-        assert!(c.console.contains(&"sv_gravity \"500\"".to_string()) && c.console.contains(&"mp_freezetime \"2\"".to_string()) && c.console.contains(&"mp_warmuptime 9".to_string()), "{:?}", c.console);
-        assert!(!c.console.iter().any(|l| l.contains("friendlyfire")));
-        assert_eq!(c.map, ["game_alias", "sv_airaccelerate"]);
-        assert_eq!(c.restart, ["max_players", "commands"]);
-        // A value and a map list changed in the gamemode stay.
-        follow_rules(&a, &b, &mut own);
-        assert_eq!((cvar_text(&own.values["sv_gravity"]).as_str(), own.playlist.maps[1].map.as_str()), ("300", "de_inferno"));
     }
 }

@@ -36,8 +36,8 @@ const api = async (method, path, body) => { const r = await fetch(BASE + path, {
 
   // New preset card
   $("pnew").click();
-  ok(!$("pnewcard").hidden && $("pnewmode").options.length === 8 && $("pnfrom").options.length === 7, "New opens a card: name, rules, start from");
-  pick("pnewmode", "surf"); type("pnname", "My surf");
+  ok(!$("pnewcard").hidden && $("pnfrom").options.length === 14, "New opens a card: name, start from");
+  pick("pnfrom", "mode:surf"); type("pnname", "My surf");
   ok($("pnmdesc").textContent.toLowerCase().includes("surf"), "the card describes the gamemode");
   $("pncreate").click();
   await until(() => $("ptitle").textContent === "My surf", 3000, "new gamemode selected");
@@ -56,26 +56,26 @@ const api = async (method, path, body) => { const r = await fetch(BASE + path, {
 
   // Server settings catalog
   $("sxsec").open = true;
-  ok($("sxform").querySelectorAll("section").length >= 7 && $("sxform").querySelectorAll("section:not([hidden])").length === 1 && $("sxform").querySelectorAll("nav button").length >= 7 && $("sx-mp_friendlyfire") && $("sx-hostname"), "server settings are grouped and include the catalog");
-  ok(!$("sx-sv_airaccelerate"), "settings the gamemode drives itself (surf difficulty sets sv_airaccelerate) are not offered");
+  ok($("sxform").querySelectorAll("section").length >= 7 && $("sxform").querySelectorAll("section:not([hidden])").length === 1 && $("sxform").querySelectorAll("nav button").length >= 7 && $("sx-mp_friendlyfire") && $("sx-mp_teamname_1") && !w.document.querySelector("[id='sx-hostname']"), "settings are grouped and include the catalog");
+  ok($("sx-sv_airaccelerate").value === "150" && !$("sx-sv_airaccelerate").closest(".field").classList.contains("set"), "what Surf sets shows with its value, as not changed");
   [...$("sxform").querySelectorAll("nav button")].find(b => b.textContent === "Movement").click();
-  ok(!$("sx-sv_gravity").closest("section").hidden && $("sx-hostname").closest("section").hidden, "the group list shows one group at a time");
+  ok(!$("sx-sv_gravity").closest("section").hidden && $("sx-mp_teamname_1").closest("section").hidden, "the group list shows one group at a time");
   $("sx-sv_gravity").focus(); type("sx-sv_gravity", "400");
-  ok($("sx-sv_gravity").closest(".field").classList.contains("set") && $("sxsum").textContent === "(1 set)", "changing a value adds it to the preset");
+  ok($("sx-sv_gravity").closest(".field").classList.contains("set") && $("sxsum").textContent === "(1 changed)", "changing a value adds it to the preset");
   ok(w.document.activeElement === $("sx-sv_gravity"), "focus stays in the field after it is added");
   type("sx-sv_gravity", "800"); ok(!$("sx-sv_gravity").closest(".field").classList.contains("set") && $("sxsum").textContent === "", "typing the old value again takes the change back");
-  type("sx-sv_gravity", "400"); type("sx-hostname", "My surf");
+  type("sx-sv_gravity", "400"); type("sx-mp_teamname_1", "My surf");
   const mr = $("sx-mp_friendlyfire"); mr.checked = true; mr.dispatchEvent(new w.Event("change"));
-  ok($("sxsum").textContent === "(3 set)", "three set: " + $("sxsum").textContent);
+  ok($("sxsum").textContent === "(3 changed)", "three set: " + $("sxsum").textContent);
   $("sx-mp_friendlyfire").closest(".field").querySelector("button.x").click();
-  ok($("sxsum").textContent === "(2 set)" && !$("sx-mp_friendlyfire").closest(".field").classList.contains("set"), "the reset button puts one back");
+  ok($("sxsum").textContent === "(2 changed)" && !$("sx-mp_friendlyfire").closest(".field").classList.contains("set"), "the reset button puts one back");
 
   // Commands
   type("pcmds", "// my lines\nsv_showimpacts 1\n");
   ok($("pnote").textContent.startsWith("Unsaved changes") && $("pbar").classList.contains("dirty") && !$("pbar").hidden, "unsaved: the bottom bar warns");
   $("psave").click(); await until(() => $("pmsg").textContent.startsWith("Saved"), 3000, "save");
   const saved = (await api("GET", "/api/presets")).presets.find(p => p.name === "My surf");
-  ok(saved && saved.overrides.sv_gravity === 400 && saved.overrides.hostname === "My surf" && !("mp_friendlyfire" in saved.overrides), "overrides saved: " + JSON.stringify(saved && saved.overrides));
+  ok(saved && saved.overrides.sv_gravity === 400 && saved.overrides.mp_teamname_1 === "My surf" && !("mp_friendlyfire" in saved.overrides), "overrides saved: " + JSON.stringify(saved && saved.overrides));
   ok(saved && saved.commands.join("|") === "// my lines|sv_showimpacts 1", "commands saved line by line");
   ok(saved && saved.playlist.maps.map(m => m.map).join(",") === "de_nuke,de_mirage" && saved.playlist.minutes === 15 && saved.playlist.shuffle, "playlist saved");
   type("pcmds", "say \"oops"); $("psave").click(); await until(() => $("pmsg").textContent.startsWith("Not saved"), 3000, "bad command");

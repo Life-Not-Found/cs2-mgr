@@ -7,8 +7,8 @@
 ## Layout
 
     crates/daemon/src/            the manager (Rust, axum): storage, API, server install and console, gamemodes
-    crates/daemon/modes/          rules of the built-in gamemodes (mode.toml)
-    crates/daemon/catalog.toml    server settings any gamemode can change
+    crates/daemon/modes/          what a new gamemode can start from: Blank, Practice, Surf, ... (mode.toml)
+    crates/daemon/catalog.toml    the settings every gamemode has
     crates/daemon/ui/index.html   the whole page, embedded in the binary
     crates/daemon/plugin/         the built in-game plugin, embedded in the binary
     plugin/CaptureThrows/         the in-game plugin (C#, CounterStrikeSharp)

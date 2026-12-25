@@ -49,24 +49,26 @@ try:
     # ---- gamemodes
     m = call("GET", "/api/modes")[1]
     ids = [x["id"] for x in m["modes"]]
-    ok(ids == ["practice", "competitive", "casual", "surf", "kz", "prophunt", "versus", "aim"], "built-in modes plus the user's folder mode: " + ", ".join(ids))
+    ok(ids == ["blank", "practice", "competitive", "casual", "surf", "kz", "prophunt", "versus", "aim"], "built-in modes plus the user's folder mode: " + ", ".join(ids))
     ok(len(m["errors"]) == 1 and "broken" in m["errors"][0], "a broken user mode is reported, not loaded: " + (m["errors"] or [""])[0][-70:])
-    surf = next(x for x in m["modes"] if x["id"] == "surf")
-    ok([s["id"] for s in surf["settings"]] == ["map", "difficulty", "autobhop", "sharptimer", "st_timer", "st_speed", "st_keys", "st_sync", "st_mapinfo", "max_players"] and surf["settings"][9]["apply"] == "restart" and surf["settings"][3]["apply"] == "live", "settings keep file order; launch settings are marked restart (SharpTimer switches live)")
+    own = {x["id"]: [s["id"] for s in x["settings"]] for x in m["modes"]}
+    ok(len(own["prophunt"]) == 11 and own["aim"] == ["hs"] and not any(v for k, v in own.items() if k not in ("prophunt", "aim")), "only Prophunt and the user's mode have settings of their own")
+    ok("mp_respawn_on_death_t" in m["series"] and [l[0] for l in next(x for x in m["modes"] if x["id"] == "prophunt")["locked"]] == ["game_alias", "mp_roundtime", "sv_disable_radar"], "what a series and Prophunt decide is listed")
 
     # ---- starter presets, Practice takes the old profile's map
     p = call("GET", "/api/presets")[1]
     ok([x["id"] for x in p["presets"]] == ["practice", "competitive", "surf", "kz", "prophunt", "versus"] and p["active"] == "", "starter presets, none active")
-    ok([m["map"] for m in p["presets"][0]["playlist"]["maps"]] == ["de_ancient"] and p["presets"][0]["values"]["map"] == "", "Practice starts on the map the profile already had")
+    ok([m["map"] for m in p["presets"][0]["playlist"]["maps"]] == ["de_ancient"] and p["presets"][0]["values"] == {}, "Practice starts on the map the profile already had")
 
     # ---- create, with checks
     ok(call("POST", "/api/presets", {"name": "", "mode": "surf"})[0] == 400, "empty name rejected")
     ok(call("POST", "/api/presets", {"name": "X", "mode": "nope"})[0] == 400, "unknown mode rejected")
-    code, r = call("POST", "/api/presets", {"name": "X", "mode": "surf", "values": {"difficulty": 7}})
-    ok(code == 400 and "Difficulty" in r["error"], "bad value rejected, naming the setting: " + str(r.get("error")))
-    code, r = call("POST", "/api/presets", {"name": "Surf fun", "mode": "surf", "values": {"difficulty": 800, "map": "3070321829"}})
-    ok(code == 201 or code == 200, "preset created")
-    ok(r["preset"]["id"] == "surf-fun" and r["preset"]["values"]["autobhop"] is False, "id from the name, defaults filled in")
+    code, r = call("POST", "/api/presets", {"name": "X", "mode": "surf", "overrides": {"sv_airaccelerate": -7}})
+    ok(code == 400 and "Air acceleration" in r["error"], "bad value rejected, naming the setting: " + str(r.get("error")))
+    code, r = call("POST", "/api/presets", {"name": "X", "mode": "prophunt", "values": {"clones": 77}})
+    ok(code == 400 and "Decoy" in r["error"], "so is a bad value of a starting point's own setting: " + str(r.get("error")))
+    code, r = call("POST", "/api/presets", {"name": "Surf fun", "mode": "surf", "overrides": {"sv_airaccelerate": 800, "sv_accelerate": 10}, "playlist": {"maps": [{"map": "3070321829"}]}})
+    ok(code == 200 and r["preset"]["id"] == "surf-fun" and r["preset"]["overrides"] == {"sv_airaccelerate": 800.0}, "preset created: id from the name; what Surf says anyway is not kept")
 
     # ---- install, then launch Practice
     call("PUT", "/api/server/config", {"installDir": inst, "steamcmd": FAKE, "port": 27962})
@@ -78,22 +80,29 @@ try:
     wait(lambda: "Server started" in log_text(), 5, "server output")
     ok(last_args() == "FAKE-CS2 args: -dedicated -console -usercon -port 27962 -maxplayers 10 +game_alias competitive +map de_ancient +sv_lan 1 +sv_cheats 1", "launch line from the preset: " + last_args()[15:])
     active = open(os.path.join(cfgdir, "cs2m", "active.cfg")).read()
-    ok(active.splitlines()[1] == 'sv_cheats "1"' and 'bot_quota "0"' in active and active.endswith("mp_warmup_end\n") and 'cs2m_endless_round "1"' in active and 'mp_ignore_round_win_conditions "1"' in active and 'cs2m_train_hits "5"' in active, "active.cfg: sv_cheats first, the mode's cvars, then commands")
+    ok(active.splitlines()[1] == 'sv_cheats "1"' and 'bot_quota "0"' in active and active.endswith("mp_warmup_end\n") and 'cs2m_endless_round "1"' in active and 'mp_ignore_round_win_conditions "1"' in active and 'cs2m_normal_movement "1"' in active, "active.cfg: sv_cheats first, the mode's cvars, then commands")
     scfg = open(os.path.join(cfgdir, "server.cfg")).read()
     ok(scfg.startswith('hostname "mine"\n') and scfg.count("exec cs2m/active.cfg") == 1, "server.cfg keeps the user's lines and gets one managed exec block")
     ok("exec cs2m/active.cfg" in open(os.path.join(cfgdir, "gamemode_competitive_server.cfg")).read(), "gamemode_competitive_server.cfg execs it too (it runs after the gamemode's own cfg)")
     ok(st["session"]["presetName"] == "Practice" and st["session"]["map"] == "de_ancient", "status shows the running preset")
 
     # ---- change values while it runs
-    code, r = call("PUT", "/api/presets/practice", {"values": {"bots": 3}})
-    ok(code == 200 and r["running"] and r["applied"] and r["changes"]["live"] == ["bots"], "live change applied")
+    code, r = call("PUT", "/api/presets/practice", {"overrides": dict(p["presets"][0]["overrides"], bot_quota=3)})
+    ok(code == 200 and r["running"] and r["applied"] and r["changes"]["live"] == ["bot_quota"], "live change applied")
     wait(lambda: 'got: bot_quota "3"' in log_text(), 3, "live cvar")
     ok('got: bot_quota "3"' in log_text(), "the cvar reached the server console")
     ok('bot_quota "3"' in open(os.path.join(cfgdir, "cs2m", "active.cfg")).read(), "active.cfg updated, so the next map keeps it")
-    code, r = call("PUT", "/api/presets/practice", {"values": {"map": "de_nuke"}})
-    ok(r["changes"]["live"] == ["playlist"] and [m["map"] for m in r["preset"]["playlist"]["maps"]] == ["de_nuke", "de_ancient"], "a map sent the old way goes to the front of the map list")
-    code, r = call("PUT", "/api/presets/practice", {"values": {"map": "de_nuke; quit"}})
+    code, r = call("PUT", "/api/presets/practice", {"playlist": {"maps": [{"map": "de_nuke; quit"}]}})
     ok(code == 400, "unsafe value refused while running")
+    # ---- the server's own settings: live, in every gamemode, and back
+    code, r = call("PUT", "/api/server/config", {"serverName": "My box", "password": "pw 1", "sleep": False})
+    act = lambda: open(os.path.join(cfgdir, "cs2m", "active.cfg")).read()
+    wait(lambda: 'got: sv_password "pw 1"' in log_text(), 3, "password live")
+    ok(code == 200 and all(l in act() for l in ('hostname "My box"', 'sv_password "pw 1"', 'sv_hibernate_when_empty "0"')) and 'got: hostname "My box"' in log_text(), "name, password and sleep reach the running server and its cfg")
+    ok(call("PUT", "/api/server/config", {"password": 'a";quit'})[0] == 400, "a password cannot leave its line")
+    call("PUT", "/api/server/config", {"serverName": "", "password": "", "sleep": True})
+    wait(lambda: 'got: sv_password ""' in log_text(), 3, "password off")
+    ok('got: sv_password ""' in log_text() and "sv_password" not in act() and "sv_hibernate" not in act(), "taking the password off is live too")
     ok(call("DELETE", "/api/presets/practice")[0] == 409, "cannot delete the running preset")
 
     # ---- surf without a map cannot launch; with a Workshop id it restarts into it
@@ -142,32 +151,29 @@ try:
     wait(lambda: call("GET", "/api/server")[1]["running"], 5, "surf again")
     call("POST", "/api/server/stop")
 
-    # ---- rules edited under a running gamemode: live values at once, the game type with the next map, slots at a restart
-    D = lambda **k: {**{"name": "Mine", "gameAlias": "casual", "maxPlayers": 10, "settings": {"sv_gravity": 700, "mp_friendlyfire": True}, "commands": [], "playlist": {"maps": [{"map": "de_dust2"}]}}, **k}
-    code, r = call("POST", "/api/modes", D()); mid = r["id"]
-    code, r = call("POST", "/api/presets", {"name": "Mine", "mode": mid}); gid = r["preset"]["id"]
-    code, r = call("POST", "/api/presets", {"name": "Mine too", "mode": mid, "values": {"sv_gravity": 650}}); g2 = r["preset"]["id"]
-    call("POST", f"/api/presets/{gid}/launch"); wait(lambda: "+game_alias casual +map de_dust2" in last_args(), 5, "own rules start")
+    # ---- game type and slots changed under a running gamemode: the type with the next map, slots at a restart
+    code, r = call("POST", "/api/presets", {"name": "Mine", "mode": "blank", "overrides": {"sv_gravity": 700}, "playlist": {"maps": [{"map": "de_dust2"}, {"map": "de_nuke"}]}}); gid = r["preset"]["id"]
+    call("POST", f"/api/presets/{gid}/launch"); wait(lambda: "+game_alias casual +map de_dust2" in last_args(), 5, "blank start")
     starts = log_text().count("FAKE-CS2 args:")
-    code, r = call("PUT", f"/api/modes/{mid}", D(gameAlias="deathmatch", settings={"sv_gravity": 500, "mp_friendlyfire": True, "mp_freezetime": 3}, commands=["mp_warmup_end"], playlist={"maps": [{"map": "de_dust2"}, {"map": "de_nuke"}]}))
-    ok(code == 200 and r["running"] and set(r["changes"]["live"]) == {"sv_gravity", "mp_freezetime", "commands", "playlist"} and r["changes"]["map"] == ["game_alias"], "a rules edit reaches the running gamemode: " + json.dumps(r.get("changes")))
-    wait(lambda: 'got: sv_gravity "500"' in log_text() and 'got: mp_freezetime "3"' in log_text(), 3, "rules live")
+    code, r = call("PUT", f"/api/presets/{gid}", {"gameAlias": "deathmatch", "overrides": {"sv_gravity": 500, "mp_freezetime": 3}, "commands": ["mp_warmup_end"]})
+    ok(code == 200 and r["running"] and set(r["changes"]["live"]) == {"sv_gravity", "mp_freezetime", "commands"} and r["changes"]["map"] == ["game_alias"], "an edit of everything at once: " + json.dumps(r.get("changes")))
+    wait(lambda: 'got: sv_gravity "500"' in log_text() and 'got: mp_freezetime "3"' in log_text(), 3, "live")
     ok('got: mp_freezetime "3"' in log_text() and "got: game_alias deathmatch" not in log_text(), "new and changed values are sent; the game type is not switched under the running map")
-    vals = {p["id"]: (p["values"]["sv_gravity"], len(p["playlist"]["maps"])) for p in r["presets"]["presets"] if p["mode"] == mid}
-    ok(vals[gid] == (500, 2) and vals[g2][0] == 650, "gamemodes on the rules follow the new defaults and maps; an own value stays: " + str(vals))
-    ok([m["map"] for m in call("GET", "/api/server/playlist")[1]["maps"]] == ["de_dust2", "de_nuke"], "a map added to the rules is in the queue")
     ok(r["waiting"] == [{"label": "Game type", "restart": False}], "the game type waits for the next map")
     call("POST", "/api/server/map", {})
     wait(lambda: "got: changelevel de_nuke" in log_text(), 5, "next map")
     t = log_text()
     ok("got: game_alias deathmatch" in t and t.index("got: game_alias deathmatch") < t.rindex("got: changelevel de_nuke"), "the next map change sets the game type first")
     ok("exec cs2m/active.cfg" in open(os.path.join(cfgdir, "gamemode_deathmatch_server.cfg")).read() and call("GET", "/api/server")[1]["session"]["waiting"] == [], "its cfg is hooked, nothing waits any more")
-    code, r = call("PUT", f"/api/modes/{mid}", D(gameAlias="deathmatch", maxPlayers=20, settings={"sv_gravity": 500, "mp_friendlyfire": True, "mp_freezetime": 3}, commands=["mp_warmup_end"], playlist={"maps": [{"map": "de_dust2"}, {"map": "de_nuke"}]}))
-    ok(r["changes"]["restart"] == ["max_players"] and r["changes"]["live"] == [], "more player slots need a restart: " + json.dumps(r["changes"]))
-    code, r = call("PUT", f"/api/presets/{gid}", {"mode": "competitive"})
-    ok(code == 200 and r["running"] and "game_alias" in r["changes"]["map"] and log_text().count("FAKE-CS2 args:") == starts, "other rules under a running gamemode: no restart, the game type waits for the next map")
+    code, r = call("PUT", f"/api/presets/{gid}", {"maxPlayers": 20})
+    ok(r["changes"]["restart"] == ["max_players"] and r["changes"]["live"] == [] and r["preset"]["maxPlayers"] == 20, "more player slots need a restart: " + json.dumps(r["changes"]))
+    code, r = call("PUT", f"/api/presets/{gid}", {"maxPlayers": 10})
+    ok("maxPlayers" not in r["preset"] and r["waiting"] == [], "the starting point's number again: nothing kept, nothing waits")
+    ok(call("PUT", f"/api/presets/{gid}", {"gameAlias": "zombies"})[0] == 400, "unknown game type refused")
+    code, r = call("PUT", f"/api/presets/{gid}", {"mode": "surf"})
+    ok(code == 200 and r["running"] and "cs2m_sharptimer" in r["changes"]["live"] and r["preset"]["overrides"]["sv_gravity"] == 500 and log_text().count("FAKE-CS2 args:") == starts, "another starting point under a running gamemode: no restart, what was changed stays")
     call("POST", "/api/server/stop")
-    call("DELETE", f"/api/presets/{gid}"); call("DELETE", f"/api/presets/{g2}"); call("DELETE", f"/api/modes/{mid}")
+    call("DELETE", f"/api/presets/{gid}")
     call("POST", "/api/presets/surf-fun/launch"); wait(lambda: call("GET", "/api/server")[1]["running"], 5, "surf once more")
     call("POST", "/api/server/stop")
 
@@ -187,6 +193,21 @@ try:
     ok("+game_alias competitive +map de_ancient +sv_lan 1 +sv_cheats 1" in last_args(), "no active preset: launch from the profile, as before presets")
     ok("airaccelerate" not in open(os.path.join(cfgdir, "cs2m", "active.cfg")).read(), "and active.cfg no longer carries a preset's cvars")
     call("POST", "/api/server/stop")
+
+    # ---- gamemodes of the version before server settings were shared: converted once, the old file kept
+    proc.terminate(); proc.wait(5)
+    old = [{"id": "practice", "name": "Practice", "mode": "practice", "values": {"map": "de_nuke", "bots": 2, "trail": 7, "infinite_ammo": True, "max_players": 10}, "overrides": {"hostname": "Not this"}, "commands": [], "playlist": {"maps": []}},
+           {"id": "v", "name": "V", "mode": "versus", "values": {"team_size": 2, "best_of": 3, "max_rounds": 12, "round_time": 2, "max_players": 12}, "overrides": {"hostname": "Duels", "sv_password": "abc", "cs2m_cmd_god": 0}, "commands": [], "playlist": {"maps": [], "draft": True}}]
+    json.dump(old, open(os.path.join(data, "presets.json"), "w"))
+    sj = json.load(open(os.path.join(data, "server.json"))); sj["activePreset"] = "v"; json.dump(sj, open(os.path.join(data, "server.json"), "w"))
+    proc = subprocess.Popen([BIN, "--data-dir", data, "--bind", f"127.0.0.1:{PORT}"], cwd=work, env=dict(os.environ, CS2M_NEED_GB="0", CS2M_DISTRO="arch", PATH=BASE_PATH), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    wait(lambda: call("GET", "/api/health")[0] == 200, 5, "daemon up again")
+    new = json.load(open(os.path.join(data, "presets.json")))
+    ok(new[0]["values"] == {} and new[0]["overrides"] == {"bot_quota": 2, "sv_grenade_trajectory_prac_trailtime": 7} and [m["map"] for m in new[0]["playlist"]["maps"]] == ["de_nuke"], "older gamemodes are converted: " + json.dumps(new[0]["overrides"]))
+    ok(new[1]["overrides"] == {"mp_maxrounds": 12} and new[1]["playlist"]["teamSize"] == 2 and len(new[1]["playlist"]["maps"]) == 7, "a versus gamemode keeps its series: " + json.dumps(new[1]["overrides"]))
+    c = call("GET", "/api/server")[1]["config"]
+    ok(c["serverName"] == "Duels" and c["password"] == "abc", "the active gamemode's name and password are the server's now")
+    ok(json.load(open(os.path.join(data, "presets.before-update.json"))) == old, "the file as it was stays beside it")
 finally:
     proc.terminate(); proc.wait(5)
 shutil.rmtree(work, ignore_errors=True)

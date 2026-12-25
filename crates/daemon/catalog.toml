@@ -1,55 +1,12 @@
-# Server settings any preset can add on top of its gamemode (the preset editor's "Server settings" section).
-# Same format as a gamemode's [settings]; the setting id is the cvar it sets. `default` is only the value the field
-# starts with when added. Everything here applies live; a few take effect at the next round or match.
+# The settings every gamemode has, whatever it is based on (the gamemode editor's Settings list). The setting id is the
+# cvar it sets, and `default` is CS2's own value: a gamemode only keeps what differs from its starting point (modes/*.toml)
+# or, when that says nothing, from this default. Everything here applies live unless `apply` says otherwise.
+#   also     other cvars that get the same value (one round time for every kind of map)
+#   needs    a switch that has to be on before the setting shows ("cs2m_sharptimer")
+#   options  on a number: named shortcuts beside the field
+# Name, password, slots shown and sleeping when empty belong to the server, not to a gamemode: see servers.rs.
 id = "catalog"
-name = "Server settings"
-
-[settings.hostname]
-label = "Server name"
-type = "string"
-default = "CS2 Manager server"
-apply = "live"
-group = "Server"
-
-[settings.sv_password]
-label = "Password"
-type = "string"
-default = ""
-apply = "live"
-group = "Server"
-help = "Players need it to join. Stored in the manager's presets.json as plain text."
-
-[settings.sv_visiblemaxplayers]
-label = "Player slots shown in the browser"
-type = "int"
-min = -1
-max = 64
-default = -1
-apply = "live"
-group = "Server"
-help = "-1 shows the real maximum."
-
-[settings.sv_hibernate_when_empty]
-label = "Sleep when empty"
-type = "bool"
-default = true
-help = "Sleeping resets the game settings; the manager applies the preset again when the server wakes up."
-apply = "live"
-group = "Server"
-
-[settings.sv_allow_votes]
-label = "Allow votes"
-type = "bool"
-default = true
-apply = "live"
-group = "Server"
-
-[settings.mp_autokick]
-label = "Kick idle players and team killers"
-type = "bool"
-default = true
-apply = "live"
-group = "Server"
+name = "Settings"
 
 [settings.mp_maxrounds]
 label = "Rounds per match"
@@ -57,6 +14,7 @@ type = "int"
 min = 1
 max = 99
 default = 24
+options = [ { label = "First to 7", value = 12 }, { label = "First to 9", value = 16 }, { label = "First to 13", value = 24 }, { label = "First to 16", value = 30 } ]
 apply = "live"
 group = "Match"
 help = "Takes effect for the next match (mp_restartgame 1 starts one)."
@@ -99,6 +57,7 @@ max = 300
 default = 15
 apply = "live"
 group = "Match"
+also = ["mp_min_halftime_duration"]
 
 [settings.mp_roundtime]
 label = "Round time, minutes"
@@ -108,17 +67,8 @@ max = 60
 default = 1.92
 apply = "live"
 group = "Match"
-help = "Hostage and other maps. Takes effect next round."
-
-[settings.mp_roundtime_defuse]
-label = "Round time on bomb maps, minutes"
-type = "float"
-min = 0.5
-max = 60
-default = 1.92
-apply = "live"
-group = "Match"
-help = "Takes effect next round."
+also = ["mp_roundtime_defuse", "mp_roundtime_hostage"]
+help = "On every kind of map. Takes effect next round."
 
 [settings.mp_freezetime]
 label = "Freeze time, seconds"
@@ -184,6 +134,14 @@ type = "bool"
 default = false
 apply = "live"
 group = "Match"
+
+[settings.cs2m_no_warmup]
+label = "Skip warmup"
+type = "bool"
+default = false
+apply = "live"
+group = "Match"
+help = "Ends every warmup at once. Needs the CS2 Manager plugin."
 
 [settings.mp_match_restart_delay]
 label = "End-of-match screen, seconds"
@@ -344,6 +302,20 @@ apply = "live"
 group = "Teams and players"
 options = [ { label = "Anyone", value = 0 }, { label = "Own team", value = 1 }, { label = "Own team, first person only", value = 2 } ]
 
+[settings.sv_allow_votes]
+label = "Allow votes"
+type = "bool"
+default = true
+apply = "live"
+group = "Teams and players"
+
+[settings.mp_autokick]
+label = "Kick idle players and team killers"
+type = "bool"
+default = true
+apply = "live"
+group = "Teams and players"
+
 [settings.bot_quota]
 label = "Bots"
 type = "int"
@@ -414,9 +386,10 @@ type = "float"
 min = 0
 max = 10000
 default = 12
+options = [ { label = "CS2", value = 12 }, { label = "KZ, or hard surf", value = 100 }, { label = "Surf: skill", value = 150 }, { label = "Surf: easy", value = 400 }, { label = "Surf: fun", value = 800 } ]
 apply = "live"
 group = "Movement"
-help = "Surf servers use 150 to 800+."
+help = "Higher is easier to surf. With the timer (SharpTimer) on, a change waits for the next map."
 
 [settings.sv_accelerate]
 label = "Ground acceleration"
@@ -1458,7 +1431,7 @@ options = [ { label = "Off (nobody)", value = 0 }, { label = "Everyone", value =
 help = "Who may use it in this gamemode. Admins: players on the admin list (Server, Players) with lineups or full rights. /rethrow also needs cheats on. Needs the CS2 Manager plugin."
 
 [settings.cs2m_cmd_lineups]
-label = "/lineups and /go (teleport to a lineup)"
+label = "/lineups and /l (teleport to a lineup)"
 type = "enum"
 default = 1
 apply = "live"
@@ -1492,3 +1465,162 @@ apply = "live"
 group = "Player commands"
 options = [ { label = "Off (nobody)", value = 0 }, { label = "Everyone", value = 1 }, { label = "Admins only", value = 2 } ]
 help = "Who may use it in this gamemode. Admins: players on the admin list (Server, Players) with lineups or full rights. Admins can always add -f to change at once. Needs the CS2 Manager plugin."
+
+[settings.cs2m_train_hits]
+label = "Hits needed (lineup, jump or boost)"
+type = "int"
+min = 1
+max = 20
+default = 5
+apply = "live"
+group = "Trainer"
+help = "/train in game: throw each lineup from the playbook until it lands this many times, then the next one, then the next map. /train jumps and /train boosts count the same way."
+
+[settings.cs2m_train_radius]
+label = "Lineups: hit radius (game units)"
+type = "int"
+min = 20
+max = 500
+default = 80
+apply = "live"
+group = "Trainer"
+help = "How close to the saved landing spot counts as a hit. 80 is about a player's width and a half. A lineup can set its own."
+
+[settings.cs2m_train_flash_blind]
+label = "Flashes with a bot: seconds it must be blinded"
+type = "float"
+min = 0.2
+max = 5
+default = 1.5
+apply = "live"
+group = "Trainer"
+help = "A flash lineup can have a bot to blind (Add bot to blind in the playbook, or /flashbot in game): the trainer puts a bot there and a throw counts when it blinds the bot at least this long, wherever it pops. Flashes without a bot use the hit radius. A full flash in the face is about 5 seconds."
+
+[settings.cs2m_train_trail]
+label = "Lineups: flight path while training (seconds)"
+type = "float"
+min = 0
+max = 8
+default = 1
+apply = "live"
+group = "Trainer"
+help = "How long the path of a throw stays while anyone trains lineups, so the last one is not in the way of the next. 0 = no path. Never longer than the gamemode's own flight path (Grenades), which comes back after. It counts for everyone on the server."
+
+[settings.cs2m_train_mode]
+label = "Lineups: difficulty"
+type = "enum"
+options = [ { label = "Easy: on the spot, aimed", value = "easy" },
+            { label = "Medium: on the spot, find the aim", value = "medium" },
+            { label = "Hard: near the spot, find both", value = "hard" } ]
+default = "easy"
+apply = "live"
+group = "Trainer"
+help = "Where the trainer puts you at each new lineup. /train reset always puts you on the exact spot with the aim; /train lineups hard changes it for you only."
+
+[settings.cs2m_train_mode_jumps]
+label = "Skill jumps: difficulty"
+type = "enum"
+options = [ { label = "Easy: a trail to follow and a circle where it ends", value = "easy" },
+            { label = "Medium: only the circle", value = "medium" },
+            { label = "Hard: nothing drawn", value = "hard" } ]
+default = "easy"
+apply = "live"
+group = "Trainer"
+help = "What /train jumps draws, for the trainee only. /train jumps hard changes it for you only."
+
+[settings.cs2m_train_mode_boosts]
+label = "Boosts: difficulty"
+type = "enum"
+options = [ { label = "Easy: a trail to follow and a circle where it ends", value = "easy" },
+            { label = "Medium: only the circle", value = "medium" },
+            { label = "Hard: nothing drawn", value = "hard" } ]
+default = "easy"
+apply = "live"
+group = "Trainer"
+help = "What /train boosts draws, for the trainee only. /train boosts hard changes it for you only."
+
+[settings.cs2m_train_mode_wallbangs]
+label = "Wallbangs: difficulty"
+type = "enum"
+options = [ { label = "Easy: on the spot, aimed, the circle on the wall, players seen through walls", value = "easy" },
+            { label = "Medium: on the spot, the circle on the wall", value = "medium" },
+            { label = "Hard: near the spot, nothing drawn", value = "hard" } ]
+default = "easy"
+apply = "live"
+group = "Trainer"
+help = "Where /train wall puts you, whether it draws the circle (where the recorded hits went through the wall) and shows players through walls, for the trainee only. /train wall hard changes it for you only; /adjust (admins) changes the recording."
+
+[settings.cs2m_train_miss_resets]
+label = "A miss resets the count"
+type = "bool"
+default = true
+apply = "live"
+group = "Trainer"
+help = "On: the hits must be in a row. Off: misses are only counted."
+
+[settings.cs2m_normal_movement]
+label = "Normal CS2 movement and grenades while recording or training"
+type = "bool"
+default = false
+apply = "live"
+group = "Trainer"
+help = "While anyone uses /rec or /train, movement and grenades are what a match has (no auto bunny hop, normal acceleration, gravity, molotov spread...), whatever this gamemode sets. This gamemode's own values come back when they are done. It counts for everyone on the server."
+
+[settings.cs2m_sharptimer]
+label = "Timer and HUD on screen"
+type = "bool"
+default = false
+apply = "live"
+group = "Timer (SharpTimer)"
+help = "SharpTimer, a surf and KZ timer plugin the manager installs with the in-game plugin: run timer with personal bests from the map's start and end zones (maps without them need zones added with its !addstartzone), speed and keys in the middle of the screen, !r back to the start. Off, it is hidden and leaves the game alone."
+
+[settings.sharptimer_enable_timer_hud]
+label = "Show the timer"
+type = "bool"
+default = true
+apply = "live"
+group = "Timer (SharpTimer)"
+needs = "cs2m_sharptimer"
+
+[settings.sharptimer_enable_velocity_hud]
+label = "Show speed"
+type = "bool"
+default = true
+apply = "live"
+group = "Timer (SharpTimer)"
+needs = "cs2m_sharptimer"
+
+[settings.sharptimer_enable_keys_hud]
+label = "Show keys pressed"
+type = "bool"
+default = true
+apply = "live"
+group = "Timer (SharpTimer)"
+needs = "cs2m_sharptimer"
+
+[settings.sharptimer_enable_strafesync_hud]
+label = "Show strafe sync %"
+type = "bool"
+default = false
+apply = "live"
+group = "Timer (SharpTimer)"
+needs = "cs2m_sharptimer"
+
+[settings.sharptimer_enable_map_name_hud]
+label = "Show map name, tier and type"
+type = "bool"
+default = true
+apply = "live"
+group = "Timer (SharpTimer)"
+also = ["sharptimer_enable_map_tier_hud", "sharptimer_enable_map_type_hud"]
+needs = "cs2m_sharptimer"
+
+[settings.sharptimer_checkpoints_enabled]
+label = "Checkpoints (!cp saves, !tp goes back)"
+type = "bool"
+default = false
+apply = "live"
+group = "Timer (SharpTimer)"
+needs = "cs2m_sharptimer"
+help = "Also !prevcp and !nextcp. Saved on the ground only."
+

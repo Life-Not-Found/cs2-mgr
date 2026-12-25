@@ -244,7 +244,7 @@ try:
        and lt.index('got: sharptimer_remove_damage false') < lt.rindex("got: changelevel"), "SharpTimer told before the map change: damage back, CS2 movement, crouch")
     ok(stline("sharptimer_remove_damage") == "false" and stline("sharptimer_enable_strafesync_hud") == "false", "and its config.cfg has the hidden profile for the next map loads")
     # a restart (more player slots) with a player on: warned in chat, and the page rejoins
-    code, r = call(base, "PUT", "/api/presets/surf", {"values": {"max_players": 32}}, token="sekret")
+    code, r = call(base, "PUT", "/api/presets/surf", {"maxPlayers": 32}, token="sekret")
     code, st = call(base, "POST", "/api/presets/surf/launch", token="sekret")
     ok(st.get("launch") == "restart" and st.get("rejoin") is True and "got: say Switching to Surf: the server restarts" in log_text(base, "sekret"),
        "a restart (more player slots) with a player on: warned in chat, and the page is told to rejoin")

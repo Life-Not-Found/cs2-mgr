@@ -1,6 +1,7 @@
-// Drives the Gamemodes tab in jsdom against a real daemon with a fake SteamCMD: a new gamemode with its own rules (settings
-// from the catalog, god mode, commands, stock maps), save, edit rules, a copy of built-in rules, changing rules, Save and
-// start, Start from the list, deleting rules.
+// Makes gamemodes in jsdom against a real daemon with a fake SteamCMD: from Blank, from a copy, on another starting
+// point; game type and max players, every setting in one list (timer parts, named values, the switch for all practice
+// commands, locked ones, Prophunt's own), a versus series, the server's own name and password, edits while it runs,
+// export and import (also of an older version's file).
 // usage: node gamemode_maker.test.cjs <daemon url> <fake steamcmd> <install dir>   (daemon started with CS2M_NEED_GB=0)
 const [BASE, FAKE, INST] = process.argv.slice(2);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -31,165 +32,134 @@ const api = async (method, path, body) => { const r = await fetch(BASE + path, {
   const row = name => [...$("presets").children].find(c => c.querySelector("strong").textContent === name);
   ok(!$("gmp").hidden && row("Surf") && row("Surf").querySelector("button.go").textContent === "Start", "Gamemodes tab lists the gamemodes, each with Start");
 
-  // New gamemode with its own rules
+  const setBox = (id, v) => tick(id, v), field = id => $(id).closest(".field"), preset = async n => (await api("GET", "/api/presets")).presets.find(p => p.name === n);
+  const save = async () => { $("pmsg").textContent = ""; $("psave").click(); await until(() => $("pmsg").textContent, 4000, "save"); return $("pmsg").textContent; };
+  const cfg = () => require("fs").readFileSync(INST + "/game/csgo/cfg/cs2m/active.cfg", "utf8");
+  const stopped = async () => { await api("POST", "/api/server/stop"); for (let i = 0; i < 50 && (await api("GET", "/api/server")).running; i++) await sleep(200); };
+
+  // From Blank
   $("pnew").click();
-  ok(!$("pnewcard").hidden && $("pnewmode").options.length === 8 && $("pnewmode").options[7].value === "", "New: the 7 built-in rules plus My own rules");
-  type("pnname", "Headshot DM"); pick("pnewmode", ""); ok($("pnfrom").disabled && $("pnmdesc").textContent.includes("rules editor"), "own rules: no copying, explains the editor");
-  $("pncreate").click();
-  ok(!$("gmed").hidden && $("psec").hidden && $("gmtitle").textContent === "New rules" && $("gmdel").hidden && $("gmname").value === "Headshot DM", "My own rules opens the rules editor in place of the form");
-  const cat = (await api("GET", "/api/modes")).catalog.length;
-  ok(cat > 150 && $("gmsetsum").textContent === `(0 set of ${cat})`, "the whole catalog is offered: " + $("gmsetsum").textContent);
-  pick("gmalias", "deathmatch"); type("gmmax", "16"); type("gmdesc", "Headshots only, nobody dies of falls");
-  tick("gmonly", false);
-  type("gmsearch", "god");
-  ok($("gx-cs2m_godmode") && !$("gx-sv_gravity"), "search narrows the settings");
-  ok($("gx-cs2m_godmode").closest(".field").textContent.includes("plugin"), "plugin settings are marked");
-  tick("gx-cs2m_godmode", true);
-  type("gmsearch", "");
-  tick("gx-mp_damage_headshot_only", true);
-  type("gx-sv_falldamage_scale", "0");
-  pick("gx-mp_death_drop_gun", "0");
-  type("gx-mp_t_default_primary", "weapon_ak47");
-  ok($("gmsetsum").textContent.startsWith("(5 set"), "five settings set: " + $("gmsetsum").textContent);
-  tick("gmonly", true);
-  ok($("gmset").querySelectorAll(".field").length === 5, "Only the ones set shows the five");
-  $("gx-mp_death_drop_gun").closest(".field").querySelector("button.x").click();
-  ok($("gmsetsum").textContent.startsWith("(4 set") && !$("gx-mp_death_drop_gun"), "✕ takes a setting out");
-  tick("gmonly", false);
-  $("gmcmsec").open = true; type("gmcmds", "// warm up longer\nmp_warmuptime 60");
-  ok($("gmpl").children.length === 1 && !$("gmmap"), "new rules start with Dust II in their list, no separate map field");
-  $("gmpl").querySelector('[aria-label^="Remove"]').click(); ok($("gmpl").children.length === 0, "✕ takes it out");
-  type("gmpladd", "de_inferno de_mirage"); $("gmpladdb").click();
-  await until(() => $("gmpl").children.length === 2, 3000, "maps added");
-  ok(/^\(2 maps, starts on (de_i|I)nferno\)$/.test($("gmplsum").textContent), "maps: " + $("gmplsum").textContent);
-  $("gmsave").click();
-  await until(() => $("gmmsg").textContent.startsWith("Saved"), 3000, "saved");
-  const m = (await api("GET", "/api/modes")).modes.find(x => x.name === "Headshot DM");
-  ok(m && m.made && m.source === "user" && m.id === "headshot-dm", "saved as user rules: " + (m && m.id));
-  ok(m && m.launch.game_alias === "deathmatch" && m.playlist.maps.map(e => e.map).join() === "de_inferno,de_mirage", "game type and maps saved");
-  ok(m && m.cvars.some(([k, v]) => k === "cs2m_godmode" && v === "{cs2m_godmode}") && m.settings.find(s => s.id === "cs2m_godmode").default === true, "god mode is a setting of the rules, default on");
-  ok(m && m.commands.includes("mp_warmuptime 60") && !m.commands.some(c => c.includes("warm up longer")), "commands kept, notes left out");
-  let prs = (await api("GET", "/api/presets")).presets.filter(p => p.mode === "headshot-dm");
-  ok(prs.length === 1 && prs[0].name === "Headshot DM" && $("gmmsg").textContent.includes("made with them"), "saving made the gamemode: " + $("gmmsg").textContent);
-  ok($("gmtitle").textContent === "Rules: Headshot DM" && !$("gmdel").hidden && row("Headshot DM") && row("Headshot DM").classList.contains("sel"), "the editor now edits them; the gamemode is listed and selected");
+  const opts = [...$("pnfrom").options].map(o => o.textContent);
+  ok(!$("pnewcard").hidden && opts[0] === "Blank" && opts.length === 14 && $("pnfrom").value === "mode:blank", "New: Blank and the 7 other starting points, or a copy of the 6 gamemodes: " + opts.length);
+  type("pnname", "Headshot DM"); $("pncreate").click();
+  await until(() => $("ptitle").textContent === "Headshot DM", 3000, "made");
+  ok($("ptype").value === "casual" && $("pmax").value === "10" && $("pllist").children.length === 1 && $("sxsum").textContent === "", "it starts with Blank's game type, slots and map, nothing changed");
+  pick("ptype", "deathmatch"); type("pmax", "16");
+  ok($("pnote").textContent.startsWith("Unsaved") && !$("psave").disabled, "game type and max players are fields of the gamemode");
+  type("sxsearch", "god");
+  ok($("sx-cs2m_godmode") && !$("sx-sv_gravity"), "search narrows the settings");
+  setBox("sx-cs2m_godmode", true); type("sxsearch", "");
+  setBox("sx-mp_damage_headshot_only", true); type("sx-sv_falldamage_scale", "0"); type("sx-mp_t_default_primary", "weapon_ak47"); pick("sx-mp_death_drop_gun", "0");
+  ok($("sxsum").textContent === "(5 changed)", "five settings: " + $("sxsum").textContent);
+  tick("sxonly", true); ok($("sxform").querySelectorAll(".field.set").length === 5 && $("sxform").querySelectorAll(".field:not(.lead)").length === 5, "Only the ones changed shows the five");
+  field("sx-mp_death_drop_gun").querySelector("button.x").click();
+  ok($("sxsum").textContent === "(4 changed)" && !$("sx-mp_death_drop_gun"), "the reset button takes one back"); tick("sxonly", false);
 
-  // Back, then Edit rules: the same values come back
-  $("gmcancel").click(); ok($("gmed").hidden && $("ptitle").textContent === "Headshot DM" && $("prules").value === "headshot-dm", "Back shows the gamemode, on its rules");
-  $("predit").click();
-  ok($("gmname").value === "Headshot DM" && $("gmalias").value === "deathmatch" && $("gmmax").value === "16", "Edit rules brings back name, type, players");
-  ok($("gx-cs2m_godmode").checked && $("gx-sv_falldamage_scale").value === "0" && $("gx-mp_t_default_primary").value === "weapon_ak47" && $("gmonly").checked, "and the settings (only the ones set shown)");
-  ok($("gmpl").children.length === 2 && $("gmcmds").value === "mp_warmuptime 60", "and the maps and commands");
-  tick("gmonly", false); type("gx-sv_gravity", "300"); $("gmsave").click();
-  await until(() => $("gmmsg").textContent.startsWith("Saved"), 3000, "saved again");
-  await sleep(300);
-  const m2 = (await api("GET", "/api/modes")).modes.find(x => x.id === "headshot-dm");
-  ok(m2.settings.find(s => s.id === "sv_gravity").default === 300, "an edit saves over the same rules");
-  ok((await api("GET", "/api/presets")).presets.filter(p => p.mode === "headshot-dm").length === 1, "and makes no second gamemode");
+  // Named values beside a number
+  const steps = field("sx-sv_airaccelerate").querySelector("select.steps");
+  ok(steps && steps.options[steps.selectedIndex].text === "CS2", "air acceleration shows 12 as CS2's");
+  steps.value = [...steps.options].find(o => o.text === "Surf: fun").value; steps.dispatchEvent(new w.Event("change", { bubbles: true }));
+  ok($("sx-sv_airaccelerate").value === "800" && field("sx-sv_airaccelerate").classList.contains("set"), "picking a name fills in the number");
+  type("sx-sv_airaccelerate", "333"); ok(field("sx-sv_airaccelerate").querySelector("select.steps").value === "", "any other number is fine too");
+  field("sx-sv_airaccelerate").querySelector("button.x").click();
 
-  // Bad input is refused with the reason
-  type("gmmax", "99"); $("gmsave").click();
-  await until(() => $("gmmsg").textContent.startsWith("Not saved"), 3000, "refused");
-  ok($("gmmsg").textContent.includes("max players"), "refused: " + $("gmmsg").textContent);
-  type("gmmax", "16");
+  // The timer's parts show once it is on
+  ok($("sx-cs2m_sharptimer") && !$("sx-sharptimer_enable_keys_hud"), "the timer is one switch while it is off");
+  setBox("sx-cs2m_sharptimer", true); ok($("sx-sharptimer_enable_keys_hud") && $("sx-sharptimer_checkpoints_enabled"), "on, its parts can be set");
+  setBox("sx-cs2m_sharptimer", false); ok(!$("sx-sharptimer_enable_keys_hud") && $("sxsum").textContent === "(4 changed)", "off again");
 
-  // Edit rules on a built-in: a copy
-  $("gmcancel").click(); row("Surf").click(); $("predit").click();
-  ok($("gmname").value === "Surf rules" && $("gmst").checked && $("gx-sv_airaccelerate").value === "150" && $("gmdel").hidden, "Surf's rules: a new copy with SharpTimer and its air acceleration");
-  $("gmcancel").click();
+  // One switch for the practice commands
+  ok($("sx-allcmds").options[$("sx-allcmds").selectedIndex].text === "Admins only", "Blank keeps practice commands for admins");
+  $("sx-allcmds").value = "1"; $("sx-allcmds").dispatchEvent(new w.Event("change", { bubbles: true }));
+  ok($("sx-cs2m_cmd_noclip").value === "1" && $("sx-cs2m_cmd_record").value === "1" && $("sxsum").textContent === "(12 changed)", "one switch sets all eight");
+  pick("sx-cs2m_cmd_god", "0"); ok($("sx-allcmds").options[$("sx-allcmds").selectedIndex].text.startsWith("Mixed"), "one set apart: Mixed");
+  pick("sx-allcmds", String([...$("sx-allcmds").options].findIndex(o => o.text === "Admins only"))); ok($("sxsum").textContent === "(4 changed)", "back to admins: nothing left to remember");
 
-  // Changing a gamemode's rules
-  row("KZ").click(); pick("prules", "competitive");
-  await until(() => $("pmsg").textContent.includes("now uses"), 3000, "rules changed");
-  ok((await api("GET", "/api/presets")).presets.find(p => p.id === "kz").mode === "competitive", "the Rules picker moves the gamemode onto other rules: " + $("pmsg").textContent);
+  type("pcmds", "// warm up longer\nmp_warmuptime 60");
+  $("pllist").querySelector('[aria-label^="Remove"]').click();
+  type("pladd", "de_inferno de_mirage"); $("pladdb").click(); await until(() => $("pllist").children.length === 2, 3000, "maps");
+  ok((await save()).startsWith("Saved"), "saved");
+  let p = await preset("Headshot DM");
+  ok(p.mode === "blank" && p.gameAlias === "deathmatch" && p.maxPlayers === 16 && Object.keys(p.values).length === 0 && JSON.stringify(Object.keys(p.overrides).sort()) === '["cs2m_godmode","mp_damage_headshot_only","mp_t_default_primary","sv_falldamage_scale"]', "only what differs from Blank is kept: " + JSON.stringify(p.overrides));
+  type("pmax", "99"); ok((await save()).includes("max players: 1 to 64"), "refused: " + $("pmsg").textContent); type("pmax", "16");
+  ok($("psave").disabled, "back to the saved number: nothing to save");
 
-  // Save and start
-  row("Headshot DM").click(); $("predit").click();
-  $("gmrun").click();
+  // Start it, change it while it runs
+  $("plaunch").click();
   for (let i = 0; i < 40 && !(await api("GET", "/api/server")).running; i++) await sleep(200);
-  ok((await api("GET", "/api/server")).running && $("gmed").hidden && !$("gmp").hidden, "Save and start starts the server and stays on the Gamemodes tab");
-  const pr = (await api("GET", "/api/presets")).presets.find(p => p.mode === "headshot-dm");
-  const cfg = require("fs").readFileSync(INST + "/game/csgo/cfg/cs2m/active.cfg", "utf8");
-  ok(cfg.includes('cs2m_godmode "1"') && cfg.includes('mp_damage_headshot_only "1"') && cfg.includes('sv_gravity "300"') && cfg.includes("mp_warmuptime 60"), "active.cfg has the settings and commands");
   await until(() => row("Headshot DM").classList.contains("run"), 4000, "running mark");
-  ok(row("Headshot DM").querySelector(".go").textContent === "Running" && $("plaunch").hidden && !$("prules").disabled, "the running gamemode is marked; its rules can change while it runs");
-  {
-    // Rules edited while the server runs them
-    $("predit").click(); type("gx-sv_gravity", "350"); $("gmsave").click();
-    await until(() => $("gmmsg").textContent.includes("On the running server"), 5000, "rules saved live");
-    ok($("gmmsg").textContent.includes("Applied now: ") && !$("gmmsg").textContent.includes("start the gamemode again"), "the rules editor says what the running server does with it: " + $("gmmsg").textContent);
-    type("gmmax", "20"); $("gmsave").click();
-    await until(() => $("gmmsg").textContent.includes("After a restart: Max players"), 5000, "slots");
-    ok($("gmmsg").textContent.includes("After a restart: Max players"), "more slots say restart");
-    $("srvbtn").click(); await until(() => !$("swait").hidden, 4000, "waiting line");
-    ok($("swaitt").textContent === "Waiting for a restart: Max players." && $("swaitm").hidden && !$("swaitr").hidden, "the Server tab lists what waits: " + $("swaitt").textContent);
-    $("tab-modes").click();
-  }
-  await api("POST", "/api/server/stop");
+  ok(['cs2m_godmode "1"', 'mp_damage_headshot_only "1"', 'mp_t_default_primary "weapon_ak47"', "mp_warmuptime 60", 'cs2m_cmd_noclip "2"'].every(l => cfg().includes(l)) && !cfg().includes("cs2m_sharptimer"), "active.cfg has the starting point, the changes and the extra lines");
+  type("sx-sv_gravity", "350"); type("sx-mp_roundtime", "4");
+  ok((await save()).startsWith("Applied now: ") && cfg().includes('mp_roundtime_hostage "4"') && cfg().includes('mp_roundtime_defuse "4"'), "one round time for every kind of map, live: " + $("pmsg").textContent);
+  type("pmax", "20"); ok((await save()).includes("After a restart: Max players"), "more slots say restart");
+  $("srvbtn").click(); await until(() => !$("swait").hidden, 4000, "waiting line");
+  ok($("swaitt").textContent === "Waiting for a restart: Max players." && $("swaitm").hidden && !$("swaitr").hidden, "the Server tab lists what waits: " + $("swaitt").textContent);
 
-  // Start from the list
-  for (let i = 0; i < 50 && (await api("GET", "/api/server")).running; i++) await sleep(200);
-  await sleep(1200);
-  row("Competitive").querySelector(".go").click();
-  for (let i = 0; i < 40 && !(await api("GET", "/api/server")).running; i++) await sleep(200);
-  ok((await api("GET", "/api/server")).session.presetId === "competitive", "Start on a row starts that gamemode");
-  await api("POST", "/api/server/stop");
+  // The server's own name and password, whatever gamemode runs
+  type("svname", "My box"); type("spass", "hunter2"); $("sfrsave").click();
+  await until(() => $("sfrnote").textContent === "Saved.", 4000, "name saved");
+  await until(() => cfg().includes('sv_password "hunter2"'), 3000, "in the cfg");
+  const lines = () => $("slog").textContent;
+  await until(() => lines().includes('got: hostname "My box"'), 4000, "live name");
+  ok(cfg().includes('hostname "My box"') && lines().includes('got: hostname "My box"') && !(await api("GET", "/api/modes")).catalog.some(s => s.id === "hostname"), "name and password are the server's, live, and no gamemode setting");
+  type("spass", "soup;quit"); $("sfrsave").click(); await until(() => $("sfrnote").textContent.includes("password"), 3000, "bad password refused"); type("spass", "hunter2");
+  $("tab-modes").click(); await stopped();
 
-  // Export / Import: the file carries the gamemode and its own rules; the same rules again are reused
-  for (let i = 0; i < 50 && (await api("GET", "/api/server")).running; i++) await sleep(200);
+  // Another starting point: maps and changes stay
+  row("Headshot DM").click(); pick("prules", "competitive");
+  await until(() => $("pmsg").textContent.includes("based on"), 3000, "based on");
+  p = await preset("Headshot DM");
+  ok(p.mode === "competitive" && p.overrides.sv_gravity === 350 && p.playlist.maps.length === 2 && $("ptype").value === "deathmatch", "Based on: another starting point keeps the maps and what was changed: " + $("pmsg").textContent);
+
+  // Prophunt: its own settings in the same list, what the map decides locked
+  row("Prophunt").click();
+  ok($("pf-hide_time") && $("pf-hide_time").closest("section").dataset.g === "Prophunt: round" && $("sxform").querySelector("section").dataset.g === "Prophunt: round", "Prophunt's own settings come first in the list");
+  ok($("sx-mp_roundtime").disabled && field("sx-mp_roundtime").title.includes("Round time under Prophunt") && $("ptype").disabled, "what the map decides is locked, with the reason: " + field("sx-mp_roundtime").title);
+
+  // A series in any gamemode
+  row("Competitive").click(); ok(!$("sx-cs2m_endless_round").disabled && $("plserl").hidden, "Competitive: nothing locked, no series fields");
+  pick("plwhen", "draft"); ok(!$("plserl").hidden && $("sx-cs2m_endless_round").disabled && $("sx-mp_respawn_on_death_t").disabled, "with a series, team size and best of show, and what would stop it is locked");
+  pick("plteam", "2"); pick("plbo", "5"); ok($("plneed").textContent.includes("at least 6 maps for a best of 5"), $("plneed").textContent);
+  ok((await save()).startsWith("Not saved") && $("pmsg").textContent.includes("at least 6"), "too few maps are refused: " + $("pmsg").textContent);
+  pick("plbo", "1"); type("pladd", "de_inferno de_mirage de_nuke de_ancient"); $("pladdb").click(); await until(() => $("pllist").children.length === 5, 3000, "maps");
+  await save(); p = await preset("Competitive"); ok(p.playlist.draft && p.playlist.teamSize === 2 && p.playlist.bestOf === 1, "saved with the map list");
+  await api("POST", "/api/presets/competitive/launch"); await sleep(700);
+  ok(cfg().includes('cs2m_team_size "2"') && cfg().includes('cs2m_best_of "1"') && cfg().includes('cs2m_no_warmup "0"') && cfg().includes('mp_respawn_on_death_t "0"'), "the plugin gets the series and what it needs");
+  await stopped();
+
+  // A copy
+  $("pnew").click(); pick("pnfrom", "copy:headshot-dm"); $("pncreate").click();
+  await until(() => $("ptitle").textContent === "Headshot DM copy", 3000, "copied");
+  p = await preset("Headshot DM copy"); ok(p.mode === "competitive" && p.maxPlayers === 20 && p.gameAlias === "deathmatch" && p.overrides.sv_gravity === 350 && p.commands.length === 2, "a copy has everything");
+
+  // Export / Import
+  const pr = await preset("Headshot DM");
+  await api("PUT", "/api/presets/" + pr.id, { commands: ["rcon_password hunter3", "mp_free_armor 1"] });
   const exp = await api("GET", "/api/presets/" + pr.id + "/export");
-  ok(exp.kind === "cs2m-gamemode" && exp.name === "Headshot DM" && exp.rules.id === "headshot-dm" && exp.rules.toml.includes('made_with = "cs2-manager"') && exp.values, "Export: the gamemode with its rules' mode.toml");
-  await api("PUT", "/api/presets/" + pr.id, { overrides: { sv_password: "hunter2", sv_gravity: 700 }, commands: ["rcon_password hunter3", "mp_free_armor 1"] });
-  const exp2 = JSON.stringify(await api("GET", "/api/presets/" + pr.id + "/export"));
-  ok(!exp2.includes("hunter") && exp2.includes("mp_free_armor 1") && exp2.includes('"sv_gravity":700'), "an exported gamemode has no passwords in it");
-  await api("PUT", "/api/presets/" + pr.id, { overrides: pr.overrides || {}, commands: pr.commands || [] });
-  let clicked = null; w.HTMLAnchorElement.prototype.click = function () { clicked = this.download; };
-  w.URL.createObjectURL = () => "blob:x"; w.URL.revokeObjectURL = () => {};
-  row("Headshot DM").click(); $("pexp").click();
-  await until(() => clicked, 3000, "download");
-  ok(clicked === "Headshot DM.cs2m-gamemode.json" && $("pmsg").textContent.includes("with its rules"), "the Export button downloads it: " + clicked);
+  ok(exp.kind === "cs2m-gamemode" && exp.maxPlayers === 20 && exp.gameAlias === "deathmatch" && exp.rules.builtin && !JSON.stringify(exp).includes("hunter"), "Export: everything but passwords");
+  let clicked = null; w.HTMLAnchorElement.prototype.click = function () { clicked = this.download; }; w.URL.createObjectURL = () => "blob:x"; w.URL.revokeObjectURL = () => {};
+  row("Headshot DM").click(); $("pexp").click(); await until(() => clicked, 3000, "download");
+  ok(clicked === "Headshot DM.cs2m-gamemode.json", "the Export button downloads it: " + clicked);
   await w.eval(`importGamemode(${JSON.stringify(exp)})`);
-  let modesNow = (await api("GET", "/api/modes")).modes, ps = (await api("GET", "/api/presets")).presets;
-  const imp = ps.find(p => p.name === "Headshot DM (imported)");
-  ok(imp && imp.mode === "headshot-dm" && modesNow.filter(m => m.name.startsWith("Headshot DM")).length === 1 && $("ptitle").textContent === "Headshot DM (imported)", "Import: the same rules are reused, the gamemode gets a new name and is selected");
-  const changed = { ...exp, name: "Other DM", rules: { ...exp.rules, toml: exp.rules.toml.replace(/sv_gravity = "[^"]*"/, 'sv_gravity = "200"') } };
-  await w.eval(`importGamemode(${JSON.stringify(changed)})`);
-  modesNow = (await api("GET", "/api/modes")).modes; ps = (await api("GET", "/api/presets")).presets;
-  const other = ps.find(p => p.name === "Other DM"), om = other && modesNow.find(m => m.id === other.mode);
-  ok(om && om.id !== "headshot-dm" && om.name === "Headshot DM (imported)" && $("pmsg").textContent.includes("were already here"), "different rules under a taken id get a new id: " + $("pmsg").textContent);
-  const builtin = await api("POST", "/api/presets/import", { kind: "cs2m-gamemode", name: "My surf", rules: { id: "surf", builtin: true }, values: {} });
-  ok(builtin.preset && builtin.preset.mode === "surf", "a gamemode on built-in rules imports by the rules' id");
+  const imp = await preset("Headshot DM (imported)");
+  ok(imp && imp.maxPlayers === 20 && imp.overrides.sv_gravity === 350 && $("ptitle").textContent === imp.name, "Import makes it again under a new name");
+  // A file from the version with rules of one's own
+  const toml = 'id = "old"\nname = "Old rules"\nmade_with = "cs2-manager"\n[settings.max_players]\ntype = "int"\ndefault = 12\n[settings.sv_gravity]\ntype = "float"\ndefault = 400.0\napply = "live"\n[cvars]\nsv_gravity = "{sv_gravity}"\n[launch]\ngame_alias = "casual"\nmap = "de_dust2"\nmax_players = "{max_players}"\n';
+  await w.eval(`importGamemode(${JSON.stringify({ kind: "cs2m-gamemode", name: "Old", rules: { id: "old", name: "Old rules", toml }, values: { sv_gravity: 300, max_players: 12 }, overrides: { hostname: "X", mp_roundtime_defuse: 3 } })})`);
+  p = await preset("Old");
+  ok(p && p.mode === "old" && p.overrides.sv_gravity === 300 && p.overrides.mp_roundtime === 3 && !p.maxPlayers && !p.overrides.hostname && [...$("prules").options].some(o => o.value === "old"), "an older file with its own rules still imports, in today's form: " + JSON.stringify(p && p.overrides));
+  await w.eval(`importGamemode(${JSON.stringify({ kind: "cs2m-gamemode", name: "Old 2", rules: { toml: toml.replace("400.0", "200.0") }, values: {} })})`);
+  ok($("pmsg").textContent.includes("were already here") && (await preset("Old 2")).mode !== "old", "different rules under a taken id get a new id: " + $("pmsg").textContent);
   ok((await api("POST", "/api/presets/import", { kind: "x" })).error.includes("not a CS2 Manager gamemode file") && (await api("POST", "/api/presets/import", { kind: "cs2m-gamemode", rules: { toml: "id = 1" } })).error.includes("rules in this file"), "bad files are refused");
-  await api("DELETE", "/api/presets/" + imp.id); await api("DELETE", "/api/presets/" + other.id); await api("DELETE", "/api/presets/" + builtin.preset.id); await api("DELETE", "/api/modes/" + om.id);
 
-  // The rules as text: loaded when opened, checked on save, the form follows
-  row("Headshot DM").click(); $("predit").click();
-  ok(!$("gmtxsec").hidden, "own rules have an As text section");
-  $("gmtxsec").open = true; $("gmtxsec").dispatchEvent(new w.Event("toggle"));
-  await until(() => $("gmtext").value.includes('id = "headshot-dm"'), 3000, "text loaded");
-  $("gmtext").value = $("gmtext").value.replace('id = "headshot-dm"', 'id = "renamed"'); $("gmtxsave").click();
-  await until(() => $("gmtxmsg").textContent.includes("Not saved"), 3000, "id change refused");
-  ok($("gmtxmsg").textContent.includes("id must stay"), "the id cannot change: " + $("gmtxmsg").textContent);
-  $("gmtext").value = $("gmtext").value.replace('id = "renamed"', 'id = "headshot-dm"').replace(/^name = .*$/m, 'name = "Headshot DM 2"'); $("gmtxsave").click();
-  await until(() => $("gmtxmsg").textContent.startsWith("Saved"), 3000, "text saved");
-  ok($("gmname").value === "Headshot DM 2" && $("gmtxsec").open && (await api("GET", "/api/modes")).modes.find(m => m.id === "headshot-dm").name === "Headshot DM 2", "Save text saves the file and the form shows it");
-  ok($("gmtxsec").hidden === false && (await api("GET", "/api/modes/competitive/toml")).error.includes("built-in"), "built-in rules have no text to edit");
-  $("gmcancel").click();
+  // Delete asks first
+  row("Old 2").click(); $("pdel").click();
+  ok($("pdel").textContent === "Confirm" && $("pdel").classList.contains("confirm") && !$("toast").hidden, "Delete asks first"); $("pdel").click();
+  await until(() => !row("Old 2"), 3000, "deleted"); ok(!row("Old 2"), "the second click deletes it");
+  await stopped();
 
-  // Delete rules: refused while a gamemode uses them, then works
-  row("Headshot DM").click(); $("predit").click();
-  $("gmdel").click();
-  ok($("gmdel").textContent === "Confirm" && $("gmdel").classList.contains("confirm") && !$("toast").hidden && $("toast").textContent.includes("Click Confirm to"), "Delete asks first: the button turns into Confirm and a bubble says why");
-  $("gmdel").click();
-  ok($("gmdel").textContent === "Delete" && !$("gmdel").classList.contains("confirm"), "the second click does it and the button is back to normal");
-  await until(() => $("gmmsg").textContent.includes("gamemodes that use these rules"), 3000, "delete refused");
-  ok($("gmmsg").textContent.includes("Headshot DM"), "delete names the gamemode that uses them");
-  for (let i = 0; i < 50 && (await api("GET", "/api/server")).running; i++) await sleep(200);
-  await api("DELETE", "/api/presets/" + pr.id);
-  await sleep(3100);
-  $("gmdel").click(); $("gmdel").click();
-  await until(() => $("gmed").hidden, 3000, "deleted");
-  ok(!(await api("GET", "/api/modes")).modes.some(x => x.id === "headshot-dm"), "deleted");
-
+  const ids = [...w.document.querySelectorAll("[id]")].map(e => e.id), twice = ids.filter((x, i) => ids.indexOf(x) !== i);
+  ok(!twice.length, "no two things on the page share an id" + (twice.length ? ": " + twice.join(", ") : ""));
   ok(errs.length === 0, "no script errors" + (errs.length ? ": " + errs.join("; ") : ""));
   console.log(fails ? `\n${fails} FAILED` : "\nall passed");
   process.exit(fails ? 1 : 0);

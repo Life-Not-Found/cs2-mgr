@@ -6,7 +6,9 @@
     "name": "Practice",
     "overrides": {
       "cs2m_godmode": true,
-      "sv_autobunnyhopping": true
+      "sv_autobunnyhopping": true,
+      "sv_grenade_trajectory_prac_trailtime": 7,
+      "cs2m_train_mode": "medium"
     },
     "playlist": {
       "maps": [],
@@ -15,34 +17,14 @@
       "shuffle": false,
       "vote": true
     },
-    "values": {
-      "bots": 0,
-      "buy_anywhere": true,
-      "infinite_ammo": true,
-      "map": "de_dust2",
-      "pip_preview": true,
-      "trail": 7,
-      "train_hits": 5,
-      "train_miss_resets": true,
-      "train_mode": "medium",
-      "train_radius": 80
-    }
+    "values": {}
   },
   {
     "commands": [],
     "id": "competitive",
     "mode": "competitive",
     "name": "Competitive",
-    "overrides": {
-      "cs2m_cmd_bots": 2,
-      "cs2m_cmd_clear": 2,
-      "cs2m_cmd_god": 2,
-      "cs2m_cmd_lineups": 2,
-      "cs2m_cmd_noclip": 2,
-      "cs2m_cmd_record": 2,
-      "cs2m_cmd_rethrow": 2,
-      "cs2m_cmd_trainer": 2
-    },
+    "overrides": {},
     "playlist": {
       "maps": [],
       "matchEnd": true,
@@ -58,13 +40,7 @@
     "mode": "surf",
     "name": "Surf",
     "overrides": {
-      "cs2m_cmd_bots": 0,
-      "cs2m_cmd_clear": 0,
-      "cs2m_cmd_lineups": 0,
-      "cs2m_cmd_noclip": 0,
-      "cs2m_cmd_record": 0,
-      "cs2m_cmd_rethrow": 0,
-      "cs2m_cmd_trainer": 0
+      "sv_autobunnyhopping": true
     },
     "playlist": {
       "maps": [
@@ -86,18 +62,7 @@
       "shuffle": true,
       "vote": true
     },
-    "values": {
-      "autobhop": true,
-      "difficulty": 150,
-      "map": "",
-      "max_players": 16,
-      "sharptimer": true,
-      "st_keys": true,
-      "st_mapinfo": true,
-      "st_speed": true,
-      "st_sync": false,
-      "st_timer": true
-    }
+    "values": {}
   },
   {
     "commands": [],
@@ -117,16 +82,7 @@
       "shuffle": false,
       "vote": true
     },
-    "values": {
-      "autobhop": false,
-      "checkpoints": true,
-      "map": "",
-      "max_players": 16,
-      "movement": 12,
-      "sharptimer": true,
-      "st_keys": true,
-      "st_speed": true
-    }
+    "values": {}
   },
   {
     "commands": [],
@@ -134,14 +90,6 @@
     "mode": "prophunt",
     "name": "Prophunt",
     "overrides": {
-      "cs2m_cmd_bots": 0,
-      "cs2m_cmd_clear": 0,
-      "cs2m_cmd_god": 0,
-      "cs2m_cmd_lineups": 0,
-      "cs2m_cmd_noclip": 0,
-      "cs2m_cmd_record": 0,
-      "cs2m_cmd_rethrow": 0,
-      "cs2m_cmd_trainer": 0,
       "mp_forcecamera": 0,
       "mp_maxrounds": 17,
       "sv_infinite_ammo": 2
@@ -178,8 +126,6 @@
       "clones": 4,
       "hide_time": 60,
       "knife": true,
-      "map": "",
-      "max_players": 16,
       "miss_damage": 1,
       "radar": false,
       "random_seekers": true,
@@ -195,16 +141,7 @@
     "id": "versus",
     "mode": "versus",
     "name": "Versus",
-    "overrides": {
-      "cs2m_cmd_bots": 0,
-      "cs2m_cmd_clear": 0,
-      "cs2m_cmd_god": 0,
-      "cs2m_cmd_lineups": 0,
-      "cs2m_cmd_noclip": 0,
-      "cs2m_cmd_record": 0,
-      "cs2m_cmd_rethrow": 0,
-      "cs2m_cmd_trainer": 0
-    },
+    "overrides": {},
     "playlist": {
       "draft": true,
       "maps": [
@@ -240,15 +177,10 @@
       "matchEnd": true,
       "minutes": 0,
       "shuffle": false,
-      "vote": false
+      "vote": false,
+      "teamSize": 1,
+      "bestOf": 3
     },
-    "values": {
-      "freeze_time": 3,
-      "map": "",
-      "max_players": 12,
-      "max_rounds": 24,
-      "overtime": true,
-      "round_time": 2
-    }
+    "values": {}
   }
 ]

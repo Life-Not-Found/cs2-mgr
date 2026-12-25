@@ -1,163 +1,17 @@
 id = "practice"
 name = "Practice"
-version = "1.0"
-description = "Your own server for lineups and nade practice: an endless round, cheats on, infinite ammo, grenade trajectories, no bots, and the lineup trainer (!train)."
+version = "2.0"
+description = "Your own server for lineups and nade practice: an endless round, cheats on, infinite ammo, grenade trajectories, no bots, and the trainer (/train)."
 icon = "target"
-
-[settings.map]
-label = "Map"
-type = "map"
-default = "de_dust2"
-help = "A stock map name like de_mirage, or a Workshop map ID."
-
-[settings.trail]
-label = "Show grenade flight path (seconds, 0 = off)"
-type = "int"
-min = 0
-max = 8
-default = 8
-help = "CS2 caps this at 8 seconds (checked on a real server)."
-apply = "live"
-group = "Grenades"
-
-[settings.pip_preview]
-label = "Grenade camera (CS2's picture-in-picture view of your grenade)"
-type = "bool"
-default = true
-apply = "live"
-group = "Grenades"
-
-[settings.infinite_ammo]
-label = "Infinite ammo and grenades"
-type = "bool"
-default = true
-apply = "live"
-group = "Grenades"
-
-[settings.buy_anywhere]
-label = "Buy anywhere, any time"
-type = "bool"
-default = true
-apply = "live"
-group = "Round"
-
-[settings.bots]
-label = "Bots"
-type = "int"
-min = 0
-max = 10
-default = 0
-apply = "live"
-group = "Round"
-
-[settings.train_hits]
-label = "Hits needed (lineup, jump or boost)"
-type = "int"
-min = 1
-max = 20
-default = 5
-apply = "live"
-group = "Trainer"
-help = "/train in game: throw each lineup from the playbook until it lands this many times, then the next one, then the next map. /train jumps and /train boosts count the same way."
-
-[settings.train_radius]
-label = "Lineups: hit radius (game units)"
-type = "int"
-min = 20
-max = 500
-default = 80
-apply = "live"
-group = "Trainer"
-help = "How close to the saved landing spot counts as a hit. 80 is about a player's width and a half. A lineup can set its own."
-
-[settings.train_flash_blind]
-label = "Flashes with a bot: seconds it must be blinded"
-type = "float"
-min = 0.2
-max = 5
-default = 1.5
-apply = "live"
-group = "Trainer"
-help = "A flash lineup can have a bot to blind (Add bot to blind in the playbook, or /flashbot in game): the trainer puts a bot there and a throw counts when it blinds the bot at least this long, wherever it pops. Flashes without a bot use the hit radius. A full flash in the face is about 5 seconds."
-
-[settings.train_trail]
-label = "Lineups: flight path while training (seconds)"
-type = "float"
-min = 0
-max = 8
-default = 1
-apply = "live"
-group = "Trainer"
-help = "How long the path of a throw stays while anyone trains lineups, so the last one is not in the way of the next. 0 = no path. Never longer than the gamemode's own flight path (Grenades), which comes back after. It counts for everyone on the server."
-
-[settings.train_mode]
-label = "Lineups: difficulty"
-type = "enum"
-options = [ { label = "Easy: on the spot, aimed", value = "easy" },
-            { label = "Medium: on the spot, find the aim", value = "medium" },
-            { label = "Hard: near the spot, find both", value = "hard" } ]
-default = "easy"
-apply = "live"
-group = "Trainer"
-help = "Where the trainer puts you at each new lineup. /train reset always puts you on the exact spot with the aim; /train lineups hard changes it for you only."
-
-[settings.train_mode_jumps]
-label = "Skill jumps: difficulty"
-type = "enum"
-options = [ { label = "Easy: a trail to follow and a circle where it ends", value = "easy" },
-            { label = "Medium: only the circle", value = "medium" },
-            { label = "Hard: nothing drawn", value = "hard" } ]
-default = "easy"
-apply = "live"
-group = "Trainer"
-help = "What /train jumps draws, for the trainee only. /train jumps hard changes it for you only."
-
-[settings.train_mode_boosts]
-label = "Boosts: difficulty"
-type = "enum"
-options = [ { label = "Easy: a trail to follow and a circle where it ends", value = "easy" },
-            { label = "Medium: only the circle", value = "medium" },
-            { label = "Hard: nothing drawn", value = "hard" } ]
-default = "easy"
-apply = "live"
-group = "Trainer"
-help = "What /train boosts draws, for the trainee only. /train boosts hard changes it for you only."
-
-[settings.train_mode_wallbangs]
-label = "Wallbangs: difficulty"
-type = "enum"
-options = [ { label = "Easy: on the spot, aimed, the circle on the wall, players seen through walls", value = "easy" },
-            { label = "Medium: on the spot, the circle on the wall", value = "medium" },
-            { label = "Hard: near the spot, nothing drawn", value = "hard" } ]
-default = "easy"
-apply = "live"
-group = "Trainer"
-help = "Where /train wall puts you, whether it draws the circle (where the recorded hits went through the wall) and shows players through walls, for the trainee only. /train wall hard changes it for you only; /adjust (admins) changes the recording."
-
-[settings.train_miss_resets]
-label = "A miss resets the count"
-type = "bool"
-default = true
-apply = "live"
-group = "Trainer"
-help = "On: the hits must be in a row. Off: misses are only counted."
-
-[settings.normal_movement]
-label = "Normal CS2 movement and grenades while recording or training"
-type = "bool"
-default = true
-apply = "live"
-group = "Trainer"
-help = "While anyone uses /rec or /train, movement and grenades are what a match has (no auto bunny hop, normal acceleration, gravity, molotov spread...), whatever this gamemode sets. This gamemode's own values come back when they are done. It counts for everyone on the server."
 
 [cvars]
 mp_team_intro_type = "none"   # no team walk-out animation when the first round starts
 sv_cheats = "1"
-sv_infinite_ammo = "{infinite_ammo}"
+sv_infinite_ammo = "1"
 ammo_grenade_limit_total = "5"
-sv_grenade_trajectory_prac_trailtime = "{trail}"
-sv_grenade_trajectory_prac_pipreview = "{pip_preview}"
-mp_buy_anywhere = "{buy_anywhere}"
+sv_grenade_trajectory_prac_trailtime = "8"
+sv_grenade_trajectory_prac_pipreview = "1"
+mp_buy_anywhere = "1"
 mp_buytime = "9999"
 mp_maxmoney = "60000"
 mp_startmoney = "60000"
@@ -167,19 +21,10 @@ mp_autoteambalance = "0"
 mp_respawn_on_death_ct = "1"
 mp_respawn_on_death_t = "1"
 cs2m_endless_round = "1"
-cs2m_train_hits = "{train_hits}"
-cs2m_train_radius = "{train_radius}"
-cs2m_train_flash_blind = "{train_flash_blind}"
-cs2m_train_miss_resets = "{train_miss_resets}"
-cs2m_train_trail = "{train_trail}"
-cs2m_train_mode = "{train_mode}"
-cs2m_train_mode_jumps = "{train_mode_jumps}"
-cs2m_train_mode_boosts = "{train_mode_boosts}"
-cs2m_train_mode_wallbangs = "{train_mode_wallbangs}"
-cs2m_normal_movement = "{normal_movement}"
+cs2m_normal_movement = "1"
 cs2m_no_warmup = "1"
 bot_quota_mode = "normal"
-bot_quota = "{bots}"
+bot_quota = "0"
 
 [commands]
 # The endless round (server setting Endless round) starts after any warmup CS2 began.
@@ -187,5 +32,5 @@ after = ["mp_warmup_end"]
 
 [launch]
 game_alias = "competitive"
-map = "{map}"
-max_players = "10"
+map = "de_dust2"
+max_players = 10

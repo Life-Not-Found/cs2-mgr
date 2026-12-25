@@ -1,75 +1,16 @@
 id = "kz"
 name = "KZ"
-version = "1.0"
-description = "Climb maps (kz_*): no stamina, no fall damage, no collision, checkpoints (!cp / !tp) and a run timer by SharpTimer. KZ maps come from the Workshop: paste the map's ID or build a playlist. Movement is CS2's own with KZ-style values, not a full KZ mode plugin (no prestrafe or perfect-bhop rules)."
+version = "2.0"
+description = "Climb maps (kz_*): no stamina, no fall damage, no collision, checkpoints (!cp / !tp) and a run timer by SharpTimer. KZ maps come from the Workshop: add some under Maps. Movement is CS2's own with KZ-style values, not a full KZ mode plugin (no prestrafe or perfect-bhop rules)."
 icon = "mountain"
-
-[settings.map]
-label = "KZ map (Workshop ID)"
-type = "map"
-default = ""
-required = true
-help = "The number at the end of the map's Workshop link (…?id=123456789), or a map name already on the server."
-
-[settings.movement]
-label = "Movement"
-type = "enum"
-options = [ { label = "Vanilla (CS2 values)", value = 12 }, { label = "KZ (air acceleration 100)", value = 100 } ]
-default = 12
-apply = "map"
-help = "Air acceleration. Vanilla is what normal CS2 matchmaking uses. SharpTimer takes it on the next map load."
-
-[settings.autobhop]
-label = "Auto bunnyhop"
-type = "bool"
-default = false
-apply = "live"
-
-[settings.checkpoints]
-label = "Checkpoints (!cp saves, !tp goes back)"
-type = "bool"
-default = true
-apply = "live"
-group = "Timer and HUD (SharpTimer)"
-help = "Also !prevcp and !nextcp. Saved on the ground only."
-
-[settings.sharptimer]
-label = "Timer and HUD by SharpTimer"
-type = "bool"
-default = true
-group = "Timer and HUD (SharpTimer)"
-apply = "live"
-help = "Run timer from the map's start and end zones (maps without them need zones added with SharpTimer's !addstartzone), speed and keys on screen, !r back to the start."
-
-[settings.st_speed]
-label = "Show speed"
-type = "bool"
-default = true
-apply = "live"
-group = "Timer and HUD (SharpTimer)"
-
-[settings.st_keys]
-label = "Show keys pressed"
-type = "bool"
-default = true
-apply = "live"
-group = "Timer and HUD (SharpTimer)"
-
-[settings.max_players]
-label = "Max players"
-type = "int"
-min = 1
-max = 64
-default = 16
 
 [cvars]
 sv_cheats = "0"
 cs2m_no_warmup = "1"
 cs2m_godmode = "1"
-sv_airaccelerate = "{movement}"
+sv_airaccelerate = "12"
 sv_accelerate = "5.5"
 sv_friction = "5.2"
-sv_autobunnyhopping = "{autobhop}"
 sv_enablebunnyhopping = "0"
 sv_staminajumpcost = "0"
 sv_staminalandcost = "0"
@@ -83,21 +24,18 @@ mp_respawn_on_death_t = "1"
 mp_ignore_round_win_conditions = "1"
 mp_weapons_allow_map_placed = "0"
 bot_quota = "0"
-sharptimer_checkpoints_enabled = "{checkpoints}"
-sharptimer_enable_timer_hud = "1"
-sharptimer_enable_velocity_hud = "{st_speed}"
-sharptimer_enable_keys_hud = "{st_keys}"
-sharptimer_enable_strafesync_hud = "0"
-sharptimer_enable_rankicons_hud = "0"
-sharptimer_rank_enabled = "0"
-sharptimer_top_enabled = "0"
-sharptimer_display_rank_tags_chat = "0"
-sharptimer_display_rank_tags_scoreboard = "0"
-sharptimer_ad_messages_enabled = "0"
-sharptimer_ad_sr_enabled = "0"
+cs2m_sharptimer = "1"
+sharptimer_checkpoints_enabled = "1"
+# Practice commands (/noclip, /god, /bot, ...) would spoil a run: nobody.
+cs2m_cmd_noclip = "0"
+cs2m_cmd_god = "0"
+cs2m_cmd_bots = "0"
+cs2m_cmd_clear = "0"
+cs2m_cmd_rethrow = "0"
+cs2m_cmd_lineups = "0"
+cs2m_cmd_trainer = "0"
+cs2m_cmd_record = "0"
 
 [launch]
 game_alias = "casual"
-map = "{map}"
-max_players = "{max_players}"
-sharptimer = "{sharptimer}"
+max_players = 16

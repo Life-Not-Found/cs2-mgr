@@ -66,9 +66,28 @@ pub struct ServerConfig {
     /// Where the game files come from: "download" (a separate copy through SteamCMD) or "cs2" (links to the CS2
     /// installed on this PC, see gamefiles.rs).
     pub game_files: String,
+    /// The server's name in CS2 ("" = CS2's own, or a hostname line in server.cfg).
+    pub server_name: String,
+    /// Players type it to join ("" = none).
+    pub password: String,
+    /// Player slots the server browser shows; -1 = the real number.
+    pub visible_slots: i32,
+    /// An empty server sleeps (sv_hibernate_when_empty).
+    pub sleep: bool,
 }
 
 impl ServerConfig {
+    /// The settings that are the whole server's, whatever gamemode runs, as cvars (presets::SERVER_WIDE).
+    pub fn server_wide_all(&self) -> [(&'static str, String); 4] {
+        [("hostname", self.server_name.clone()), ("sv_password", self.password.clone()), ("sv_visiblemaxplayers", self.visible_slots.to_string()), ("sv_hibernate_when_empty", (self.sleep as u8).to_string())]
+    }
+
+    /// Those that are not CS2's own value.
+    pub fn server_wide(&self) -> Vec<(&'static str, String)> {
+        let own = ["", "", "-1", "1"];
+        self.server_wide_all().into_iter().zip(own).filter(|((_, v), own)| v != own).map(|(c, _)| c).collect()
+    }
+
     fn defaults(data_dir: &Path) -> Self {
         ServerConfig {
             install_dir: data_dir.join("servers").join("default"),
@@ -90,8 +109,17 @@ impl ServerConfig {
             private: true,
             active_preset: String::new(),
             game_files: "download".into(),
+            server_name: String::new(),
+            password: String::new(),
+            visible_slots: -1,
+            sleep: true,
         }
     }
+}
+
+/// Text that stays inside its quotes on a console line.
+fn plain_value(s: &str, max: usize) -> bool {
+    s.chars().count() <= max && !s.chars().any(|c| c.is_control() || matches!(c, ';' | '"' | '\\'))
 }
 
 #[derive(Clone, Serialize)]
@@ -1124,8 +1152,31 @@ impl ServerHub {
                         if k == "wrapper" { cfg.wrapper = t } else { cfg.steamcmd = t }
                     }
                 }
+                "serverName" => cfg.server_name = s.map(str::trim).filter(|s| plain_value(s, 100)).ok_or("server name: at most 100 characters, without ; quotes or backslashes")?.to_string(),
+                "password" => cfg.password = s.filter(|s| plain_value(s, 60)).ok_or("password: at most 60 characters, without ; quotes or backslashes")?.to_string(),
+                "visibleSlots" => cfg.visible_slots = v.as_i64().filter(|n| (-1..=64).contains(n)).ok_or("slots shown: -1 (the real number) to 64")? as i32,
+                "sleep" => cfg.sleep = b.ok_or("sleep must be true or false")?,
                 other => return Err(format!("unknown setting {other}")),
             }
+        }
+        self.save_cfg(cfg)
+    }
+
+    /// Server-wide settings an older version kept in each gamemode, unless they are set here already.
+    pub fn adopt_server_wide(&self, old: &serde_json::Map<String, Value>) -> Result<(), String> {
+        let mut cfg = self.cfg();
+        let text = |k: &str| old.get(k).and_then(Value::as_str).filter(|t| plain_value(t, 100)).unwrap_or("").to_string();
+        if cfg.server_name.is_empty() {
+            cfg.server_name = text("hostname");
+        }
+        if cfg.password.is_empty() {
+            cfg.password = text("sv_password");
+        }
+        if let Some(n) = old.get("sv_visiblemaxplayers").and_then(Value::as_i64).filter(|n| (-1..=64).contains(n)) {
+            cfg.visible_slots = n as i32;
+        }
+        if let Some(b) = old.get("sv_hibernate_when_empty").and_then(Value::as_bool) {
+            cfg.sleep = b;
         }
         self.save_cfg(cfg)
     }

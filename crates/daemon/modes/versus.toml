@@ -1,108 +1,36 @@
 id = "versus"
 name = "Versus"
-version = "1.0"
+version = "2.0"
 description = "1v1 to 5v5, best of 1, 3 or 5 maps. The players type /ready, the teams pick the maps from the list in turns and a draw decides the order. Everyone else spectates. Needs the in-game plugin and at least four maps."
 icon = "swords"
 
-[settings.map]
-label = "Map"
-type = "map"
-default = ""
-
-[settings.team_size]
-label = "Players per team"
-type = "enum"
-options = [ { label = "1v1", value = 1 }, { label = "2v2", value = 2 }, { label = "3v3", value = 3 }, { label = "4v4", value = 4 }, { label = "5v5", value = 5 } ]
-default = 1
-apply = "live"
-group = "Match"
-help = "1v1: the first two who type /ready play. From 2v2 on the players ready on a side are its team. Max players has to be at least twice this, and the maps need enough spawns. A change counts from the next series on."
-
-[settings.best_of]
-label = "Best of"
-type = "enum"
-options = [ { label = "1 map", value = 1 }, { label = "3 maps", value = 3 }, { label = "5 maps", value = 5 } ]
-default = 3
-apply = "live"
-group = "Match"
-help = "Both teams pick the same number of maps, one more in all than can be needed: 2, 4 or 6, so best of 5 needs at least 6 maps in the list. A change counts from the next series on."
-
-[settings.max_players]
-label = "Max players"
-type = "int"
-min = 2
-max = 64
-default = 12
-help = "At least twice the players per team; everyone else watches."
-
-[settings.max_rounds]
-label = "Rounds to win a map"
-type = "enum"
-options = [ { label = "First to 7", value = 12 }, { label = "First to 9", value = 16 }, { label = "First to 13", value = 24 }, { label = "First to 16", value = 30 } ]
-default = 24
-apply = "map"
-group = "Match"
-
-[settings.overtime]
-label = "Win by two (overtime)"
-type = "bool"
-default = true
-apply = "map"
-group = "Match"
-help = "Off: a map that ends level counts for nobody, and the spare fourth map can decide."
-
-[settings.round_time]
-label = "Round time (minutes)"
-type = "float"
-min = 0.5
-max = 10
-default = 2
-apply = "live"
-group = "Match"
-
-[settings.freeze_time]
-label = "Freeze time (seconds)"
-type = "int"
-min = 0
-max = 30
-default = 3
-apply = "live"
-group = "Match"
-
+# What any series needs (no respawns, its own warmup, sides left alone) comes with the map list's series: presets.rs, SERIES.
 [cvars]
 sv_cheats = "0"
-# The plugin ends the warmup once everyone is in, and runs this file again then: Workshop maps set their own rules.
-mp_warmup_pausetimer = "1"
-cs2m_no_warmup = "0"
-cs2m_best_of = "{best_of}"
-cs2m_team_size = "{team_size}"
 mp_team_intro_type = "none"
-mp_maxrounds = "{max_rounds}"
-mp_overtime_enable = "{overtime}"
+mp_maxrounds = "24"
+mp_overtime_enable = "1"
 mp_overtime_maxrounds = "2"
 mp_match_can_clinch = "1"
 mp_halftime = "1"
-# CS2 never makes half time shorter than the minimum, 8.5 seconds unless set.
 mp_halftime_duration = "3"
-mp_min_halftime_duration = "3"
-mp_ignore_round_win_conditions = "0"
-mp_respawn_on_death_ct = "0"
-mp_respawn_on_death_t = "0"
-mp_roundtime = "{round_time}"
-mp_roundtime_defuse = "{round_time}"
-mp_roundtime_hostage = "{round_time}"
-mp_freezetime = "{freeze_time}"
+mp_roundtime = "2"
+mp_freezetime = "3"
 mp_round_restart_delay = "3"
-mp_limitteams = "0"
-mp_autoteambalance = "0"
-mp_autokick = "0"
 bot_quota_mode = "normal"
-bot_quota = "0"
+# Practice commands (/noclip, /god, /bot, ...) have no place in a match: nobody.
+cs2m_cmd_noclip = "0"
+cs2m_cmd_god = "0"
+cs2m_cmd_bots = "0"
+cs2m_cmd_clear = "0"
+cs2m_cmd_rethrow = "0"
+cs2m_cmd_lineups = "0"
+cs2m_cmd_trainer = "0"
+cs2m_cmd_record = "0"
 
 [launch]
 game_alias = "competitive"
-map = "{map}"
-max_players = "{max_players}"
+max_players = 12
 
 # Workshop duel maps; IDs, titles and tags checked against the Steam API (2026-12-25).
 [playlist]

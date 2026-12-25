@@ -109,10 +109,10 @@ try:
     wait(lambda: "+map de_vertigo" in last_args(), 5, "playlist first map")
     ok(call("GET", "/api/server/playlist")[1]["next"]["map"] == "de_ancient", "and the playlist goes on from there")
     stop()
-    call("PUT", "/api/presets/practice", {"values": {"map": "de_inferno"}})
+    call("PUT", "/api/presets/practice", {"playlist": {"maps": [{"map": "de_inferno"}, {"map": "de_vertigo"}, {"map": "de_ancient"}]}})
     call("POST", "/api/presets/practice/launch")
     wait(lambda: "+map de_inferno" in last_args(), 5, "set map")
-    ok(call("GET", "/api/server/playlist")[1]["next"]["map"] == "de_vertigo", "a map sent the old way goes first; the rest of the list follows")
+    ok(call("GET", "/api/server/playlist")[1]["next"]["map"] == "de_vertigo", "a map put first in the list is the one it starts on; the rest follow")
     stop()
 
     # ---- the Steam relay option is gone: lines an older version wrote are taken out at start

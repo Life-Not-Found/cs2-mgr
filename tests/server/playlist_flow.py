@@ -89,7 +89,7 @@ try:
     ok(call("POST", "/api/presets", {"name": "Bad", "mode": "surf", "overrides": {"rcon_password": "x"}})[0] == 400, "unknown server setting refused")
     ok(call("POST", "/api/presets", {"name": "Bad", "mode": "surf", "commands": ["say hi; quit"]})[0] == 400, "command with ; refused")
     ok(call("POST", "/api/presets", {"name": "Bad", "mode": "surf", "playlist": {"maps": [{"map": "de dust"}]}})[0] == 400, "bad playlist map refused")
-    code, r = call("POST", "/api/presets", {"name": "Surf mix", "mode": "surf", "overrides": {"sv_gravity": 600, "hostname": "Surf mix"},
+    code, r = call("POST", "/api/presets", {"name": "Surf mix", "mode": "surf", "overrides": {"sv_gravity": 600, "mp_teamname_1": "Surf mix"},
                                             "commands": ["// note", "sv_showimpacts 1"],
                                             "playlist": {"maps": [{"map": "111", "title": "surf_one"}, {"map": "de_dust2"}], "minutes": 1, "matchEnd": True, "vote": False}})
     ok(code in (200, 201) and r["preset"]["playlist"]["minutes"] == 1, "preset with playlist, server settings and commands created")
@@ -107,7 +107,7 @@ try:
     t = log_text()
     ok(t.index("logged on to Steam") < t.index("got: host_workshop_map 111"), "the Workshop map is loaded after the Steam logon")
     active = open(os.path.join(inst, "game", "csgo", "cfg", "cs2m", "active.cfg")).read()
-    ok('sv_gravity "600"' in active and 'hostname "Surf mix"' in active and active.endswith("sv_showimpacts 1\n") and "// note" not in active, "active.cfg has the server settings and commands")
+    ok('sv_gravity "600"' in active and 'mp_teamname_1 "Surf mix"' in active and active.endswith("sv_showimpacts 1\n") and "// note" not in active, "active.cfg has the server settings and commands")
     st = call("GET", "/api/server")[1]
     ok(st["session"]["map"] == "111" and st["session"]["mapTitle"] == "surf_one" and st["session"]["playlist"] is True, "status: current map with its title, playlist on")
     pl = call("GET", "/api/server/playlist")[1]
@@ -145,11 +145,11 @@ try:
 
     # ---- edits while running
     code, r = call("PUT", f"/api/presets/{pid}", {"overrides": {"sv_gravity": 300, "mp_friendlyfire": True}, "commands": ["sv_showimpacts 1", "bot_kick"]})
-    ok(code == 200 and r["applied"] and set(r["changes"]["live"]) == {"sv_gravity", "mp_friendlyfire", "commands"} and r["changes"]["restart"] == ["hostname"], "server settings and commands apply live: " + json.dumps(r["changes"]))
+    ok(code == 200 and r["applied"] and set(r["changes"]["live"]) == {"sv_gravity", "mp_friendlyfire", "commands"} and r["changes"]["restart"] == ["mp_teamname_1"], "server settings and commands apply live: " + json.dumps(r["changes"]))
     wait(lambda: 'got: sv_gravity "300"' in log_text() and "got: bot_kick" in log_text(), 3, "live lines")
     t = log_text()
     ok('got: sv_gravity "300"' in t and 'got: mp_friendlyfire "1"' in t and "got: bot_kick" in t, "the new values and the new command reached the server")
-    ok("got: hostname" not in t, "a removed server setting the gamemode does not set is not guessed: it says restart")
+    ok("got: mp_teamname_1" not in t, "a removed server setting the gamemode does not set is not guessed: it says restart")
     code, r = call("PUT", f"/api/presets/{pid}", {"commands": ["bot_kick"]})
     ok(r["changes"]["restart"] == ["commands"], "removing a command says it needs a restart to undo")
     code, r = call("PUT", f"/api/presets/{pid}", {"playlist": {"maps": [{"map": "de_dust2"}, {"map": "de_nuke"}], "minutes": 5}})
@@ -186,9 +186,9 @@ try:
     call("PUT", f"/api/presets/{pid}", {"overrides": {"mp_friendlyfire": True}})
     call("POST", "/api/server/map", {"map": "de_dust2"})
     ok(waiting() == base, "a map load clears what waited for the map")
-    code, r = call("PUT", f"/api/presets/{pid}", {"values": {"max_players": 20}})
+    code, r = call("PUT", f"/api/presets/{pid}", {"maxPlayers": 20})
     ok(len(r["waiting"]) == len(base) + 1 and r["waiting"][-1] == {"label": "Max players", "restart": True}, "player slots wait for a restart")
-    code, r = call("PUT", f"/api/presets/{pid}", {"values": {"max_players": 16}})
+    code, r = call("PUT", f"/api/presets/{pid}", {"maxPlayers": 16})
     ok(r["waiting"] == base, "changed back: nothing more waits")
 
     # ---- time up with a vote: the plugin is asked, and only without its answer the next map comes anyway

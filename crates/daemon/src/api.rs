@@ -68,8 +68,15 @@ impl AppState {
             Some(b) => serde_json::from_slice::<Vec<Preset>>(&b).map_err(|e| std::io::Error::other(format!("presets.json: {e}")))?,
             None => presets::starter_presets(&server.legacy_map(), now_ms() / 1000),
         };
-        // Gamemodes saved before they carried their rules' maps get them now (kept in memory, saved with the next change).
-        presets::fill_playlists(&mut presets, &presets::load_modes(&cfg.data_dir).0);
+        // Gamemodes of an older version: what is the whole server's goes there, the rest into today's form. The file as it
+        // was stays beside it.
+        let wide = take_server_wide(&mut presets, &server.active_preset());
+        if (presets::tidy_all(&mut presets, &presets::load_modes(&cfg.data_dir).0) || !wide.is_empty()) && store.read_sync("presets.json").is_some() {
+            server.adopt_server_wide(&wide).map_err(std::io::Error::other)?;
+            let file = cfg.data_dir.join("presets.json");
+            std::fs::copy(&file, cfg.data_dir.join("presets.before-update.json"))?;
+            presets::write_atomic(&file, &serde_json::to_string_pretty(&presets)?).map_err(std::io::Error::other)?;
+        }
         Ok(Self { cfg, store, inbox: Mutex::new(inbox), tx, counter: AtomicU64::new(0), write_lock: tokio::sync::Mutex::new(()), server, updates: Default::default(), quit: Default::default(), relaunch: Default::default(), presets: tokio::sync::Mutex::new(presets) })
     }
 
@@ -132,9 +139,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/trainer/lineup", post(replace_lineup).layer(DefaultBodyLimit::max(256 * 1024)))
         .route("/trainer/lineup/swap", post(swap_lineup))
         .route("/trainer/lineup/bot", post(lineup_bot))
-        .route("/modes", get(list_modes).post(create_mode))
-        .route("/modes/{id}", put(update_mode).delete(delete_mode))
-        .route("/modes/{id}/toml", get(mode_toml).put(put_mode_toml).layer(DefaultBodyLimit::max(512 * 1024)))
+        .route("/modes", get(list_modes))
         .route("/presets", get(list_presets).post(create_preset))
         .route("/presets/import", post(import_preset).layer(DefaultBodyLimit::max(1024 * 1024)))
         .route("/presets/{id}/export", get(export_preset))
@@ -615,11 +620,32 @@ async fn server_config(State(s): State<Arc<AppState>>, Json(patch): Json<Value>)
     if patch.get("gameFiles").and_then(Value::as_str).is_some_and(|v| v != s.server.cfg().game_files) && s.server.installed() {
         return Err(fail(StatusCode::BAD_REQUEST, "an installed server switches its game files through Server files > Change (POST /api/server/install with confirm), which says first what it deletes".into()));
     }
+    let before = s.server.cfg();
     s.server.patch_config(&patch).map_err(|e| fail(StatusCode::BAD_REQUEST, e))?;
     if patch.get("private").is_some() {
         s.server.sync_access().await.map_err(|e| fail(StatusCode::INTERNAL_SERVER_ERROR, e))?;
     }
+    server_wide_changed(&s, &before).await?;
     Ok(Json(s.server.status()))
+}
+
+/// A new name, password and so on reach a server that runs a gamemode at once, unless the gamemode sets its own.
+async fn server_wide_changed(s: &AppState, before: &crate::servers::ServerConfig) -> Result<(), (StatusCode, Json<Value>)> {
+    let Some(run) = s.server.running_plan() else { return Ok(()) };
+    if before.server_wide_all() == s.server.cfg().server_wide_all() {
+        return Ok(());
+    }
+    let list = s.presets.lock().await;
+    let Some(p) = list.iter().find(|p| p.id == run.preset_id) else { return Ok(()) };
+    let plan = plan_for(s, p)?;
+    let mut changes = presets::Changes::default();
+    for ((k, was), (_, now)) in before.server_wide_all().into_iter().zip(s.server.cfg().server_wide_all()) {
+        let own = presets::plan(&mode_by_id(s, &p.mode)?, p).is_ok_and(|p| p.cvars.iter().any(|(c, _)| c == k));
+        if was != now && !own {
+            changes.console.push(presets::cvar_line(k, &now));
+        }
+    }
+    s.server.apply_live(plan, &changes, Vec::new()).await.map_err(|e| fail(StatusCode::INTERNAL_SERVER_ERROR, e))
 }
 
 async fn server_install(State(s): State<Arc<AppState>>, body: axum::body::Bytes) -> ApiResult {
@@ -827,7 +853,34 @@ fn mode_by_id(s: &AppState, id: &str) -> Result<presets::Mode, (StatusCode, Json
 
 fn plan_for(s: &AppState, p: &Preset) -> Result<presets::Plan, (StatusCode, Json<Value>)> {
     let mode = mode_by_id(s, &p.mode).map_err(|_| fail(StatusCode::CONFLICT, format!("gamemode {} uses the rules {}, which are missing", p.name, p.mode)))?;
-    presets::plan(&mode, p).map_err(|e| fail(StatusCode::BAD_REQUEST, e))
+    server_plan(s, &mode, p)
+}
+
+/// The preset's plan with the server's own settings (name, password, ...) in it.
+fn server_plan(s: &AppState, mode: &presets::Mode, p: &Preset) -> Result<presets::Plan, (StatusCode, Json<Value>)> {
+    let mut plan = presets::plan(mode, p).map_err(|e| fail(StatusCode::BAD_REQUEST, e))?;
+    for (k, v) in s.server.cfg().server_wide() {
+        if !plan.cvars.iter().any(|(c, _)| c == k) {
+            plan.cvars.push((k.into(), v));
+        }
+    }
+    Ok(plan)
+}
+
+/// Takes the server-wide settings out of gamemodes saved when each had its own: the active gamemode's count, then the
+/// first one's that has any.
+fn take_server_wide(list: &mut [Preset], active: &str) -> Map<String, Value> {
+    let mut out = Map::new();
+    let mut order: Vec<&mut Preset> = list.iter_mut().collect();
+    order.sort_by_key(|p| p.id != active);
+    for p in order {
+        for k in presets::SERVER_WIDE {
+            if let Some(v) = p.overrides.remove(k) {
+                out.entry(k).or_insert(v);
+            }
+        }
+    }
+    out
 }
 
 async fn save_presets(s: &AppState, list: &[Preset]) -> Result<(), (StatusCode, Json<Value>)> {
@@ -845,11 +898,7 @@ async fn list_modes(State(s): State<Arc<AppState>>) -> Json<Value> {
 
 fn modes_json(s: &AppState) -> Value {
     let (modes, errors) = presets::load_modes(&s.cfg.data_dir);
-    json!({ "modes": modes, "errors": errors, "userDir": presets::user_modes_dir(&s.cfg.data_dir), "catalog": presets::catalog(), "stockMaps": crate::workshop::stock_maps(&s.server.cfg().install_dir) })
-}
-
-fn draft_of(b: Value) -> Result<presets::ModeDraft, (StatusCode, Json<Value>)> {
-    serde_json::from_value(b).map_err(|e| fail(StatusCode::BAD_REQUEST, format!("gamemode: {e}")))
+    json!({ "modes": modes, "errors": errors, "userDir": presets::user_modes_dir(&s.cfg.data_dir), "catalog": presets::catalog(), "series": presets::SERIES.map(|(k, _)| k), "stockMaps": crate::workshop::stock_maps(&s.server.cfg().install_dir) })
 }
 
 fn write_mode(dir: &std::path::Path, text: &str) -> Result<(), (StatusCode, Json<Value>)> {
@@ -857,82 +906,7 @@ fn write_mode(dir: &std::path::Path, text: &str) -> Result<(), (StatusCode, Json
     presets::write_atomic(&dir.join("mode.toml"), text).map_err(|e| fail(StatusCode::INTERNAL_SERVER_ERROR, e))
 }
 
-/// The gamemode maker's Save for a new gamemode: writes `<data>/modes/<id>/mode.toml`.
-async fn create_mode(State(s): State<Arc<AppState>>, Json(b): Json<Value>) -> ApiResult {
-    let d = draft_of(b)?;
-    let (modes, _) = presets::load_modes(&s.cfg.data_dir);
-    let root = presets::user_modes_dir(&s.cfg.data_dir);
-    // Ids of loaded modes and folder names already there (a broken mode.toml still owns its folder).
-    let mut taken: Vec<String> = modes.iter().map(|m| m.id.clone()).collect();
-    if let Ok(rd) = std::fs::read_dir(&root) {
-        taken.extend(rd.flatten().filter_map(|e| e.file_name().to_str().map(str::to_string)));
-    }
-    if modes.iter().filter(|m| m.source == "user").count() >= 200 {
-        return Err(fail(StatusCode::BAD_REQUEST, "at most 200 gamemodes of your own".into()));
-    }
-    let id = presets::new_id(&d.name, &taken);
-    let text = presets::draft_toml(&id, &d).map_err(|e| fail(StatusCode::BAD_REQUEST, e))?;
-    write_mode(&root.join(&id), &text)?;
-    Ok(Json(json!({ "id": id, "list": modes_json(&s) })))
-}
-
-/// A gamemode the maker can edit: one it wrote, in the user folder.
-fn made_mode(s: &AppState, id: &str) -> Result<presets::Mode, (StatusCode, Json<Value>)> {
-    let m = presets::load_modes(&s.cfg.data_dir).0.into_iter().find(|m| m.id == id).ok_or_else(|| fail(StatusCode::NOT_FOUND, "no such rules".into()))?;
-    if m.source != "user" || !m.made || m.path.is_none() {
-        return Err(fail(StatusCode::BAD_REQUEST, "only gamemodes made in the gamemode maker can be changed here; make a copy instead".into()));
-    }
-    Ok(m)
-}
-
-/// Save over made rules; the gamemodes on them and a server running one follow (rules_saved).
-async fn update_mode(State(s): State<Arc<AppState>>, Path(id): Path<String>, Json(b): Json<Value>) -> ApiResult {
-    let m = made_mode(&s, &id)?;
-    let d = draft_of(b)?;
-    let text = presets::draft_toml(&id, &d).map_err(|e| fail(StatusCode::BAD_REQUEST, e))?;
-    write_mode(m.path.as_ref().unwrap(), &text)?;
-    rules_saved(&s, &m, json!({ "id": id, "list": modes_json(&s) })).await
-}
-
-/// Deletes a made gamemode's mode.toml (and its folder when nothing else is in it). Refused while presets use it.
-async fn delete_mode(State(s): State<Arc<AppState>>, Path(id): Path<String>) -> ApiResult {
-    let m = made_mode(&s, &id)?;
-    let users: Vec<String> = s.presets.lock().await.iter().filter(|p| p.mode == id).map(|p| p.name.clone()).collect();
-    if !users.is_empty() {
-        return Err(fail(StatusCode::CONFLICT, format!("change or delete the gamemodes that use these rules first: {}", users.join(", "))));
-    }
-    let dir = m.path.unwrap();
-    std::fs::remove_file(dir.join("mode.toml")).map_err(|e| fail(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
-    let _ = std::fs::remove_dir(&dir);
-    Ok(Json(modes_json(&s)))
-}
-
-/// Rules of your own (in the user folder) as their mode.toml text, for the text editor.
-fn user_mode(s: &AppState, id: &str) -> Result<(presets::Mode, std::path::PathBuf), (StatusCode, Json<Value>)> {
-    let m = presets::load_modes(&s.cfg.data_dir).0.into_iter().find(|m| m.id == id).ok_or_else(|| fail(StatusCode::NOT_FOUND, "no such rules".into()))?;
-    let dir = m.path.clone().filter(|_| m.source == "user").ok_or_else(|| fail(StatusCode::BAD_REQUEST, "built-in rules cannot be edited; make your own copy".into()))?;
-    Ok((m, dir))
-}
-
-async fn mode_toml(State(s): State<Arc<AppState>>, Path(id): Path<String>) -> ApiResult {
-    let (_, dir) = user_mode(&s, &id)?;
-    let text = std::fs::read_to_string(dir.join("mode.toml")).map_err(|e| fail(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
-    Ok(Json(json!({ "id": id, "text": text })))
-}
-
-/// Body {text}: the whole mode.toml, checked like any rules file; its id must stay the same.
-async fn put_mode_toml(State(s): State<Arc<AppState>>, Path(id): Path<String>, Json(b): Json<Value>) -> ApiResult {
-    let (old, dir) = user_mode(&s, &id)?;
-    let text = b.get("text").and_then(Value::as_str).ok_or_else(|| fail(StatusCode::BAD_REQUEST, "text: the mode.toml".into()))?;
-    let m = presets::parse_mode(text, "user", Some(dir.clone())).map_err(|e| fail(StatusCode::BAD_REQUEST, e))?;
-    if m.id != id {
-        return Err(fail(StatusCode::BAD_REQUEST, format!("id must stay \"{id}\" (gamemodes refer to the rules by it)")));
-    }
-    write_mode(&dir, text)?;
-    rules_saved(&s, &old, json!({ "id": id, "made": m.made, "list": modes_json(&s) })).await
-}
-
-/// One file with a gamemode and, for rules of your own, the rules' mode.toml (built-in rules go by their id).
+/// GET: one gamemode as a file to give away, with its starting point when that is a mode.toml of your own.
 async fn export_preset(State(s): State<Arc<AppState>>, Path(id): Path<String>) -> ApiResult {
     let p = s.presets.lock().await.iter().find(|p| p.id == id).cloned().ok_or_else(|| fail(StatusCode::NOT_FOUND, "no such gamemode".into()))?;
     let m = mode_by_id(&s, &p.mode)?;
@@ -950,7 +924,7 @@ async fn export_preset(State(s): State<Arc<AppState>>, Path(id): Path<String>) -
     p.commands.retain(|l| !secret(l.split_whitespace().next().unwrap_or("")));
     Ok(Json(json!({
         "kind": "cs2m-gamemode", "version": 1, "app": env!("CARGO_PKG_VERSION"),
-        "name": p.name, "values": p.values, "overrides": p.overrides, "commands": p.commands, "playlist": p.playlist, "rules": rules,
+        "name": p.name, "gameAlias": p.game_alias, "maxPlayers": p.max_players, "values": p.values, "overrides": p.overrides, "commands": p.commands, "playlist": p.playlist, "rules": rules,
     })))
 }
 
@@ -1002,10 +976,14 @@ async fn import_preset(State(s): State<Arc<AppState>>, Json(b): Json<Value>) -> 
         name = format!("{name} (imported)").chars().take(60).collect();
     }
     let mut body = json!({ "name": name, "mode": mode_id });
-    for k in ["values", "overrides", "commands", "playlist"] {
+    for k in ["gameAlias", "maxPlayers", "values", "overrides", "commands", "playlist"] {
         if let Some(v) = b.get(k) {
             body[k] = v.clone();
         }
+    }
+    // A file from an older version may set what is the whole server's now, or what is no setting any more.
+    if let Some(o) = body.get_mut("overrides").and_then(Value::as_object_mut) {
+        o.retain(|k, _| presets::is_setting(k));
     }
     let Json(mut out) = create_preset(State(s.clone()), Json(body)).await?;
     out["notes"] = json!(notes);
@@ -1018,9 +996,22 @@ async fn list_presets(State(s): State<Arc<AppState>>) -> Json<Value> {
     Json(presets_json(&s, &list))
 }
 
-/// Takes `overrides` (server settings, replaced as a whole), `commands` (list of lines) and `playlist` from a body.
+/// Takes `gameAlias` and `maxPlayers` (null: the starting point's), `overrides` (server settings, replaced as a whole),
+/// `commands` (list of lines) and `playlist` from a body.
 fn set_extras(p: &mut Preset, b: &Value) -> Result<(), (StatusCode, Json<Value>)> {
     let bad = |e: String| fail(StatusCode::BAD_REQUEST, e);
+    if let Some(a) = b.get("gameAlias") {
+        p.game_alias = match a {
+            Value::Null => None,
+            a => Some(a.as_str().filter(|a| presets::GAME_ALIASES.contains(a)).ok_or_else(|| bad(format!("game type must be one of {}", presets::GAME_ALIASES.join(", "))))?.to_string()),
+        };
+    }
+    if let Some(n) = b.get("maxPlayers") {
+        p.max_players = match n {
+            Value::Null => None,
+            n => Some(n.as_u64().filter(|n| (1..=64).contains(n)).ok_or_else(|| bad("max players: 1 to 64".into()))? as u16),
+        };
+    }
     if let Some(pl) = b.get("playlist") {
         let pl: presets::Playlist = serde_json::from_value(pl.clone()).map_err(|e| bad(format!("playlist: {e}")))?;
         p.playlist = presets::normalize_playlist(&pl).map_err(bad)?;
@@ -1029,6 +1020,9 @@ fn set_extras(p: &mut Preset, b: &Value) -> Result<(), (StatusCode, Json<Value>)
     if let Some(o) = b.get("overrides") {
         let mut o = o.as_object().ok_or_else(|| bad("overrides must be an object".into()))?.clone();
         presets::moved_settings(&mut o, &mut moved);
+        if let Some(v) = o.remove("mp_roundtime_defuse") {
+            o.insert("mp_roundtime".into(), v);
+        }
         p.overrides = presets::normalize_overrides(&o).map_err(bad)?;
         p.playlist = moved;
     }
@@ -1038,12 +1032,12 @@ fn set_extras(p: &mut Preset, b: &Value) -> Result<(), (StatusCode, Json<Value>)
     Ok(())
 }
 
-/// Body: {name, mode, values?, overrides?, commands?, playlist?}. Values are checked against the gamemode; missing
-/// ones take its defaults.
+/// Body: {name, mode, gameAlias?, maxPlayers?, values?, overrides?, commands?, playlist?}. Values are checked against the
+/// starting point; missing ones take its defaults.
 async fn create_preset(State(s): State<Arc<AppState>>, Json(b): Json<Value>) -> ApiResult {
     let name = b.get("name").and_then(Value::as_str).filter(|n| presets::valid_name(n)).ok_or_else(|| fail(StatusCode::BAD_REQUEST, "name: 1 to 60 characters".into()))?.trim().to_string();
     let mode = mode_by_id(&s, b.get("mode").and_then(Value::as_str).unwrap_or(""))?;
-    let values = presets::normalize(&mode, b.get("values").and_then(Value::as_object).unwrap_or(&Map::new())).map_err(|e| fail(StatusCode::BAD_REQUEST, e))?;
+    let values = b.get("values").and_then(Value::as_object).cloned().unwrap_or_default();
     let mut list = s.presets.lock().await;
     if list.len() >= 200 {
         return Err(fail(StatusCode::BAD_REQUEST, "at most 200 gamemodes".into()));
@@ -1051,20 +1045,27 @@ async fn create_preset(State(s): State<Arc<AppState>>, Json(b): Json<Value>) -> 
     let taken: Vec<String> = list.iter().map(|p| p.id.clone()).collect();
     let mut p = Preset { id: presets::new_id(&name, &taken), name, mode: mode.id.clone(), values, created: now_ms() / 1000, ..Default::default() };
     set_extras(&mut p, &b)?;
-    presets::fill_playlist(&mut p, &mode);
+    settle(&mut p, &mode)?;
     list.push(p.clone());
     save_presets(&s, &list).await?;
     Ok(Json(json!({ "preset": p, "list": presets_json(&s, &list) })))
 }
 
-/// Body: {name?, mode?, values?, overrides?, commands?, playlist?}. If the server runs this preset, live settings are sent at once and the answer says which
+/// Checks the values and brings the preset into today's form (tidy).
+fn settle(p: &mut Preset, mode: &presets::Mode) -> Result<(), (StatusCode, Json<Value>)> {
+    presets::tidy(p, mode);
+    p.values = presets::normalize(mode, &p.values).map_err(|e| fail(StatusCode::BAD_REQUEST, e))?;
+    Ok(())
+}
+
+/// Body: {name?, mode?, gameAlias?, maxPlayers?, values?, overrides?, commands?, playlist?}. If the server runs this preset, live settings are sent at once and the answer says which
 /// changes wait for a map change or a restart.
 async fn update_preset(State(s): State<Arc<AppState>>, Path(id): Path<String>, Json(b): Json<Value>) -> ApiResult {
     let mut list = s.presets.lock().await;
     let i = list.iter().position(|p| p.id == id).ok_or_else(|| fail(StatusCode::NOT_FOUND, "no such gamemode".into()))?;
     let mut mode = mode_by_id(&s, &list[i].mode)?;
     let mut p = list[i].clone();
-    // A new gamemode underneath (other rules): values it does not know are dropped, the rest kept.
+    // Another starting point: values it does not know are dropped, the rest kept.
     if let Some(m) = b.get("mode").and_then(Value::as_str).filter(|m| *m != p.mode) {
         mode = mode_by_id(&s, m)?;
         p.mode = mode.id.clone();
@@ -1080,19 +1081,19 @@ async fn update_preset(State(s): State<Arc<AppState>>, Path(id): Path<String>, J
         for (k, x) in v.as_object().ok_or_else(|| fail(StatusCode::BAD_REQUEST, "values must be an object".into()))? {
             merged.insert(k.clone(), x.clone());
         }
-        p.values = presets::normalize(&mode, &merged).map_err(|e| fail(StatusCode::BAD_REQUEST, e))?;
+        p.values = merged;
     }
     set_extras(&mut p, &b)?;
-    presets::fill_playlist(&mut p, &mode);
+    settle(&mut p, &mode)?;
     let running = s.server.running_plan().filter(|r| r.preset_id == p.id);
     let mut changes = match &running {
-        // Other rules under the running gamemode.
-        Some(r) if r.mode_id != mode.id => presets::plan_changes(&mode, r, &presets::plan(&mode, &p).map_err(|e| fail(StatusCode::BAD_REQUEST, e))?),
+        // Another starting point under the running gamemode.
+        Some(r) if r.mode_id != mode.id => presets::plan_changes(&mode, r, &server_plan(&s, &mode, &p)?),
         _ => presets::preset_changes(&mode, &before, &p),
     };
     if running.is_some() {
         // Plan checks the new values as a whole (e.g. a required map); if it fails, nothing is saved.
-        let plan = presets::plan(&mode, &p).map_err(|e| fail(StatusCode::BAD_REQUEST, e))?;
+        let plan = server_plan(&s, &mode, &p)?;
         apply_changes(&s, plan, &mut changes).await?;
     } else {
         changes.settle(&Default::default(), None);
@@ -1108,35 +1109,6 @@ async fn apply_changes(s: &AppState, plan: presets::Plan, changes: &mut presets:
     let defaults = if changes.unset.is_empty() { Default::default() } else { s.server.cvar_defaults().await };
     let resets = changes.settle(&defaults, Some(&plan));
     s.server.apply_live(plan, changes, resets).await.map_err(|e| fail(StatusCode::INTERNAL_SERVER_ERROR, e))
-}
-
-/// After rules were saved (`old` = before): the gamemodes on them follow their new defaults, and a server running one
-/// gets the change like an edit of the gamemode. Adds {running, changes, waiting, error?, presets} to the answer.
-async fn rules_saved(s: &AppState, old: &presets::Mode, mut out: Value) -> ApiResult {
-    let mut list = s.presets.lock().await;
-    let new = mode_by_id(s, &old.id)?;
-    let mut moved = false;
-    for p in list.iter_mut().filter(|p| p.mode == new.id) {
-        moved |= presets::follow_rules(old, &new, p);
-    }
-    if moved {
-        save_presets(s, &list).await?;
-    }
-    let run = s.server.running_plan().filter(|r| r.mode_id == new.id);
-    out["running"] = json!(run.is_some());
-    if let Some((r, p)) = run.and_then(|r| list.iter().find(|p| p.id == r.preset_id).map(|p| (r, p))) {
-        match presets::plan(&new, p) {
-            Ok(plan) => {
-                let mut changes = presets::plan_changes(&new, &r, &plan);
-                apply_changes(s, plan, &mut changes).await?;
-                out["changes"] = json!(changes);
-                out["waiting"] = s.server.waiting();
-            }
-            Err(e) => out["error"] = json!(e),
-        }
-    }
-    out["presets"] = presets_json(s, &list);
-    Ok(Json(out))
 }
 
 async fn delete_preset(State(s): State<Arc<AppState>>, Path(id): Path<String>) -> ApiResult {
