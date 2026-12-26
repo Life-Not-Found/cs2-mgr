@@ -40,6 +40,8 @@ check; say $? "stops a name a later commit removed"; back
 { echo "Zebulon"; seq 400000; } > a.txt; stops "a name at the top of a big file"
 echo hi > "zebulon notes.txt"; stops "a name in a file's name"
 printf 'Zebulon' | iconv -t UTF-16LE > a.bin; stops "a name in UTF-16"
+printf 'MZ\0Zebulon\0x' > a.dll; stops "a name between other strings of a program"
+{ printf 'MZ\0\0'; printf 'Zebulon' | iconv -t UTF-16LE; } > a.dll; stops "a name in UTF-16 after other strings"
 echo "by Zebulon, from somewhere" | base64 > a.txt; stops "a name in base64"
 echo "x$(echo "by Zebulon, from somewhere" | base64)" > a.txt; stops "a name in base64 that starts one letter late"
 echo "$HOME/x" > a.txt; stops "the home folder"
@@ -79,6 +81,10 @@ echo "refs/heads/main $base refs/heads/main $base" | check --push; say $((! $?))
 echo "ask Zebulon" > "$tmp/msg"; check --message "$tmp/msg"; say $? "stops a message before the commit"
 printf 'fine\n# by Zebulon\n' > "$tmp/msg"; check --message "$tmp/msg"; say $((! $?)) "lets git's own comments in a message through"
 echo "Zebulon" > "$tmp/x.exe"; check --file "$tmp/x.exe"; say $? "stops a built file"
+printf 'MZ\0\0\x90\xa4 built by Zebulon \x85\0' > "$tmp/x.exe"; check --file "$tmp/x.exe"; say $? "stops a name in a program"
+{ printf 'MZ\0\0'; printf 'Zebulon' | iconv -t UTF-16LE; } > "$tmp/x.exe"; check --file "$tmp/x.exe"; say $? "stops a name in a program's UTF-16"
+echo '\bzeb\b' >> .git/private-words; printf 'MZ\0\0\x90\xa4zeb\x85\x01' > "$tmp/x.exe"; check --file "$tmp/x.exe"; say $((! $?)) "lets machine code that spells a short name through"; sed -i '$d' .git/private-words
+check --file "$tmp/none.exe"; say $? "stops when the file is not there"
 echo "Zebulon" > a.txt; git add -A; git commit -q --no-verify -m a
 PRIVATE_WORDS='(?i)\bzebulon\b' check --ci; say $? "stops it in the workflow, with the list from the secret"; ! grep -qi zebulon "$tmp/out"; say $((! $?)) "without the name in the log"; back
 

@@ -100,23 +100,30 @@ rc=0; grep -qP "$find" < /dev/null 2>/dev/null || rc=$?
 [ $rc -le 1 ] || die "a line in the list of names is not a valid regex."
 
 # ---- Looking
-# Lines of the input with something in them. Zero bytes go first, so that UTF-16 text (the plugin's DLL) reads as text.
-# grep reads to the end, and an error of grep is an error here, not "nothing found".
+# A program's text, one string a line: zero bytes end a string, or stand between the letters of UTF-16 (the plugin's DLL).
+strings_of() { tr '\0' '\n' < "$1"; echo; { grep -aoP '(?:[\t\x20-\x7e]\x00){3,}[\t\x20-\x7e]?' "$1" || true; } | tr -d '\0'; }
+# Lines of the input with something in them. grep reads to the end, and an error of grep is an error here, not "nothing found".
 count() {
   local n rc=0
-  n=$(tr -d '\0' | grep -acP "$find") || rc=$?
+  n=$(grep -acP "$find") || rc=$?
   [ $rc -le 1 ] || { say "STOPPED: the search itself failed."; exit 2; }
   echo "$n"
 }
 # The readable text inside base64: a piece can start at any of four places, all pieces are decoded in one go.
 unbase64() {
   local runs from
-  runs=$(tr -d '\0' | { grep -aoP '[A-Za-z0-9+/_-]{16,}' || true; } | tr -- '-_' '+/' | sort -u)
+  runs=$({ grep -aoP '[A-Za-z0-9+/_-]{16,}' || true; } | tr -- '-_' '+/' | sort -u)
   for from in 1 2 3 4; do
     cut -c$from- <<< "$runs" | sed -E 's/^((.{4})*).{0,3}$/\1/' | base64 -d 2>/dev/null | { grep -aoP '[\t\x20-\x7e]{8,}' || true; }
   done
 }
-twice() { local f a b; f=$(mktemp); cat > "$f"; a=$(count < "$f") && b=$(unbase64 < "$f" | count) || { rm -f "$f"; exit 2; }; rm -f "$f"; echo $((a + b)); }
+twice() {
+  local f a b
+  f=$(mktemp); cat > "$f"
+  strings_of "$f" > "$f.text"
+  a=$(count < "$f.text") && b=$(unbase64 < "$f.text" | count) || { rm -f "$f" "$f.text"; exit 2; }
+  rm -f "$f" "$f.text"; echo $((a + b))
+}
 bad=0
 hit() { [ $bad = 1 ] || say "STOPPED: personal information in what would be published."; bad=1; say "  $*"; }
 # A name that is itself the hit stays out of the workflow's public log.
@@ -163,7 +170,9 @@ done_() { [ $bad = 0 ] || { say "$1"; exit 1; }; }
 case $mode in
   --file)
     shift; cd "$here"
-    for f in "$@"; do n=$(twice < "$f"); [ "$n" = 0 ] || hit "$f: $n line(s)"; done
+    # Of a program only what can be read: three letters between two instructions are nobody's name.
+    readable() { if [ "$(head -c 4096 "$1" | tr -dc '\0' | wc -c)" = 0 ]; then cat "$1"; else strings_of "$1" | { grep -aoP '[\t\x20-\x7e]{6,}' || true; }; fi; }
+    for f in "$@"; do [ -r "$f" ] || die "cannot read $f"; n=$(readable "$f" | twice); [ "$n" = 0 ] || hit "$f: $n line(s)"; done
     done_ "Do not hand it out."; say "No personal information in: $*"; exit 0 ;;
   --message)   # what git itself puts into the file starts with #
     [ "$(sed '/^# -* >8/,$d;/^#/d' "$2" | count)" = 0 ] || hit "the commit message"
