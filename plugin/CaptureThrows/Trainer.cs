@@ -172,15 +172,18 @@ public partial class CaptureThrowsPlugin
             var number = n.ToString(CultureInfo.InvariantCulture);
             AddCommand($"css_l{number}", $"Go to lineup {number} from /lineups", (p, i) => Cmd(p, i, () => GoNumber(p!, number)));
         }
-        RegisterListener<Listeners.OnMapStart>(_ =>
+        RegisterListener<Listeners.OnMapStart>(map =>
         {
             _changingMap = false; _changeTimer = null;
+            StopTrainersOnMap(map);
             AddTimer(2f, () => Fetch(ResumeAll));
         });
         // After the trainer changed the map, a trainee who has to pick a team again goes back to the one they had.
         RegisterEventHandler<EventPlayerConnectFull>((e, _) =>
         {
             if (e.Userid is { IsValid: true, IsBot: false } p && Trains(p)) AddTimer(1.5f, () => Rejoin(p));
+            if (e.Userid is { IsValid: true, IsBot: false } q && _mapStopped.Remove(q.SteamID))
+                AddTimer(3f, () => { if (q.IsValid) q.PrintToChat(Tag + "The trainer stopped: the map changed." + (MayTrain(q) ? " \u0004/train\u0001 starts it again." : "")); });
             return HookResult.Continue;
         });
         RegisterEventHandler<EventPlayerSpawn>((e, _) =>
@@ -651,7 +654,7 @@ public partial class CaptureThrowsPlugin
 
     /// <summary>
     /// When nobody training (lineups, skill jumps or boosts) has anything left here, change to the next map in the
-    /// playbook that has something for one of them. The trainers carry on there by themselves. Not while someone who
+    /// playbook that has something for one of them. The trainers carry on there by themselves; any other map change stops them (Leftovers.cs). Not while someone who
     /// isn't training is on: their game would change under them.
     /// </summary>
     private void CheckMapDone()
@@ -696,7 +699,7 @@ public partial class CaptureThrowsPlugin
         if (OthersOn())
         {
             foreach (var p in trainees)
-                p.PrintToChat(Tag + $"Next up is \u0004{next}\u0001, but others are playing here. \u0004/map\u0001 starts a vote; the trainer carries on after a change.");
+                p.PrintToChat(Tag + $"Next up is \u0004{next}\u0001, but others are playing here: the trainer stays on this map.");
             return;
         }
         _changingMap = true;
@@ -713,7 +716,7 @@ public partial class CaptureThrowsPlugin
             if (!_changingMap) return;
             if (OthersOn()) { StayHere("Someone joined: staying on this map. \u0004/map\u0001 starts a vote."); return; }
             if (!Humans().Any()) { _changingMap = false; return; }   // everyone left
-            Server.ExecuteCommand("changelevel " + next);
+            MoveTrainers(next);
         }, CounterStrikeSharp.API.Modules.Timers.TimerFlags.STOP_ON_MAPCHANGE);
     }
 

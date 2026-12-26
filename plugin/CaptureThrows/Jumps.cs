@@ -85,7 +85,7 @@ public partial class CaptureThrowsPlugin
     AddCommand("css_jumps", "This map's skill jumps", (p, i) => Cmd(p, i, () => Fetch(() => { if (p!.IsValid) ListJumps(p, false); })));
     AddCommand("css_boosts", "This map's boosts", (p, i) => Cmd(p, i, () => Fetch(() => { if (p!.IsValid) ListJumps(p, true); })));
     AddCommand("css_undo", "Back to the recording your /s replaced (the jump or boost you train, else the last one you replaced); again: the newer one", (p, i) => Cmd(p, i, () => UndoTry(p!)));
-    // The trainer carries on after a map change (ResumeAll), from that map's first one.
+    // The trainer carries on after a map change it made (ResumeAll), from that map's first one.
     RegisterListener<Listeners.OnMapStart>(_ => { foreach (var s in _players.Values) s.Made = null; });
     RegisterEventHandler<EventPlayerSpawn>((e, _) =>
     {

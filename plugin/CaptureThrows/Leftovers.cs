@@ -4,13 +4,52 @@ using CounterStrikeSharp.API.Core;
 namespace CaptureThrows;
 
 /// <summary>
-/// What a player turned on stays on over a map change, so it also stayed on when the gamemode changed: a trainer from Practice
-/// went on in Versus, found nothing to train on the picked map and changed the map to one that had. So whatever the
-/// gamemode running now does not let a player use is turned off here.
+/// What a player turned on is kept over a map change. A trainer goes on only over a map change it made itself: any other one
+/// (a vote, the manager, another gamemode) stops it. Left on from Practice it went on in Versus, found nothing to train
+/// on the picked map and changed the map to one that had. The rest (/god, /walls ...) is turned off when the gamemode
+/// running now does not let the player use it.
 /// </summary>
 public partial class CaptureThrowsPlugin
 {
   private int _leftoverTicks;
+  private string? _trainerMove;                        // the map the trainer is changing to
+  private readonly HashSet<ulong> _mapStopped = new();   // trainers a map change stopped: said once they are back in
+
+  private void LoadLeftovers()
+  {
+    // Server console only, for testing: "on" = a trainee who is not there, "move <map>" = the trainer changes the map.
+    AddCommand("css_cs2m_trainee", "", (p, i) =>
+    {
+      if (p != null) return;
+      if (i.GetArg(1) == "on") _players[1] = new PlayerState { Train = new Training { Map = Server.MapName } };
+      else if (i.GetArg(1) == "move" && Server.IsMapValid(i.GetArg(2))) MoveTrainers(i.GetArg(2));
+      Console.WriteLine($"[CaptureThrows] trainers on: {_players.Values.Count(s => s.Train != null || s.Jump != null)}");
+    });
+  }
+
+  private void MoveTrainers(string map)
+  {
+    _trainerMove = map;
+    Server.ExecuteCommand("changelevel " + map);
+  }
+
+  /// <summary>A map started: the trainers go on only when it is the one they asked for.</summary>
+  private void StopTrainersOnMap(string map)
+  {
+    var own = _trainerMove != null && _trainerMove.Equals(map, StringComparison.OrdinalIgnoreCase);
+    _trainerMove = null;
+    if (own) { Console.WriteLine($"[CaptureThrows] the trainer goes on on {map}"); return; }
+    _mapStopped.Clear();
+    var stopped = 0;
+    foreach (var (id, s) in _players)
+    {
+      if (s.Train == null && s.Jump == null) continue;
+      s.Train = null; s.Jump = null; s.Back = null; s.Adjust = null;
+      _mapStopped.Add(id);
+      stopped++;
+    }
+    if (stopped > 0) Console.WriteLine($"[CaptureThrows] the map changed to {map}: {stopped} trainer(s) stopped");
+  }
 
   /// <summary>As CanUse, but an admin whose Steam ID is not confirmed yet (just connected) keeps what they had.</summary>
   private bool MayKeep(CCSPlayerController p, string cmd) => CanUse(p, cmd) || (CmdLevel(cmd) == 2 && p.AuthorizedSteamID == null);
