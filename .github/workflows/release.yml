@@ -26,8 +26,11 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       # Keys, tokens, Steam IDs, addresses in any version of any file: no release. The push itself is checked before it
-      # leaves the PC (scripts/check-private.sh --install), which also knows the names to look for.
+      # leaves the PC (scripts/check-private.sh --install), which also knows the names to look for. Here they can come from
+      # the secret PRIVATE_WORDS (gh secret set PRIVATE_WORDS < .git/private-words).
       - name: Look for personal information
+        env:
+          PRIVATE_WORDS: ${{ secrets.PRIVATE_WORDS }}
         run: scripts/check-private.sh --ci
       - id: version
         env:
@@ -68,6 +71,10 @@ jobs:
           cargo build --release --target "$TARGET" --features window
           mkdir -p dist
           cp "target/$TARGET/release/cs2-manager.exe" dist/cs2-mgr.exe
+      - name: Look for personal information in the exe
+        env:
+          PRIVATE_WORDS: ${{ secrets.PRIVATE_WORDS }}
+        run: scripts/check-private.sh --ci --file dist/cs2-mgr.exe
       - name: Start it once
         run: |
           got=$(dist/cs2-mgr.exe --version | tr -d '\r')
