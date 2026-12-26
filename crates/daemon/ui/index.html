@@ -45,6 +45,9 @@ button.confirm{background:#c0392b;border-color:#e74c3c;color:#fff}
 .ripple{position:fixed;z-index:21;width:14px;height:14px;margin:-7px 0 0 -7px;border:2px solid var(--acc);border-radius:50%;pointer-events:none;animation:ripple .45s ease-out forwards}
 @keyframes ripple{to{transform:scale(3.2);opacity:0}}
 #choose{position:fixed;z-index:20;min-width:200px;box-sizing:border-box;padding:6px;background:var(--solid);border:1px solid var(--acc);box-shadow:0 10px 30px #000a;display:flex;flex-direction:column;gap:3px}
+/* the list of every dropdown (openMenu): the browser's own one takes its colours from the desktop */
+#menu{position:fixed;z-index:60;box-sizing:border-box;padding:4px;margin:0;background:var(--solid);color:var(--ink);border:1px solid var(--acc);box-shadow:0 10px 30px #000a;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--line) transparent;font:13px/1.35 var(--font);user-select:none;-webkit-user-select:none}
+#menu div{padding:5px 10px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#menu .on{background:var(--floor);box-shadow:inset 2px 0 var(--acc)}#menu [aria-selected=true]{color:var(--acc);font-weight:600}#menu [aria-disabled=true]{color:var(--mute);cursor:default}#menu .ph{font:11px var(--mono);color:var(--mute);letter-spacing:.08em;text-transform:uppercase;cursor:default;padding:7px 10px 3px}
 #choose .ph{font:11px var(--mono,monospace);color:var(--mute);letter-spacing:.08em;text-transform:uppercase;padding:2px 4px 4px}
 #choose button{text-align:left;display:flex;align-items:center;gap:8px}#choose .dot{width:10px;height:10px;flex:none;background:var(--pc)}#choose small{color:var(--mute);margin-left:auto}
 textarea{width:100%;box-sizing:border-box;resize:vertical}
@@ -306,7 +309,7 @@ body:not([data-tab=playbook]) .grip{display:none!important}
     <label>Name<input id="nname"></label>
     <label>Stand<textarea id="stand" rows="2" placeholder="Where your feet go"></textarea></label>
     <label>Aim<textarea id="aim" rows="2" placeholder="What the crosshair lines up with"></textarea></label>
-    <label>Throw<input id="how" list="hows" placeholder="Left click"><datalist id="hows"><option>Left click</option><option>Right click</option><option>Left+right click</option><option>Jump throw, left click</option><option>Jump throw, left+right click</option><option>Tap W + jump throw, left click</option><option>Run + jump throw, left click</option><option>Walk throw, left click</option><option>Run throw, left click</option><option>Crouch throw, left click</option><option>Crouch throw, right click</option></datalist></label>
+    <label>Throw<input id="how" data-list="hows" autocomplete="off" placeholder="Left click"><datalist id="hows"><option>Left click</option><option>Right click</option><option>Left+right click</option><option>Jump throw, left click</option><option>Jump throw, left+right click</option><option>Tap W + jump throw, left click</option><option>Run + jump throw, left click</option><option>Walk throw, left click</option><option>Run throw, left click</option><option>Crouch throw, left click</option><option>Crouch throw, right click</option></datalist></label>
     <label id="radiusw" hidden title="How close the grenade must land to count as a hit in the in-game trainer (!train). Empty uses the server setting (80 by default).">Trainer hit radius<input id="radius" type="number" min="1" max="2000" step="5" placeholder="server setting"></label>
     <p id="flightw" class="flightw" hidden></p>
     <div id="conew" class="row" hidden><button id="cone" title="Mark the part of the map this flash is for: a cone from where it pops. Drag its round tip to turn and lengthen it, the diamond to widen it.">Add flash cone</button><button id="fbot" title="For flashes that only need to blind a spot, not land on one: click the map where the enemy stands. The in-game trainer puts a bot there, and a throw counts when it blinds the bot, wherever it pops.">Add bot to blind</button><button id="fbotx" hidden>Remove bot</button></div>
@@ -614,6 +617,7 @@ body:not([data-tab=playbook]) .grip{display:none!important}
   <div id="hint" aria-live="polite"></div>
   <div id="toast" role="status" hidden></div>
   <div id="choose" hidden></div>
+  <div id="menu" role="listbox" hidden></div>
 </div>
 
 <div id="viewer" hidden role="dialog" aria-label="Lineup media">
@@ -736,6 +740,87 @@ function choose(anchor, title, items) {
 function closeChoose() { $("choose").hidden = true; $("choose").replaceChildren(); }
 document.addEventListener("pointerdown", e => { if (!$("choose").hidden && !e.target.closest("#choose")) closeChoose(); }, true);
 document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("choose").hidden) closeChoose(); });
+
+/* Dropdowns: the <select> stays what it is (value, change event), only its list is ours, so it looks the same everywhere.
+   A text field with data-list="<datalist id>" gets the same list as suggestions. Touch keeps the phone's own picker. */
+const menu = { el: null, at: -1, items: [], typed: "", tt: 0, touch: false };
+const menuField = e => { const f = e.target.closest && e.target.closest("select,input[data-list]"); return f && !f.disabled && !f.multiple ? f : null; };
+function openMenu(f) {
+  closeMenu();
+  const box = $("menu"), rows = []; menu.el = f; menu.items = [];
+  const add = o => {
+    if (o.hidden) return;
+    const d = document.createElement("div"), it = { d, value: o.value, off: o.disabled || (o.parentNode.tagName === "OPTGROUP" && o.parentNode.disabled) };
+    d.id = "menu-" + menu.items.length; d.setAttribute("role", "option"); d.setAttribute("aria-selected", o.value === f.value); d.textContent = o.textContent || "\u00a0";
+    if (it.off) d.setAttribute("aria-disabled", "true");
+    const i = menu.items.push(it) - 1;
+    d.onmousemove = e => { const p = e.screenX + "," + e.screenY; if (menu.at !== i && p !== menu.pt) menuAt(i, false); menu.pt = p; };   // not when only the list scrolled
+    d.onclick = () => menuPick(i);
+    rows.push(d);
+  };
+  for (const c of (f.tagName === "SELECT" ? f : $(f.dataset.list)).children) {
+    if (c.tagName !== "OPTGROUP") { add(c); continue; }
+    const h = document.createElement("div"); h.className = "ph"; h.textContent = c.label; rows.push(h); [...c.children].forEach(add);
+  }
+  if (!menu.items.length) return closeMenu();
+  box.replaceChildren(...rows); box.style.cssText = ""; box.hidden = false; box.setAttribute("aria-label", f.getAttribute("aria-label") || "Choices");
+  const r = f.getBoundingClientRect(), under = innerHeight - r.bottom - 10, over = r.top - 10, want = Math.min(box.scrollHeight + 2, 520), up = want > under && over > under;
+  box.style.minWidth = r.width + "px"; box.style.maxWidth = innerWidth - 16 + "px"; box.style.maxHeight = Math.max(80, Math.min(want, up ? over : under)) + "px";
+  box.style.left = Math.max(8, Math.min(r.left, innerWidth - box.offsetWidth - 8)) + "px";
+  if (up) box.style.bottom = innerHeight - r.top + 2 + "px"; else box.style.top = r.bottom + 2 + "px";
+  f.setAttribute("aria-controls", "menu"); f.setAttribute("aria-expanded", "true");
+  menuAt(menu.items.findIndex(it => it.value === f.value), true);
+}
+function menuAt(i, scroll) {
+  menu.items.forEach((it, n) => it.d.classList.toggle("on", n === i)); menu.at = i;
+  if (i < 0) return menu.el.removeAttribute("aria-activedescendant");
+  menu.el.setAttribute("aria-activedescendant", "menu-" + i);
+  if (!scroll) return;
+  const box = $("menu"), d = menu.items[i].d;
+  if (d.offsetTop < box.scrollTop) box.scrollTop = d.offsetTop - 4; else if (d.offsetTop + d.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTop = d.offsetTop + d.offsetHeight - box.clientHeight + 4;
+}
+function menuStep(i, by) { while (menu.items[i] && menu.items[i].off) i += by; if (menu.items[i]) menuAt(i, true); }
+function menuPick(i) {
+  const f = menu.el, it = menu.items[i]; if (!it || it.off) return;
+  closeMenu(); f.focus();
+  if (f.value === it.value) return;
+  f.value = it.value;
+  for (const t of ["input", "change"]) f.dispatchEvent(new Event(t, { bubbles: true }));
+}
+function closeMenu() {
+  if (!menu.el) return;
+  for (const a of ["aria-controls", "aria-expanded", "aria-activedescendant"]) menu.el.removeAttribute(a);
+  menu.el = null; menu.at = -1; menu.typed = ""; $("menu").hidden = true; $("menu").replaceChildren();
+}
+document.addEventListener("pointerdown", e => { menu.touch = e.pointerType === "touch"; if (menu.el && !e.target.closest("#menu") && menuField(e) !== menu.el) closeMenu(); }, true);
+document.addEventListener("mousedown", e => {
+  if (e.target.closest("#menu > div")) return e.preventDefault();   // the field keeps the focus
+  const f = menuField(e); if (!f || e.button || (menu.touch && f.tagName === "SELECT")) return;
+  if (f.tagName === "SELECT") { e.preventDefault(); f.focus(); }
+  menu.el === f ? closeMenu() : openMenu(f);
+}, true);
+document.addEventListener("keydown", e => {
+  const f = menu.el || menuField(e); if (!f || e.ctrlKey || e.metaKey) return;
+  const text = f.tagName !== "SELECT", done = () => { e.preventDefault(); e.stopPropagation(); };
+  if (!menu.el) { if (e.key === "ArrowDown" || (!text && ["ArrowUp", "Enter", " ", "F4"].includes(e.key))) { done(); openMenu(f); } return; }
+  const n = menu.items.length;
+  if (e.key === "Escape") { done(); closeMenu(); }
+  else if (e.key === "Tab") closeMenu();
+  else if (e.key === "ArrowDown") { done(); menuStep(menu.at + 1, 1); }
+  else if (e.key === "ArrowUp") { done(); menuStep(menu.at < 0 ? n - 1 : menu.at - 1, -1); }
+  else if (e.key === "PageDown") { done(); menuStep(Math.min(n - 1, menu.at + 10), -1); }
+  else if (e.key === "PageUp") { done(); menuStep(Math.max(0, menu.at - 10), 1); }
+  else if (!text && e.key === "Home") { done(); menuStep(0, 1); }
+  else if (!text && e.key === "End") { done(); menuStep(n - 1, -1); }
+  else if (e.key === "Enter" || (e.key === " " && !text && !menu.typed)) { done(); menu.at < 0 ? closeMenu() : menuPick(menu.at); }
+  else if (text) { if (e.key.length === 1 || e.key === "Backspace") closeMenu(); }
+  else if (e.key.length === 1) {   // typing goes to the first one that starts with it
+    done(); clearTimeout(menu.tt); menu.tt = setTimeout(() => { menu.typed = ""; }, 800); menu.typed += e.key.toLowerCase();
+    const i = menu.items.findIndex(it => !it.off && it.d.textContent.toLowerCase().startsWith(menu.typed)); if (i >= 0) menuAt(i, true);
+  }
+}, true);
+document.addEventListener("scroll", e => { if (menu.el && e.target.contains(menu.el)) closeMenu(); }, true);
+addEventListener("resize", closeMenu); addEventListener("blur", closeMenu);
 
 function pick(id) {
   ui.play = id; ui.t = 0; stop(); hist = []; redos = []; ui.pending = null; ui.text = null;
@@ -1819,8 +1904,20 @@ function replacedLineup(r) {
     return say(r.swapped ? `${l.name || "The lineup"} uses the ${r.earlier ? "earlier" : "newer"} recording again (/undo in the game).` : `${l.name || "The lineup"} now uses the spray from the game (/adjust). /undo in the game brings the old one back.`);
   }
 }
+/* The map list: the maps CS2 has (the server's own maps folder, else the built-in list), any other one with something of
+   yours on it, and the one that is open. The catalog also knows maps that left the game. */
+const hasRadar = k => !!(catalog[k] && (catalog[k].radar_paths || []).length);
+const hasStuff = m => ["lineups", "plays", "jumps"].some(a => (m[a] || []).length);
+function fillMaps(open) {
+  const own = new Set(modesInfo.stockMaps || STOCK_THUMBS), nm = k => stockName(k) || k;
+  const keys = Object.keys(catalog).filter(k => /^(de|cs)_/.test(k) && hasRadar(k) && (own.has(k) || k === open || (db.maps[k] && hasStuff(db.maps[k])))).sort((a, b) => nm(a).localeCompare(nm(b)));
+  if (!keys.length) return;
+  const dup = n => keys.filter(k => nm(k) === n).length > 1, sel = $("mapsel");
+  if ([...sel.options].map(o => o.value).join() !== keys.join()) sel.replaceChildren(...keys.map(k => Object.assign(document.createElement("option"), { value: k, textContent: dup(nm(k)) ? `${nm(k)} (${k})` : nm(k) })));
+  if (keys.includes(open)) sel.value = open;
+}
 function useMap(k) {
-  ui.map = k; mapData(k);
+  ui.map = k; mapData(k); fillMaps(k);
   ui.lvl = "upper";
   ui.lineup = ui.jump = null; ui.vb = { x: 0, y: 0, s: 1000 }; save(); pick(null);
 }
@@ -1829,12 +1926,10 @@ svg.addEventListener("pointerdown", () => { if (ui.preview) previewCapture(null)
 $("lvup").onclick = () => setLevel("upper"); $("lvlo").onclick = () => setLevel("lower");
 fetch(REPO).then(r => r.json()).then(d => {
   catalog = d.maps;
-  const keys = Object.keys(catalog).filter(k => /^(de|cs)_/.test(k) && (catalog[k].radar_paths || []).length).sort((a, b) => (catalog[a].display_name || a).localeCompare(catalog[b].display_name || b));
-  const nm = k => catalog[k].display_name || k, dup = n => keys.filter(k => nm(k) === n).length > 1;
-  $("mapsel").replaceChildren(...keys.map(k => Object.assign(document.createElement("option"), { value: k, textContent: dup(nm(k)) ? `${nm(k)} (${k})` : nm(k) })));
+  fillMaps(ui.map);
   // The list can arrive after a play was opened: only the map's data is filled in then, what is open stays open.
-  if (keys.includes(ui.map)) { mapData(ui.map); save(); ui_(); } else useMap(keys[0]);
-  $("mapsel").value = ui.map; preloadRadars();
+  if (hasRadar(ui.map)) { mapData(ui.map); save(); ui_(); } else useMap($("mapsel").value);
+  preloadRadars();
 }).catch(() => say("Could not load the maps from GitHub. Reload the page when you are online."));
 
 /* CS2 Manager daemon (optional): when it serves this page, data is stored on disk and captures arrive live */
@@ -1998,7 +2093,7 @@ function importRoute(c, anchor, player) {
   save(); ui_(); discardCapture(c.id);
   say(`Route put on player ${ui.player + 1} in “${s.name}” (${pts[pts.length - 1][2]} s${gp.roundStart ? " from the round start" : ""}). Undo puts the old one back.`);
 }
-function showMapName(k) { if ([...$("mapsel").options].some(o => o.value === k)) $("mapsel").value = k; }
+const showMapName = k => fillMaps(k);
 const shownMap = () => peekMap() ? ui.preview.map : ui.map;
 function previewCapture(c) {
   clearTimeout(capLeave);
@@ -2658,7 +2753,7 @@ function renderWizard() {
 
 /* gamemodes (presets in the API) and their starting points (modes) */
 const APPLY = { live: ["live", "b-live"], map: ["next map", "b-map"], restart: ["restart", "b-restart"] };
-async function loadModes() { try { modesInfo = await srvCall("GET", "/api/modes"); modes = modesInfo.modes; } catch (e) { say("Could not load the starting points: " + e.message); } return modes; }
+async function loadModes() { try { modesInfo = await srvCall("GET", "/api/modes"); modes = modesInfo.modes; fillMaps(shownMap()); } catch (e) { say("Could not load the starting points: " + e.message); } return modes; }
 async function loadPresets() {
   if (!modes.length) await loadModes();
   try { presetsSt = await srvCall("GET", "/api/presets"); } catch (e) { return; }
@@ -4194,8 +4289,8 @@ $("limp").onclick = async () => {
   const list = Array.isArray(j) ? j : [j];
   try {
     if (j.map && j.map !== ui.map) {
-      if (![...$("mapsel").options].some(o => o.value === j.map)) return say(`That lineup is for ${j.map}, which is not in the map list.`);
-      $("mapsel").value = j.map; await useMap(j.map);
+      if (!hasRadar(j.map)) return say(`That lineup is for ${j.map}, which is not in the map list.`);
+      await useMap(j.map);
     }
     let last;
     for (const x of list) { last = addThrow(x); if (Number.isFinite(x.radius)) { last.radius = x.radius; save(); } }

@@ -24,7 +24,7 @@ pub fn stock_maps(install_dir: &std::path::Path) -> Vec<String> {
         .filter(|n| ["de_", "cs_", "ar_"].iter().any(|p| n.starts_with(p)) && !n.ends_with("_vanity") && crate::presets::valid_map(n))
         .collect();
     if v.is_empty() {
-        v = ["de_ancient", "de_anubis", "de_cache", "de_dust2", "de_inferno", "de_mirage", "de_nuke", "de_overpass", "de_train", "de_vertigo", "cs_italy", "cs_office", "ar_baggage", "ar_pool_day", "ar_shoots"].map(String::from).to_vec();
+        v = ["de_ancient", "de_ancient_night", "de_anubis", "de_cache", "de_cbble", "de_debris", "de_dust2", "de_eldorado", "de_inferno", "de_mirage", "de_nuke", "de_overpass", "de_poseidon", "de_train", "de_vertigo", "cs_italy", "cs_office", "ar_baggage", "ar_pool_day", "ar_shoots", "ar_shoots_night"].map(String::from).to_vec();
     }
     v.sort_by_key(|m| (!m.starts_with("de_"), !m.starts_with("cs_"), m.clone()));
     v
