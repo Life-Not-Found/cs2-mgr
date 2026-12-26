@@ -117,8 +117,8 @@ const api = async (method, path, body) => { const r = await fetch(BASE + path, {
   ok($("sx-mp_roundtime").disabled && field("sx-mp_roundtime").title.includes("Round time under Prophunt") && $("ptype").disabled, "what the map decides is locked, with the reason: " + field("sx-mp_roundtime").title);
 
   // A series in any gamemode
-  row("Competitive").click(); ok(!$("sx-cs2m_endless_round").disabled && !$("vs-teamSize") && $("plvsb").hidden, "Competitive: nothing locked, no Versus group");
-  pick("plwhen", "draft"); ok($("vs-teamSize") && !$("vs-teamSize").closest("section").hidden && $("sxform").querySelector("nav button").textContent.startsWith("Versus") && $("sx-cs2m_endless_round").disabled && $("sx-mp_respawn_on_death_t").disabled, "with a series, its own Versus group opens first, and what would stop it is locked");
+  row("Competitive").click(); ok(!$("sx-cs2m_endless_round").disabled && !$("vs-teamSize") && !$("vs-draft").checked && !$("plwhen").disabled && $("plvsw").hidden, "Competitive: nothing locked, Versus is off");
+  tick("vs-draft", true); ok($("vs-teamSize") && $("plwhen").disabled && $("plwhen").selectedOptions[0].textContent === "Versus: the teams pick" && !$("plvsw").hidden && $("sx-cs2m_endless_round").disabled && $("sx-mp_respawn_on_death_t").disabled, "with a series, its settings show, Next map is greyed out and says why, and what would stop it is locked");
   pick("vs-teamSize", "1"); pick("vs-bestOf", "2"); ok($("plneed").textContent.includes("at least 6 maps for a best of 5"), $("plneed").textContent);
   ok((await save()).startsWith("Not saved") && $("pmsg").textContent.includes("at least 6"), "too few maps are refused: " + $("pmsg").textContent);
   pick("vs-bestOf", "0"); type("pladd", "de_inferno de_mirage de_nuke de_ancient"); $("pladdb").click(); await until(() => $("pllist").children.length === 5, 3000, "maps");

@@ -80,12 +80,12 @@ class ES { constructor() {} addEventListener() {} close() {} }
   ok(!$("sstart").disabled, "Start is enabled after install");
   ok($("pldlg").hidden, "the map pictures are not on the page itself"); $("plopen").click(); ok(!$("pldlg").hidden, "Add maps opens them in a window");
   const chip = k => $("plpick").querySelector(`[data-map="${k}"]`), ticked = k => chip(k).getAttribute("aria-pressed") === "true", key1 = k => $("pladd").dispatchEvent(new w.KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true }));
-  ok($("plwhen").value === "vote" && $("plwhen").options[0].textContent === "players vote for the next map", "by default the players vote for the next map when a match ends");
+  ok($("plwhen").value === "vote" && $("plwhen").options[0].textContent === "Players vote", "by default the players vote for the next map when a match ends");
   ok($("plvs").value === "25" && !$("plsecl").hidden && !$("plminl").hidden, "with the vote's length and a time per map beside it");
   $("plwhen").value = ""; $("plwhen").dispatchEvent(new w.Event("change")); ok($("plsecl").hidden && $("plminl").hidden, "staying on the map hides both");
-  $("plwhen").value = "draft"; $("plwhen").dispatchEvent(new w.Event("change"));
-  ok($("plsecl").hidden && !$("plvsb").hidden && $("vs-voteSeconds").value === "25" && $("plminl").hidden && $("plordl").hidden && $("plneed").textContent.includes("at least 4"), "versus picks: a time per pick under Settings, Versus, no time limit or order, and it says how many maps it needs: " + $("plneed").textContent);
-  $("plwhen").value = "vote"; $("plwhen").dispatchEvent(new w.Event("change"));
+  $("vs-draft").checked = true; $("vs-draft").dispatchEvent(new w.Event("change"));
+  ok($("plsecl").hidden && !$("plvsw").hidden && $("plwhen").disabled && $("vs-voteSeconds").value === "25" && $("plminl").hidden && $("plordl").hidden && $("plneed").textContent.includes("at least 4"), "versus picks: a time per pick under Settings, Versus, no time limit or order, and it says how many maps it needs: " + $("plneed").textContent);
+  $("vs-draft").checked = false; $("vs-draft").dispatchEvent(new w.Event("change")); ok($("plwhen").value === "vote" && !$("plwhen").disabled && $("plvsw").hidden, "Versus off: the players vote again");
   ok($("plsecl").textContent.includes("Vote lasts") && !$("plordl").hidden && !$("plneed").textContent, "back to the vote");
   ok(!$("pf-map") && $("pllist").children.length === 1 && ticked("de_dust2") && !ticked("de_nuke"), "no separate map setting: Practice's map is the first in its list, and ticked");
   ok(chip("3758986810") && chip("3758986810").textContent.includes("Prophunt"), "Workshop maps from the other gamemodes are offered, saying whose they are");

@@ -130,7 +130,7 @@ label.inl{flex-direction:row;align-items:center;gap:6px;font-size:12px;white-spa
 .card h3{font:600 13px var(--head);letter-spacing:.08em;text-transform:uppercase;margin:0;display:flex;align-items:center}.card h3::before{content:"// ";color:var(--acc);white-space:pre}.mute{color:var(--mute)}small.mute,.card small{color:var(--mute);font-size:12px}
 #sstat{font-size:16px}
 button.primary{background:var(--acc);border-color:var(--acc);color:var(--on);font-weight:600}
-button:disabled{opacity:.45;cursor:default}
+button:disabled,select:disabled{opacity:.45;cursor:default}
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px}
 .pcard{text-align:left;display:flex;flex-direction:column;gap:2px;padding:8px 10px;border-radius:0;position:relative}
 .pcard.sel{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}
@@ -2926,10 +2926,11 @@ function baseOf(m) {
   return Object.fromEntries((m ? m.cvars : []).map(([k, t]) => [k, t.replace(/\{(\w+)\}/g, (_, x) => x in val ? text(val[x]) : "")]));
 }
 /* why a setting is fixed in this gamemode: the kind of game decides it, or a versus series does */
-const lockOf = (m, id) => { const l = ((m && m.locked) || []).find(x => x[0] === id); return l ? l[1] || "This kind of game decides it." : draft && draft.playlist.draft && (modesInfo.series || []).includes(id) ? "The series decides this (Maps: When a match ends)." : ""; };
-/* what a versus series asks for (the playlist's fields), shown as its own group while the teams pick the maps */
+const lockOf = (m, id) => { const l = ((m && m.locked) || []).find(x => x[0] === id); return l ? l[1] || "This kind of game decides it." : draft && draft.playlist.draft && (modesInfo.series || []).includes(id) ? "Versus decides this (Settings, Versus)." : ""; };
+/* Versus: the switch, and while it is on what a series asks for (all fields of the playlist) */
 const maps135 = [1, 3, 5].map(value => ({ value, label: value === 1 ? "1 map" : value + " maps" }));
 const VERSUS = [
+  { id: "draft", label: "Versus match", type: "bool", default: false, help: "1v1 to 5v5: the players type /ready, the teams pick the maps from this gamemode's list in turns, and a draw decides the order. Everyone else watches. Needs the in-game plugin and at least four maps. Some settings (respawns, warmup, team balance) are fixed while it is on." },
   { id: "teamSize", label: "Players per team", type: "enum", default: 1, options: [1, 2, 3, 4, 5].map(n => ({ value: n, label: `${n}v${n}` })), help: "1v1: the first two who type /ready play. From 2v2 on, the players ready on a side are its team; the maps need enough spawns. A change counts from the next series on." },
   { id: "bestOf", label: "Best of", type: "enum", default: 3, options: maps135, help: "Both teams pick the same number of maps, one more in all than can be needed: 2, 4 or 6." },
   { id: "randomMaps", label: "Random maps", type: "bool", default: false, help: "The maps are drawn from the list, nobody picks. Off: the teams pick, and !0 picks a random one." },
@@ -2948,19 +2949,21 @@ function renderSettings(m) {
   const show = (st, set) => { if (set) n++; return (!only || set) && (!q || (st.label + " " + st.id + " " + st.help + " " + st.group).toLowerCase().includes(q)); };
   const back = (w, st, title, f) => { w.classList.add("set"); w.querySelector(".fc").prepend(resetBtn(st, title, () => { f(); dirty(); renderSettings(m); })); };
   const pl = draft.playlist;
-  for (const st of pl.draft ? VERSUS : []) {
-    const v = pl[st.id] ?? st.default, set = v !== st.default;
+  const versus = () => { for (const st of VERSUS) {
+    if (st.id !== "draft" && !pl.draft) continue;
+    const base = st.id === "draft" ? !!(m && m.playlist && m.playlist.draft) : st.default, v = pl[st.id] ?? base, set = v !== base;
     if (st.show && !st.show(pl) || !show(st, set)) continue;
     const put = x => {
-      pl[st.id] = x === null ? st.default : st.type === "int" ? Math.max(st.min, Math.min(st.max, Math.round(x))) : x;
+      pl[st.id] = x === null ? base : st.type === "int" ? Math.max(st.min, Math.min(st.max, Math.round(x))) : x;
+      if (st.id === "draft") { pl.matchEnd = true; pl.vote = !x; pl.minutes = 0; }
       if (st.id === "tournament") pl.bestOf = x ? 1 : 3;   // matches are short in a tournament: one map each, the final longer
       dirty(); renderPlaylist();
     };
     const w = fieldOf(st, v, x => { put(x); if (st.type !== "int") renderSettings(m); }, "vs-" + st.id, "");
     if (st.type === "int") w.querySelector("input").onchange = () => renderSettings(m);   // not while a number is being typed
-    if (set) back(w, st, "Back to the default", () => { put(st.default); });
+    if (set) back(w, st, "Back to the default", () => { put(base); });
     add(st, w, set);
-  }
+  } };
   for (const st of m ? m.settings : []) {
     const v = draft.values[st.id] !== undefined ? draft.values[st.id] : st.default, set = J(v) !== J(st.default);
     if (!show(st, set)) continue;
@@ -2968,6 +2971,8 @@ function renderSettings(m) {
     if (set) back(w, st, "Back to the default", () => { draft.values[st.id] = st.default; });
     add(st, w, set);
   }
+  versus();   // after the starting point's own group, before the shared ones
+  if (!paneAt.sxform && !pl.draft && !(m && m.settings.length)) paneAt.sxform = "Match";   // opens on Versus only where it is on
   const now = id => own(draft.overrides, id) ? draft.overrides[id] : id in sets ? sets[id] === "1" : false;
   const switches = new Set((modesInfo.catalog || []).flatMap(st => [st.needs, st.unless]));
   for (const st of modesInfo.catalog || []) {
@@ -3182,8 +3187,8 @@ function mapUi(pre, listId, wsId, list, changed, label) {
     <div id="${pre}notes" class="mute small" role="status"></div><div id="${pre}pick" class="mpicks"></div></div>`;
   $("wsdlg").before(dlg);   // before it, so the Workshop window opens on top
   $(pre + "ui").innerHTML = `<div class="row"><button id="${pre}open">+ Add maps</button></div><ol id="${listId}" class="mrows"></ol>
-    <div class="row opts"><label class="inl">When a match ends <select id="${pre}when"><option value="vote">players vote for the next map</option><option value="end">go to the next map</option><option value="">stay on the same map</option><option value="draft">Versus: the teams pick the maps</option></select></label><button type="button" class="q" data-tip="The vote offers the next five maps in the list; players type !1 to !5. Any time during a match, players can also start a vote with /map next or /map 2 (who may is under Settings, Player commands). Both need the in-game plugin. Versus (1v1 to 5v5): the players type /ready, the teams pick the maps from this list in turns, and a draw decides the order. Everyone else watches.">?</button>
-      <button type="button" id="${pre}vsb" hidden title="Players per team, best of, tournament and the rest">Versus settings</button>
+    <div class="row opts"><label class="inl">Next map <select id="${pre}when"><option value="vote">Players vote</option><option value="end">Next in the list</option><option value="">Stay on this map</option><option value="draft" hidden>Versus: the teams pick</option></select></label><button type="button" class="q" data-tip="What comes when a match ends. The vote offers the next five maps in the list; players type !1 to !5. Any time during a match, players can also start a vote with /map next or /map 2 (who may is under Settings, Player commands). Both need the in-game plugin.">?</button>
+      <span id="${pre}vsw" class="mute small" hidden></span>
       <label class="inl" id="${pre}minl">Time limit <input id="${pre}min" type="number" min="0" max="1440" step="1" style="width:4em" aria-label="Minutes per map"> min per map</label><button type="button" class="q" data-tip="Time per map, whatever the match is doing: when it is up, the vote starts (or the next map comes), with a warning in chat a minute before. 0 = no limit.">?</button>
       <label class="inl" id="${pre}secl">Vote lasts <input id="${pre}vs" type="number" min="10" max="120" step="5" style="width:4em"> s</label>
       <label class="inl" id="${pre}ordl">Order <select id="${pre}shuf"><option value="">as listed</option><option value="1">shuffled</option></select></label><span id="${pre}need" class="mute small" role="status"></span></div>`;
@@ -3221,8 +3226,7 @@ function mapUi(pre, listId, wsId, list, changed, label) {
     openWs(() => list().maps, changed, label());
   };
   $(pre + "shuf").onchange = () => { list().shuffle = !!$(pre + "shuf").value; changed(); };
-  $(pre + "when").onchange = () => { const v = $(pre + "when").value; list().matchEnd = !!v; list().vote = v === "vote"; list().draft = v === "draft"; if (!v || v === "draft") list().minutes = 0; if (v === "draft") paneAt.sxform = "Versus"; changed(); if (curPreset()) renderSettings(modeOf(curPreset())); };
-  $(pre + "vsb").onclick = () => { paneAt.sxform = "Versus"; $("sxsearch").value = ""; $("sxonly").checked = false; $("sxsec").open = true; renderSettings(modeOf(curPreset())); $("sxsec").scrollIntoView({ block: "start", behavior: "smooth" }); };
+  $(pre + "when").onchange = () => { const v = $(pre + "when").value; list().matchEnd = !!v; list().vote = v === "vote"; if (!v) list().minutes = 0; changed(); if (curPreset()) renderSettings(modeOf(curPreset())); };
   $(pre + "vs").onchange = () => { list().voteSeconds = Math.max(10, Math.min(120, Math.round(+$(pre + "vs").value || 25))); changed(); };
   $(pre + "min").oninput = () => { list().minutes = Math.max(0, Math.min(1440, Math.round(+$(pre + "min").value || 0))); changed(); };
 }
@@ -3277,7 +3281,10 @@ function drawMaps(pre, now) {
   $(pre + "shuf").value = pl.shuffle ? "1" : ""; $(pre + "when").value = pl.draft ? "draft" : !pl.matchEnd ? "" : pl.vote ? "vote" : "end";
   if (document.activeElement !== $(pre + "min")) $(pre + "min").value = pl.minutes || 0;
   if (document.activeElement !== $(pre + "vs")) $(pre + "vs").value = pl.voteSeconds || 25;
-  $(pre + "minl").hidden = !!pl.draft || !pl.matchEnd && !pl.minutes; $(pre + "minl").nextElementSibling.hidden = $(pre + "minl").hidden; $(pre + "secl").hidden = !!pl.draft || !(pl.matchEnd && pl.vote); $(pre + "vsb").hidden = !pl.draft; $(pre + "ordl").hidden = !!pl.draft;
+  $(pre + "minl").hidden = !!pl.draft || !pl.matchEnd && !pl.minutes; $(pre + "minl").nextElementSibling.hidden = $(pre + "minl").hidden; $(pre + "secl").hidden = !!pl.draft || !(pl.matchEnd && pl.vote); $(pre + "when").disabled = !!pl.draft;
+  $(pre + "when").querySelector("[value=draft]").textContent = pl.randomMaps ? "Versus: random maps" : "Versus: the teams pick";
+  $(pre + "vsw").textContent = `Versus is on, so ${pl.randomMaps ? "its maps are drawn at random from this list" : "the teams pick from these maps"}. Change it under Settings, Versus.`;
+  $(pre + "when").title = pl.draft ? $(pre + "vsw").textContent : ""; $(pre + "vsw").hidden = !pl.draft; $(pre + "ordl").hidden = !!pl.draft;
   const need = pl.bestOf === 5 || pl.tournament && pl.finalBestOf === 5 ? 6 : 4;
   $(pre + "need").textContent = pl.draft && pl.maps.length < need ? `Needs at least ${need} maps${need > 4 ? " for a best of 5" : ""} (${pl.maps.length} now).` : "";
   const n = pl.maps.length;
