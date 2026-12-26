@@ -20,9 +20,11 @@ const fake = http.createServer((req, res) => {
   res.end(page(u.searchParams.get("searchtext") || "", +u.searchParams.get("p") || 1));
 });
 
+const freePort = () => new Promise(r => { const s = http.createServer().listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => r(p)); }); });
+
 (async () => {
   await new Promise(r => fake.listen(0, "127.0.0.1", r));
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cs2m-ws-")), port = 7960 + Math.floor(Math.random() * 30), BASE = `http://127.0.0.1:${port}`;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cs2m-ws-")), port = await freePort(), BASE = `http://127.0.0.1:${port}`;
   const d = spawn(BIN, ["--data-dir", path.join(dir, "data"), "--bind", "127.0.0.1:" + port], { env: { ...process.env, CS2M_DISTRO: "arch", CS2M_NEED_GB: "0", CS2M_STEAM_COMMUNITY: `http://127.0.0.1:${fake.address().port}` }, stdio: "ignore" });
   const done = (code) => { d.kill(); fake.close(); process.exit(code); };
   try {

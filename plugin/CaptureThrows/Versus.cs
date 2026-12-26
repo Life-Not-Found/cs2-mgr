@@ -534,13 +534,8 @@ public partial class CaptureThrowsPlugin
       case Phase.Live: WatchMatch(s, now); break;
       case Phase.Over:
         if (now < _until) break;
-        // A fresh map (the one just played) puts everyone back in the warmup.
-        var last = s.Order.ElementAtOrDefault(Math.Max(0, s.At - 1))?.Map.Map;
-        var direct = _tourMatch != null && RandomMaps && TourRunning;   // the next match brings its own map
-        (_series, _tourMatch) = (null, null);
-        if (direct) _phase = Phase.Draft;
-        else if (last != null) Post("/api/server/map", JsonSerializer.Serialize(new { map = last }));
-        else _phase = Phase.Draft;   // skipped before the first map: this one is as good
+        (_series, _tourMatch, _matchRules, _phase) = (null, null, null, Phase.Draft);
+        BackToWarmup();   // on the map just played: the next two pick here
         break;
     }
   }
@@ -814,6 +809,12 @@ public partial class CaptureThrowsPlugin
     (_series, _matchRules, _phase, _ask) = (null, null, Phase.Draft, null);
     Server.PrintToChatAll(Tag + why);
     if (_tourMatch != null) { _tourMatch = null; PauseTour(); }
+    BackToWarmup();
+  }
+
+  /// <summary>Out of a match, or its end screen, without loading a map.</summary>
+  private void BackToWarmup()
+  {
     Server.ExecuteCommand("mp_unpause_match");
     if (!DraftOn) return;
     RunSettings();
@@ -991,7 +992,7 @@ public partial class CaptureThrowsPlugin
     foreach (var q in Utilities.GetPlayers().Where(q => q is { IsValid: true, IsBot: true, IsHLTV: false }))
       Console.WriteLine($"[CaptureThrows] versus: slot {q.Slot} {q.Team}, alive {q.PawnIsAlive}: {string.Join(" ", q.PlayerPawn.Value?.WeaponServices?.MyWeapons.Select(w => w.Value?.DesignerName.Replace("weapon_", "")) ?? Array.Empty<string>())}");
     Console.WriteLine($"[CaptureThrows] versus: draft {DraftOn}, ready {_ready.Count}, " + (_series is not { } x ? "no series" :
-      $"{_phase} {Math.Max(0, _until - Ms) / 1000} s, warmup {InWarmup()}, paused {(Rules() ? _rules!.MatchWaitingForResume : false)}, freeze {(Rules() ? _rules!.FreezePeriod : false)}, "
+      $"{_phase} {Math.Max(0, _until - Ms) / 1000} s, warmup {InWarmup()}, game phase {(Rules() ? _rules!.GamePhase : -1)}, paused {(Rules() ? _rules!.MatchWaitingForResume : false)}, freeze {(Rules() ? _rules!.FreezePeriod : false)}, "
       + $"gone {string.Join(" ", _gone.Keys)}, without {string.Join(" ", _without)}, asking {_ask != null}, {x.Names[0]} {x.Wins[0]} - {x.Wins[1]} {x.Names[1]}, sides {SideNow(0)} / {SideNow(1)}, on {x.Now?.Map.Title} ({x.At}), picks {string.Join(", ", x.Picks.Select(k => $"{k.Map.Title} by {k.By + 1}"))}; order {string.Join(", ", x.Order.Select(k => k.Map.Title))}; pictures {_pictures.Count} of {x.Pool.Count}, looking at {_look + 1}; turn {x.Turn + 1} of {string.Join("+", x.Teams[0])}/{string.Join("+", x.Teams[1])}, votes {string.Join(" ", _pickVotes.Select(v => $"{v.Key}:{v.Value + 1}"))}"));
   }
 }
