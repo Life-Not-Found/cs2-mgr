@@ -135,9 +135,23 @@ fn bracket(n: usize, second_final: bool) -> Vec<Match> {
     let mut low: Vec<usize> = Vec::new(); // the losers' bracket's last round
     let low_rounds = 2 * (rounds - 1);
     // One round of the winners', then what of the losers' can be played with its losers. The second winners' round comes
-    // right after the first, so nobody who just lost has to play again at once.
+    // right after the first, so nobody who just lost has to play again at once. The winners' final waits for the losers'
+    // round before it: winners' final, losers' final, grand final, one after another.
     for r in 1..=rounds {
         let before = won.clone();
+        let among = |all: &mut Vec<Match>, low: &[usize]| -> Vec<usize> {
+            // Round 2r-3: the losers' bracket among itself (in its first round the losers of the first winners' round).
+            (0..low.len() / 2)
+                .map(|k| {
+                    let of = |i: usize| if r == 2 { Slot::Loser(low[i]) } else { Slot::Winner(low[i]) };
+                    add(all, 'L', 2 * r - 3, k, title("Losers", 2 * r - 3, low_rounds), [of(2 * k), of(2 * k + 1)])
+                })
+                .collect()
+        };
+        let last = r > 1 && r == rounds;
+        if last {
+            low = among(&mut all, &low);
+        }
         won = (0..size >> r)
             .map(|k| {
                 let slots = if r == 1 { [seat(first[2 * k]), seat(first[2 * k + 1])] } else { [Slot::Winner(before[2 * k]), Slot::Winner(before[2 * k + 1])] };
@@ -148,13 +162,9 @@ fn bracket(n: usize, second_final: bool) -> Vec<Match> {
             low = won.clone();
             continue;
         }
-        // Round 2r-3: the losers' bracket among itself (in its first round the losers of the first winners' round).
-        low = (0..low.len() / 2)
-            .map(|k| {
-                let of = |i: usize| if r == 2 { Slot::Loser(low[i]) } else { Slot::Winner(low[i]) };
-                add(&mut all, 'L', 2 * r - 3, k, title("Losers", 2 * r - 3, low_rounds), [of(2 * k), of(2 * k + 1)])
-            })
-            .collect();
+        if !last {
+            low = among(&mut all, &low);
+        }
         // Round 2r-2: against the losers of this winners' round, from the other end every second time, so that two who
         // just met do not meet again at once.
         low = (0..low.len())
@@ -614,6 +624,21 @@ mod tests {
             p.sort_unstable();
             assert_eq!(p, (0..size).collect::<Vec<_>>());
         }
+    }
+
+    /// The finals come one after another: winners', losers', grand.
+    #[test]
+    fn finals_last() {
+        for n in MIN_TEAMS..=MAX_TEAMS {
+            let all = bracket(n, false);
+            let end: Vec<&str> = all[all.len() - 3..].iter().map(|m| m.title.as_str()).collect();
+            assert_eq!(end, ["Winners final", "Losers final", "Grand final"], "{n} teams");
+            for (i, m) in all.iter().enumerate() {
+                assert!(m.slots.iter().all(|s| !matches!(s, Slot::Winner(j) | Slot::Loser(j) if *j >= i)), "{n} teams, {}: needs a later match", m.id);
+            }
+        }
+        let ids: Vec<String> = bracket(4, false).into_iter().map(|m| m.id).collect();
+        assert_eq!(ids, ["W1-1", "W1-2", "L1-1", "W2-1", "L2-1", "F1"]);
     }
 
     /// Every size, every way the final can go: two losses and out, everyone else plays on.
