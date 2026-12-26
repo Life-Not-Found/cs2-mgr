@@ -86,6 +86,8 @@ fn start() -> Result<(), String> {
             Err(e) => return show_error(events, &e),
         }
     }
+    #[cfg(target_os = "linux")]
+    desktop_entry(&cfg.data_dir);
     let file = cfg.data_dir.join("window.json");
     let window = match new_window(&events, &Size::read(&file)) {
         Ok(w) => w,
@@ -462,6 +464,63 @@ impl Size {
     }
 }
 
+/// On Wayland a window has no icon of its own: the desktop looks for <app id>.desktop and shows its own logo without one.
+/// A package brings that file. For a program that was only downloaded or built, this writes one for the user: it is not
+/// in the start menu (NoDisplay), and goes away again once a package has brought the real one.
+#[cfg(target_os = "linux")]
+fn desktop_entry(data_dir: &Path) {
+    const MARK: &str = "X-CS2-Manager-Generated=true";
+    let set = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty());
+    let Some(own) = set("XDG_DATA_HOME").map(PathBuf::from).or_else(|| set("HOME").map(|h| Path::new(&h).join(".local/share"))) else { return };
+    let own = own.join("applications/cs2-manager.desktop");
+    let old = std::fs::read_to_string(&own).ok();
+    if old.as_ref().is_some_and(|t| !t.contains(MARK)) {
+        return; // the user's own
+    }
+    let dirs = set("XDG_DATA_DIRS").unwrap_or_else(|| "/usr/local/share:/usr/share".into());
+    // The Nix package puts its own store folder in the list, for this program only: the desktop does not see that one.
+    if std::env::split_paths(&dirs).any(|d| !d.starts_with("/nix/store") && d.join("applications/cs2-manager.desktop").exists()) {
+        if old.is_some() {
+            let _ = std::fs::remove_file(&own);
+        }
+        return;
+    }
+    let Ok(exe) = std::env::current_exe() else { return };
+    let exe = match exe.with_file_name("cs2-manager") {
+        started_by if exe.ends_with(".cs2-manager-wrapped") && started_by.exists() => started_by,
+        _ => exe,
+    };
+    let icon = data_dir.join("window/icon.svg");
+    let icon = std::path::absolute(&icon).unwrap_or(icon);
+    let text = entry_text(&exe, &icon, MARK);
+    let write = |file: &Path, text: &str| {
+        if std::fs::read_to_string(file).is_ok_and(|t| t == text) {
+            return Ok(());
+        }
+        std::fs::create_dir_all(file.parent().unwrap_or(Path::new("/")))?;
+        std::fs::write(file, text)
+    };
+    if let Err(e) = write(&icon, include_str!("../ui/icon.svg")).and_then(|_| write(&own, &text)) {
+        eprintln!("no icon for the window: {e}");
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn entry_text(exe: &Path, icon: &Path, mark: &str) -> String {
+    // Quoted as the desktop entry format wants it: once for the command line, once for the file.
+    let mut cmd = String::new();
+    for c in exe.to_string_lossy().chars() {
+        match c {
+            '"' | '`' | '$' => cmd.extend(['\\', '\\', c]),
+            '\\' => cmd.push_str("\\\\\\\\"),
+            '%' => cmd.push_str("%%"),
+            c => cmd.push(c),
+        }
+    }
+    let icon = icon.to_string_lossy().replace('\\', "\\\\");
+    format!("[Desktop Entry]\nType=Application\nName=CS2//MGR\nExec=\"{cmd}\" --open\nIcon={icon}\nStartupWMClass=cs2-manager\nNoDisplay=true\n{mark}\n")
+}
+
 /// ui/icon.svg as pixels: a frame with four ticks and a dot, on a 32 x 32 grid.
 fn icon(px: u32) -> Option<Icon> {
     let rgba = (0..px * px).flat_map(|i| {
@@ -477,6 +536,14 @@ fn icon(px: u32) -> Option<Icon> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_desktop_entry_quotes_its_program() {
+        let t = entry_text(Path::new("/opt/my games/50%$x/cs2-manager"), Path::new("/d/icon.svg"), "X-Mark=true");
+        assert!(t.contains("\nExec=\"/opt/my games/50%%\\\\$x/cs2-manager\" --open\n"), "{t}");
+        assert!(t.contains("\nIcon=/d/icon.svg\n") && t.contains("\nX-Mark=true\n"), "{t}");
+    }
 
     #[test]
     fn only_the_manager_opens_in_the_window() {
