@@ -54,6 +54,17 @@ const CATALOG = { maps: Object.fromEntries([map("Dust", "de_dust"), map("Dust II
   down(g); ok(box.querySelectorAll(".ph").length === 2, "groups keep their headings"); row("B").click(); ok(g.value === "a" && !box.hidden, "a disabled one cannot be taken");
   key("ArrowDown"); ok(on() === "C", "and the keys skip it"); key("Tab"); ok(box.hidden, "Tab closes it");
 
+  // the list, the message bubble and the small choice menu show on every tab
+  const seen = (e) => { for (; e; e = e.parentElement) if (e.hidden || w.getComputedStyle(e).display === "none") return false; return true; };
+  for (const [t, id] of [["playbook", "mapsel"], ["server", "spick"], ["modes", "ptype"], ["tools", "xh-style"]]) {
+    w.eval(`tab("${t}")`); await sleep(300);
+    const s = $(id); down(s); ok(!box.hidden && seen(box), `${t}: its dropdown shows its list`); key("Escape");
+    w.eval("say('hello'); choose(document.body, 'Pick', [{ label: 'One', act() {} }])"); ok(seen($("toast")) && seen($("choose")), `${t}: messages and choices show`); w.eval("closeChoose()");
+  }
+  w.eval("tab('server')"); await sleep(300);
+  const sp = $("spick"), other = [...sp.options].find(o => o.value !== sp.value); down(sp); row(other.textContent).click(); await sleep(1500);
+  ok(sp.value === other.value, "the picked gamemode stays picked while the page refreshes: " + sp.value);
+
   ok(errs.length === 0, "no script errors" + (errs.length ? ": " + errs.join("; ") : ""));
   console.log(fails ? `\n${fails} FAILED` : "\nall passed");
   process.exit(fails ? 1 : 0);

@@ -617,10 +617,12 @@ body:not([data-tab=playbook]) .grip{display:none!important}
     <div id="tlbody"></div>
   </div>
   <div id="hint" aria-live="polite"></div>
-  <div id="toast" role="status" hidden></div>
-  <div id="choose" hidden></div>
-  <div id="menu" role="listbox" hidden></div>
 </div>
+
+<!-- for every tab, so not inside a panel: those are hidden outside the Playbook -->
+<div id="toast" role="status" hidden></div>
+<div id="choose" hidden></div>
+<div id="menu" role="listbox" hidden></div>
 
 <div id="viewer" hidden role="dialog" aria-label="Lineup media">
   <div class="row"><strong id="vtitle" style="flex:1"></strong>
