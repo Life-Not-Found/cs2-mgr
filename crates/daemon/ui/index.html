@@ -32,6 +32,8 @@ button svg{vertical-align:-3px;margin-right:5px}
 /* the same in every browser and in the manager's own window: WebKitGTK draws a grey box otherwise */
 select{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%238b949e' stroke-width='1.5'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 8px center;padding-right:24px}
 select option{background:var(--bg)}:focus-visible{outline:2px solid var(--acc)}
+/* a dropdown and its open list are one box with one thin line around it */
+select:focus-visible,[aria-controls=menu]{outline:none;border-color:var(--acc)}
 h2{font:500 11px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--mute);margin:6px 0 0}h2::before{content:"// "}
 #left h2,#right h2,#bar h2,#right>details>summary{font:600 13px var(--head);letter-spacing:.08em;text-transform:uppercase;color:var(--ink);margin:10px 0 4px}#left h2::before,#right h2::before,#bar h2::before{color:var(--acc)}#right>details>summary::before{content:"// ";color:var(--acc)}
 .item{text-align:left;width:100%}.lgrp{width:100%;font-size:12px;color:var(--mute);margin-top:6px}.lgrp:first-child{margin-top:0}
@@ -767,7 +769,7 @@ function openMenu(f) {
   const r = f.getBoundingClientRect(), under = innerHeight - r.bottom - 10, over = r.top - 10, want = Math.min(box.scrollHeight + 2, 520), up = want > under && over > under;
   box.style.minWidth = r.width + "px"; box.style.maxWidth = innerWidth - 16 + "px"; box.style.maxHeight = Math.max(80, Math.min(want, up ? over : under)) + "px";
   box.style.left = Math.max(8, Math.min(r.left, innerWidth - box.offsetWidth - 8)) + "px";
-  if (up) box.style.bottom = innerHeight - r.top + 2 + "px"; else box.style.top = r.bottom + 2 + "px";
+  if (up) box.style.bottom = innerHeight - r.top - 1 + "px"; else box.style.top = r.bottom - 1 + "px";
   f.setAttribute("aria-controls", "menu"); f.setAttribute("aria-expanded", "true");
   menuAt(menu.items.findIndex(it => it.value === f.value), true);
 }
