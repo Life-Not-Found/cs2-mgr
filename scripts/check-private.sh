@@ -47,7 +47,6 @@ fi
 
 # ---- What nobody should publish, whoever it is. Made-up Steam IDs (rows of zeros) and documentation addresses are fine.
 find='7656119(?!0000000|8000000|7960265728)\d{10}|\[U:1:(?!12345678\])\d{6,}|STEAM_[01]:[01]:\d{5,}'
-find+='|(?<![0-9A-Za-z])(?:[0-9A-F]{32}|(?!89504e47)[0-9a-f]{32})(?![0-9A-Za-z])'
 find+='|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|glpat-[\w-]{20}|npm_[A-Za-z0-9]{36}|AKIA[0-9A-Z]{16}|AIza[\w-]{35}|sk-(?:[a-z0-9]{2,8}-){0,2}[A-Za-z0-9_]{20,}|xox[abpr]-[\w-]{10,}'
 find+='|discord(?:app)?\.com/api/webhooks/\d+|eyJ[\w-]{10,}\.eyJ[\w-]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY|://(?!127\.|localhost)[\w.%+-]{1,40}:(?:(?![/@"<>${}])[\x21-\x7e]){3,60}@[\w-]'
 # E-mail anywhere but at the services commits are made with. (After a / it is a message ID in a mailing list's link.)
@@ -94,6 +93,9 @@ if [ $ci = 0 ]; then
 elif [ -n "${PRIVATE_WORDS:-}" ]; then
   while IFS= read -r w; do w=${w%$'\r'}; [ -z "$w" ] || find+="|(?:$w)"; done <<< "$PRIVATE_WORDS"
 fi
+# 32 hex digits: a server token or a Steam key. Not the same few digits over and over, as in the tables of a program.
+# (Last, so that its group does not renumber those in the list of names.)
+find+='|(?<![0-9A-Za-z])(?!([0-9A-Fa-f]{1,8})\g{-1}{3})(?:[0-9A-F]{32}|(?!89504e47)[0-9a-f]{32})(?![0-9A-Za-z])'
 rc=0; grep -qP "$find" < /dev/null 2>/dev/null || rc=$?
 [ $rc -le 1 ] || die "a line in the list of names is not a valid regex."
 

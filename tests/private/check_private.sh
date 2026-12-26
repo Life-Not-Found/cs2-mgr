@@ -17,7 +17,9 @@ cd "$tmp" && git clone -q --depth 1 "file://$repo" clone && cd clone || exit 1
 cp "$repo/scripts/check-private.sh" scripts/
 git config user.name tester; git config user.email "1+tester${at}users.noreply.github.com"
 echo '(?i)\bzebulon\b' > .git/private-words
-git add -A; git diff --cached --quiet || git commit -q -m "the script being tested"
+# One commit without this file, which has the made-up names in it.
+rm -rf tests/private; git checkout -q --orphan clean; git add -A; git commit -q -m "the script being tested"
+git for-each-ref --format='delete %(refname)' refs/remotes refs/tags | git update-ref --no-deref --stdin
 git update-ref refs/remotes/origin/main HEAD
 base=$(git rev-parse HEAD) bad=0
 back() { git checkout -q --detach; git reset -q --hard "$base"; git clean -qfd; rm -f .git/private-seen; }
@@ -81,6 +83,7 @@ echo "Zebulon" > a.txt; git add -A; git commit -q --no-verify -m a
 PRIVATE_WORDS='(?i)\bzebulon\b' check --ci; say $? "stops it in the workflow, with the list from the secret"; ! grep -qi zebulon "$tmp/out"; say $((! $?)) "without the name in the log"; back
 
 { echo "127.0.0.1 192.168.1.10 203.0.113.7 CS2 1.42.0.3 you${at}example.com /home/you/x"; } > a.txt; passes "addresses made for documentation"
+echo "0C0E0C0E""0C0E0C0E0C0E0C0E0C0E0C0E" > a.txt; passes "a table of bytes in a program"
 mv .git/private-words "$tmp/w"; check; say $? "stops everything without a list of names"; echo '(' > .git/private-words; check; say $? "and with a broken one"; mv "$tmp/w" .git/private-words
 scripts/check-private.sh --install 2>/dev/null; echo "Zebulon" > a.txt; git add -A; ! git commit -q -m a 2>/dev/null; say $((! $?)) "git itself refuses the commit"
 git reset -q --hard; echo fine > a.txt; git add -A; ! git commit -q -m "for Zebulon" 2>/dev/null; say $((! $?)) "and the message"
