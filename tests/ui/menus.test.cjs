@@ -65,6 +65,18 @@ const CATALOG = { maps: Object.fromEntries([map("Dust", "de_dust"), map("Dust II
   const sp = $("spick"), other = [...sp.options].find(o => o.value !== sp.value); down(sp); row(other.textContent).click(); await sleep(1500);
   ok(sp.value === other.value, "the picked gamemode stays picked while the page refreshes: " + sp.value);
 
+  // Switch to it: the picked gamemode stays shown while the manager works on it, and nothing pops up over it
+  const seenPicks = new Set(), real = w.fetch, was = w.eval("ss"), run = sp.value;
+  w.eval(`presetsSt.running = "versus"; ss = { ...ss, installed: true, running: true, listening: true, pid: 7, session: { ...(ss.session || {}), presetId: "versus", map: "de_dust2" } }; clearInterval(sTimer); clearInterval(pillTimer)`);
+  const next = JSON.stringify({ ...was, installed: true, running: true, listening: true, pid: 7, launch: "switch", session: { presetId: run, map: "de_dust2" }, config: { ...was.config, activePreset: run } });
+  let answer; w.fetch = (u, o) => String(u).includes("/launch") ? new Promise(r => { answer = () => r(new Response(next, { headers: { "content-type": "application/json" } })); }) : String(u).endsWith("/api/server") ? Promise.resolve(new Response(next, { headers: { "content-type": "application/json" } })) : real(u, o);
+  w.eval("say('before'); $('toast').hidden = true; renderSpick()");
+  ok($("sstart").textContent === "Switch to it", "another gamemode offers the switch"); $("sstart").click();
+  for (let i = 0; i < 5; i++) { await sleep(60); w.eval("renderSpick(); showJob()"); seenPicks.add(sp.value); }
+  ok([...seenPicks].join() === run && /Switching/.test($("sstart").textContent), `while it switches the picker stays on ${run}: ${[...seenPicks]}, button: ${$("sstart").textContent}`);
+  answer(); await sleep(400); w.eval("renderSpick()");
+  ok(sp.value === run && $("toast").hidden, "and after it, without a popup: " + $("toast").textContent);
+
   ok(errs.length === 0, "no script errors" + (errs.length ? ": " + errs.join("; ") : ""));
   console.log(fails ? `\n${fails} FAILED` : "\nall passed");
   process.exit(fails ? 1 : 0);

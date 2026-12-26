@@ -2294,9 +2294,9 @@ function helpBtn(t) { const b = Object.assign(document.createElement("button"), 
 /* status pill, on every tab */
 /* Start, Stop and Restart: the buttons and the status pill say what is happening until the server gets there, then a
    message says how it went (up, stopped, or why not). */
-let job = null;   // { kind: "start" | "stop", name, pid (the server it replaces), t0, sent (the manager answered) }
-const jobVerb = () => job.kind === "stop" ? "Stopping" : job.pid ? "Restarting" : "Starting";
-function setJob(kind, name) { job = { kind, name, pid: ss && ss.running ? ss.pid : null, t0: Date.now(), sent: false }; srvShow(); }
+let job = null;   // { kind: "start" | "stop", name, id (the gamemode), swap (from another one), pid (the server it replaces), t0, sent (the manager answered) }
+const jobVerb = () => job.kind === "stop" ? "Stopping" : job.swap ? "Switching" : job.pid ? "Restarting" : "Starting";
+function setJob(kind, name, id) { job = { kind, name, id, swap: !!id && !!ss && ss.running && id !== presetsSt.running, pid: ss && ss.running ? ss.pid : null, t0: Date.now(), sent: false }; srvShow(); }
 function endJob(m) { job = null; if (m) say(m); srvShow(); }
 function srvShow() { if (!ss) return; if (!$("srvp").hidden) renderServer(); else { renderPill(); renderLaunch(); } }
 function checkJob() {
@@ -2411,7 +2411,8 @@ let spTouched = false;
 function renderSpick() {
   const sp = $("spick"), k = J(presetsSt.presets.map(p => [p.id, p.name]));
   if (sp.dataset.k !== k) { sp.replaceChildren(...presetsSt.presets.map(p => new Option(p.name, p.id))); sp.dataset.k = k; }
-  if (!spTouched && document.activeElement !== sp) sp.value = presetsSt.running || presetsSt.active || selPreset || (presetsSt.presets[0] || {}).id || "";
+  if (job && job.id) sp.value = job.id;   // what was picked, not the one it replaces
+  else if (!spTouched && document.activeElement !== sp) sp.value = presetsSt.running || presetsSt.active || selPreset || (presetsSt.presets[0] || {}).id || "";
   if (!ss) return;
   const pick = sp.value, same = ss.running && pick && pick === presetsSt.running;
   $("sstart").textContent = !ss.running ? "Start" : same ? "Running" : "Switch to it";
@@ -3049,12 +3050,13 @@ async function launch(id) {
   if (id === presetsSt.running && waiting().length && !waiting().some(x => x.restart)) return reloadMap();   // only next-map changes wait
   if (job && !job.sent) return say(`Wait: the server is ${jobVerb().toLowerCase()}.`);
   $("pmsg").replaceChildren();
-  setJob("start", presetName(id));
+  setJob("start", presetName(id), id);
   try {
     ss = await srvCall("POST", "/api/presets/" + encodeURIComponent(id) + "/launch");
     if (ss.launch === "switch") job = null; else job.sent = true;
     renderServer(); await loadPresets();
-    say(ss.launch === "switch" ? "Switched to " + presetName(id) + ": changing map, players stay connected." : (ss.launch === "restart" ? "Restarting with " : "Starting ") + presetName(id) + (ss.rejoin ? "… CS2 rejoins when it is up." : "…"));
+    // a switch says nothing: the button and the header show it
+    if (ss.rejoin) say("CS2 rejoins when the server is up."); else if (!["switch", "restart"].includes(ss.launch)) say("Starting " + presetName(id) + "…");
     renderPresets();
     if (ss.rejoin && ss.connect) gotoConnect(ss.connect.url);
     srvRefresh();
