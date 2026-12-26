@@ -128,9 +128,25 @@ public partial class CaptureThrowsPlugin
   /// <summary>The gamemode's settings once more, and the bots of the series (the settings leave none).</summary>
   private void RunSettings()
   {
+    // After a match ends CS2 lets no bot in until a map loads: the ones that are on stay, only the file's bot count is left out.
+    if (_bots > 0 && Bots().Any() && SettingLines() is { } lines)
+    {
+      foreach (var l in lines) if (!l.StartsWith("bot_quota", StringComparison.Ordinal)) Server.ExecuteCommand(l);
+      if (_series != null) AddBots();
+      return;
+    }
     Server.ExecuteCommand("exec cs2m/active.cfg");
     // The file's lines run after this frame's commands: its bot_quota 0 would undo ours.
     if (_series is { } s && _bots > 0) AddTimer(0.3f, () => { if (_series == s) AddBots(); }, TimerFlags.STOP_ON_MAPCHANGE);
+  }
+
+  private static List<string>? SettingLines()
+  {
+    try
+    {
+      return File.ReadLines(Path.Combine(Server.GameDirectory, "csgo", "cfg", "cs2m", "active.cfg")).Select(l => l.Trim()).Where(l => l.Length > 0 && !l.StartsWith("//", StringComparison.Ordinal)).ToList();
+    }
+    catch (Exception e) { Console.WriteLine($"[CaptureThrows] versus: active.cfg: {e.Message}"); return null; }
   }
 
   private void AddBots()
@@ -325,7 +341,7 @@ public partial class CaptureThrowsPlugin
       GetPictures(pool);
       if (bots > 0) AddBots();
       if (_mapVote != null) { _mapVote.Timer?.Kill(); _mapVote = null; }
-      // Out of the warmup and paused in the freeze time: the warmup text would cover the maps in the middle of the screen.
+      // Out of the warmup and held in the freeze time: the warmup text would cover the maps in the middle of the screen.
       // Both sides need someone for that; teams that chose their sides stay there.
       if (match != null) OthersWatch();
       if (teams[0].Length == 1 || match != null)
@@ -358,12 +374,26 @@ public partial class CaptureThrowsPlugin
     else if (bots > 0) Server.PrintToChatAll(Tag + "With bots: \u0004/ready win\u0001 or \u0004/ready lose\u0001 skips a map.");
   }
 
-  /// <summary>Out of the warmup and paused. Again every second while maps are picked: CS2 starts the warmup anew when a side gets its first player.</summary>
+  /// <summary>Out of the warmup and into a long freeze time (a pause puts CS2's own notice over the maps). Looked at every second while maps are picked: CS2 starts the warmup anew when a side gets its first player.</summary>
   private void HoldMatch()
   {
-    if (InWarmup()) Server.ExecuteCommand("mp_warmup_end");
-    if (Rules() && !_rules!.MatchWaitingForResume) Server.ExecuteCommand("mp_pause_match");
+    if (!Rules()) return;
+    var warmup = InWarmup();
+    if (!warmup && _rules!.FreezePeriod)
+    {
+      _rules.RoundStartTime = Server.CurrentTime + HoldSeconds;   // the freeze ends then, and the clock counts to it
+      if (Utilities.FindAllEntitiesByDesignerName<CCSGameRulesProxy>("cs_gamerules").FirstOrDefault() is { } proxy)
+        Utilities.SetStateChanged(proxy, "CCSGameRulesProxy", "m_pGameRules");
+      return;
+    }
+    if (Ms < _holdAgain) return;
+    _holdAgain = Ms + 3000;
+    Server.ExecuteCommand($"mp_freezetime {HoldSeconds}");   // RunSettings puts the gamemode's back
+    Server.ExecuteCommand(warmup ? "mp_warmup_end" : "mp_restartgame 1");
   }
+
+  private const int HoldSeconds = 60;   // CS2 takes no longer freeze time
+  private long _holdAgain;
 
   private void NextPick()
   {
@@ -456,6 +486,28 @@ public partial class CaptureThrowsPlugin
   {
     if (_series is not { Now: { } now } s) return;
     (_phase, _until) = (Phase.Changing, Ms + LoadMs);
+    // The manager knows which map is on (a Workshop map by its number, the game only by its file name).
+    Get("/api/server/playlist", body =>
+    {
+      if (_series != s || _phase != Phase.Changing) return;
+      string? on = null;
+      try { if (body != null) on = JsonDocument.Parse(body).RootElement.GetProperty("map").GetString(); } catch (Exception) { /* load it */ }
+      // A bot that is missing only gets in after a load (RunSettings says why).
+      if (on == now.Map.Map && Everyone.All(id => !IsBot(id) || Member(id) != null)) StayOnMap(s, now.Map.Title); else LoadMap(s, now);
+    });
+  }
+
+  /// <summary>The next map is the one that is on already: nothing to load, the match starts here.</summary>
+  private void StayOnMap(Series s, string title)
+  {
+    Server.PrintToChatAll(Tag + $"{char.ToUpperInvariant(MapNo(s)[0])}{MapNo(s)[1..]}, \u0004{title}\u0001, is on already: here we go.");
+    (_waitSaid, _botSince, _matchRules) = (false, 0, null);
+    (_phase, _until) = (Phase.Waiting, Ms + Math.Max(JoinMs, WaitMs));
+    ForgetGone();   // still in the picks' freeze time: WaitForAll puts everyone on their side and restarts into the match
+  }
+
+  private void LoadMap(Series s, Series.Picked now)
+  {
     Server.PrintToChatAll(Tag + $"Loading {MapNo(s)}: \u0004{now.Map.Title}\u0001...");
     Post("/api/server/map", JsonSerializer.Serialize(new { map = now.Map.Map }), status => Server.NextFrame(() =>
     {
@@ -514,7 +566,8 @@ public partial class CaptureThrowsPlugin
     }
     var now = Ms;
     SeatBots();
-    if (VersusShown) HoldMatch();
+    // Also while someone is missing for a match on the map the picks were made on (a loaded one waits in the warmup).
+    if (VersusShown || _phase == Phase.Waiting && Rules() && !InWarmup() && _rules!.FreezePeriod) HoldMatch();
     if (_tourMatch != null && _phase != Phase.Changing) OthersWatch();   // in a tournament from the picks on
     switch (_phase)
     {
