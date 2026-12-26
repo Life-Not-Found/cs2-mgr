@@ -1107,7 +1107,7 @@ default = 1
 apply = "live"
 group = "Bots"
 options = [ { label = "Easy", value = 0 }, { label = "Normal", value = 1 }, { label = "Hard", value = 2 }, { label = "Expert", value = 3 } ]
-help = "Applies to bots added after the change."
+help = "For bots added after the change. They keep it: CS2 on its own moves bots up or down after every round, by how the players score."
 
 [settings.bot_join_after_player]
 label = "Bots wait for a human"

@@ -799,7 +799,7 @@ public partial class CaptureThrowsPlugin
   {
     _ask = null;
     if (_tourMatch != null) TourSeriesOver(s);
-    else Server.PrintToChatAll(Tag + (s.Leader < 0 ? "The series ends level." : $"\u0004{s.Names[s.Leader]}\u0001 wins the best of {s.BestOf}!") + " Back to the warmup in 15 seconds: \u0004/ready\u0001 for a new one.");
+    else Server.PrintToChatAll(Tag + (s.Leader < 0 ? "The series ends level." : $"\u0004{s.Names[s.Leader]}\u0001 wins the best of {s.BestOf}!") + " Back to the warmup in a moment: \u0004/ready\u0001 for a new one.");
     (_phase, _until) = (Phase.Over, Ms + (_tourMatch != null ? TourOverMs : OverMs));
   }
 
@@ -819,6 +819,9 @@ public partial class CaptureThrowsPlugin
     if (!DraftOn) return;
     RunSettings();
     Server.ExecuteCommand("mp_warmup_start");
+    // CS2's end screen stays on the players' screens through any restart: their game closes it only on this event (or with a
+    // map change), and the server never sends it by itself.
+    AddTimer(0.3f, () => new EventCsMatchEndRestart(true).FireEvent(false), TimerFlags.STOP_ON_MAPCHANGE);
   }
 
   /// <summary>/c: an admin stops the series, its players only while they pick; someone who is ready is not any more.</summary>

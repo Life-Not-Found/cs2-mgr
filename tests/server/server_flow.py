@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """End to end test of the server module with a fake SteamCMD and a fake server. Run from the repo root:
    python3 tests/server/server_flow.py target/debug/cs2-manager"""
-import json, os, subprocess, sys, time, urllib.request, urllib.error, tempfile, shutil, tarfile, threading, http.server, functools
+import re, json, os, subprocess, sys, time, urllib.request, urllib.error, tempfile, shutil, tarfile, threading, http.server, functools
 BIN = os.path.abspath(sys.argv[1]); HERE = os.path.dirname(os.path.abspath(__file__)); FAKE = os.path.join(HERE, "fake-steamcmd.sh")
 fails = 0
 # Minimal PATH for runs that must not find steamcmd: bash and coreutils wherever they live (NixOS has no /bin/bash).
@@ -29,8 +29,11 @@ def wait(pred, secs, what):
     ok(False, "timed out: " + what); return None
 def log_text(base):
     return "\n".join(l["text"] for l in call(base, "GET", "/api/server/log?since=0")[1]["lines"])
-def pids(pattern):
-    return subprocess.run(["pgrep", "-f", pattern], capture_output=True, text=True).stdout.split()
+def sleepers(base):
+    """The fake server's children that still run: only its own (other tests may run beside this one)."""
+    said = re.findall(r"child sleeper (\d+)", log_text(base))
+    assert said, "the fake server says which child it started"
+    return [p for p in said if os.path.exists(f"/proc/{p}/cmdline") and b"sleep" in open(f"/proc/{p}/cmdline", "rb").read()]
 
 work = tempfile.mkdtemp(prefix="cs2m-flow-"); data = os.path.join(work, "data"); inst = os.path.join(work, "install dir")  # note the space
 port = 7931; base = f"http://127.0.0.1:{port}"
@@ -88,7 +91,7 @@ try:
     t0 = time.time(); code, s = call(base, "POST", "/api/server/stop")
     ok(code == 200 and not s["running"] and time.time() - t0 < 6, f"graceful stop with quit ({time.time() - t0:.1f}s)")
     ok("bye" in log_text(base), "server said bye")
-    time.sleep(0.3); ok(not pids("sleep 600"), "no stray child processes after stop")
+    time.sleep(0.3); ok(not sleepers(base), "no stray child processes after stop")
     ok(call(base, "GET", "/api/server")[1]["lastExit"]["code"] == 0, "exit code recorded")
 
     # ---- stubborn server: ignores quit and SIGTERM, must be killed with its children
@@ -98,7 +101,7 @@ try:
     t0 = time.time(); code, s = call(base, "POST", "/api/server/stop")
     ok(code == 200 and not s["running"], f"stubborn server stopped by escalation ({time.time() - t0:.1f}s)")
     ok("ignored quit" in log_text(base) and "Forcing" in log_text(base), "escalation steps are in the log")
-    time.sleep(0.3); ok(not pids("sleep 600"), "the whole process tree is gone, including the child")
+    time.sleep(0.3); ok(not sleepers(base), "the whole process tree is gone, including the child")
 finally:
     proc.terminate()
     try: proc.wait(5)

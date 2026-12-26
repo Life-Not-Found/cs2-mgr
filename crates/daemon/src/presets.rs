@@ -522,6 +522,8 @@ impl Plan {
     }
 }
 
+const BOT_ADJUST: &str = "sv_auto_adjust_bot_difficulty";
+
 /// Server setting "Endless round" (cs2m_endless_round, Match): on, the round ignores win conditions and lasts 60 minutes.
 /// It wins over the rules' values of the same cvars, not over the gamemode's own server settings; off adds nothing, so the
 /// game mode's own round comes back (at the next map, like any setting taken away). The plugin reads it too (/round).
@@ -616,6 +618,11 @@ pub fn plan(mode: &Mode, preset: &Preset) -> Result<Plan, String> {
         for (k, v) in ENDLESS_ROUND.into_iter().filter(|(k, _)| !own.contains(k)) {
             put(&mut cvars, k, v);
         }
+    }
+    // CS2 changes every bot's difficulty each round by how the players score (on by default): a chosen one was gone after a
+    // round (Expert, then Hard, then Normal; measured on a real server).
+    if cvars.iter().any(|(k, _)| k == "bot_difficulty") && !own.contains(&BOT_ADJUST) {
+        put(&mut cvars, BOT_ADJUST, "0");
     }
     if playlist.votes() || playlist.drafts() {
         put(&mut cvars, "cs2m_vote_seconds", &playlist.vote_seconds.to_string());
@@ -1635,6 +1642,16 @@ mod tests {
     }
 
 
+
+    #[test]
+    fn a_chosen_bot_difficulty_stays() {
+        let m = mode("competitive");
+        let (a, b) = (game("competitive", &["de_mirage"], json!({})), game("competitive", &["de_mirage"], json!({"bot_difficulty": 3})));
+        assert!(!plan(&m, &a).unwrap().cfg().contains(BOT_ADJUST), "CS2's own way when nothing is chosen");
+        assert!(plan(&m, &b).unwrap().cfg().contains("bot_difficulty \"3\"\nsv_auto_adjust_bot_difficulty \"0\"\n"));
+        let c = preset_changes(&m, &a, &b);
+        assert!(c.console.contains(&"sv_auto_adjust_bot_difficulty \"0\"".to_string()), "live too: {:?}", c.console);
+    }
 
     #[test]
     fn golden_practice_cfg() {
