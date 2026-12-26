@@ -967,7 +967,8 @@ const PLAYLIST_CVARS: [&str; 7] = ["cs2m_vote_seconds", "cs2m_draft", "cs2m_team
 pub const DRAFT_MAPS: usize = 4;
 
 /// While a draft runs the map, CS2 must not change it by itself after a match.
-pub const DRAFT_LINES: [(&str, &str); 3] = [("mp_endmatch_votenextmap", "0"), ("mp_match_end_restart", "1"), ("mp_match_restart_delay", "30")];
+/// Its restart ends the end screen: only then do keys and bots work again, and the plugin goes on (Versus.cs, Phase.Over).
+pub const DRAFT_LINES: [(&str, &str); 3] = [("mp_endmatch_votenextmap", "0"), ("mp_match_end_restart", "1"), ("mp_match_restart_delay", "8")];
 
 /// Unless it says otherwise, a playlist has the players vote for the next map when a match ends.
 impl Default for Playlist {

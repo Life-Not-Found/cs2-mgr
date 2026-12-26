@@ -27,7 +27,8 @@ public partial class CaptureThrowsPlugin
   private enum Phase { Draft, Break, Changing, Waiting, Live, Over }
 
   private const int PickCommands = 20;   // !1 to !20
-  private const long RevealMs = 5_000, OverMs = 15_000, TourOverMs = 8_000;
+  private const long RevealMs = 5_000, OverMs = 12_000, TourOverMs = 8_000;
+  private const long EndedMs = 30_000;      // CS2's own restart after a match is given this long
   private const long LoadMs = 240_000;     // for the server to get the map (a Workshop download)
   private const long JoinMs = 300_000;     // for the players to get it too
   private const long BotPickMs = 3_000;    // a bot takes this long to pick
@@ -128,25 +129,9 @@ public partial class CaptureThrowsPlugin
   /// <summary>The gamemode's settings once more, and the bots of the series (the settings leave none).</summary>
   private void RunSettings()
   {
-    // After a match ends CS2 lets no bot in until a map loads: the ones that are on stay, only the file's bot count is left out.
-    if (_bots > 0 && Bots().Any() && SettingLines() is { } lines)
-    {
-      foreach (var l in lines) if (!l.StartsWith("bot_quota", StringComparison.Ordinal)) Server.ExecuteCommand(l);
-      if (_series != null) AddBots();
-      return;
-    }
     Server.ExecuteCommand("exec cs2m/active.cfg");
     // The file's lines run after this frame's commands: its bot_quota 0 would undo ours.
     if (_series is { } s && _bots > 0) AddTimer(0.3f, () => { if (_series == s) AddBots(); }, TimerFlags.STOP_ON_MAPCHANGE);
-  }
-
-  private static List<string>? SettingLines()
-  {
-    try
-    {
-      return File.ReadLines(Path.Combine(Server.GameDirectory, "csgo", "cfg", "cs2m", "active.cfg")).Select(l => l.Trim()).Where(l => l.Length > 0 && !l.StartsWith("//", StringComparison.Ordinal)).ToList();
-    }
-    catch (Exception e) { Console.WriteLine($"[CaptureThrows] versus: active.cfg: {e.Message}"); return null; }
   }
 
   private void AddBots()
@@ -492,7 +477,7 @@ public partial class CaptureThrowsPlugin
       if (_series != s || _phase != Phase.Changing) return;
       string? on = null;
       try { if (body != null) on = JsonDocument.Parse(body).RootElement.GetProperty("map").GetString(); } catch (Exception) { /* load it */ }
-      // A bot that is missing only gets in after a load (RunSettings says why).
+      // A bot that is missing gets another chance with a load.
       if (on == now.Map.Map && Everyone.All(id => !IsBot(id) || Member(id) != null)) StayOnMap(s, now.Map.Title); else LoadMap(s, now);
     });
   }
@@ -586,8 +571,11 @@ public partial class CaptureThrowsPlugin
       case Phase.Waiting: WaitForAll(s, now); break;
       case Phase.Live: WatchMatch(s, now); break;
       case Phase.Over:
-        if (now < _until) break;
+        // A match played to its end leaves CS2 in its end state until its own restart (mp_match_restart_delay): no keys arrive,
+        // no bot gets in and a freeze time never ends. A warmup or restart of ours before that would keep it there.
+        if (now < _until || MatchEnded && now < _until + EndedMs) break;
         (_series, _tourMatch, _matchRules, _phase) = (null, null, null, Phase.Draft);
+        if (MatchEnded) { Console.WriteLine("[CaptureThrows] versus: CS2 did not restart after the match, loading the map again"); ReloadMap(); break; }
         BackToWarmup();   // on the map just played: the next two pick here
         break;
     }
@@ -865,13 +853,22 @@ public partial class CaptureThrowsPlugin
     BackToWarmup();
   }
 
+  /// <summary>A match was played to its end and CS2 has not restarted since.</summary>
+  private bool MatchEnded => Rules() && _rules!.GamePhase == 5;
+
+  private void ReloadMap() => Get("/api/server/playlist", body =>
+  {
+    try { if (body != null && JsonDocument.Parse(body).RootElement.GetProperty("map").GetString() is { } map) Post("/api/server/map", JsonSerializer.Serialize(new { map }), _ => { }); }
+    catch (Exception e) { Console.WriteLine($"[CaptureThrows] versus: {e.Message}"); }
+  });
+
   /// <summary>Out of a match, or its end screen, without loading a map.</summary>
   private void BackToWarmup()
   {
     Server.ExecuteCommand("mp_unpause_match");
     if (!DraftOn) return;
     RunSettings();
-    Server.ExecuteCommand("mp_warmup_start");
+    if (!InWarmup()) Server.ExecuteCommand("mp_warmup_start");
     // CS2's end screen stays on the players' screens through any restart: their game closes it only on this event (or with a
     // map change), and the server never sends it by itself.
     AddTimer(0.3f, () => new EventCsMatchEndRestart(true).FireEvent(false), TimerFlags.STOP_ON_MAPCHANGE);
