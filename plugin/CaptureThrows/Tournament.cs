@@ -69,7 +69,56 @@ public partial class CaptureThrowsPlugin
       else FetchTour();
       Console.WriteLine($"[CaptureThrows] tournament: on {TournamentOn}, {_tour?.State ?? "unknown"}, {_tour?.Teams.Length ?? 0} teams, now {_tour?.Now?.Id ?? "-"} {_tour?.Now?.Title}, playing {_tourMatch?.Id ?? "-"}, paused {_tourPaused}, unsent {_tourOut.Count}");
     });
-    RegisterListener<Listeners.OnMapStart>(_ => { (_gather, _settle, _tourStart, _tourBusy) = (0, 0, 0, false); _announced = ""; });
+    RegisterListener<Listeners.OnMapStart>(_ => { (_gather, _settle, _tourStart, _tourBusy, _crowdSaid) = (0, 0, 0, false, false); _announced = ""; _crowdUntil = Ms + CrowdMs; });
+    RegisterListener<Listeners.OnMapEnd>(() =>
+    {
+      var on = _seen.Where(x => Ms - x.Value < 5_000 && _tour?.Has(x.Key) == true).Select(x => x.Key).ToList();
+      _seen.Clear();
+      if (on.Count == 0) return;   // the map ended twice (a Workshop map is left through another one): still the same people
+      _crowd.Clear();
+      _crowd.UnionWith(on);
+    });
+  }
+
+  // ------------------------------------------------------------------ those who watch
+
+  private readonly Dictionary<ulong, long> _seen = new();   // who is on the server, and when last
+  private readonly HashSet<ulong> _crowd = new();           // the tournament's players who were on when the map changed and are not in yet
+  private long _crowdUntil;
+  private bool _crowdSaid;
+  /// <summary>The time to wait for a missing player, but never under 3 minutes: a Workshop map takes some that long to get.</summary>
+  private long CrowdMs => _waitTest > 0 ? _waitTest : Math.Max(WaitMs, 180_000);
+
+  /// <summary>Every second.</summary>
+  private void SeeCrowd()
+  {
+    foreach (var q in Humans())
+    {
+      _seen[q.SteamID] = Ms;
+      if (In(q.SteamID) != null) _crowd.Remove(q.SteamID);
+    }
+  }
+
+  /// <summary>
+  /// True while a player of the tournament who only watches this match is still loading the map: nobody should miss the start of
+  /// it. Who left before the map changed is not waited for, and an admin's /start does not wait.
+  /// </summary>
+  private bool WaitForCrowd(long now)
+  {
+    if (_crowd.Count == 0) return false;
+    var names = string.Join(", ", _crowd.Select(id => TourName(id) ?? "a player"));
+    if (now >= _crowdUntil)
+    {
+      _crowd.Clear();
+      Server.PrintToChatAll(Tag + $"Going on without {names}.");
+      return false;
+    }
+    if (!_crowdSaid && Humans().Any(q => In(q.SteamID) != null))
+    {
+      _crowdSaid = true;
+      Server.PrintToChatAll(Tag + $"Waiting for \u0004{names}\u0001 to load the map, {Minutes(CrowdMs)} at most. An admin's \u0004/start\u0001 does not wait.");
+    }
+    return true;
   }
 
   // ------------------------------------------------------------------ the manager
@@ -222,7 +271,8 @@ public partial class CaptureThrowsPlugin
     if (!SignUp(p)) return;
     if (TourRunning)
     {
-      if (!_tourPaused) p.PrintToChat(Tag + "It is running already: \u0004/bracket\u0001.");
+      if (_crowd.Count > 0 && (IsAdmin(p) || Humans().Count() == 1)) _crowdUntil = 0;
+      else if (!_tourPaused) p.PrintToChat(Tag + "It is running already: \u0004/bracket\u0001.");
       else { _tourPaused = false; Server.PrintToChatAll(Tag + "The tournament goes on."); }
       return;
     }
@@ -292,6 +342,7 @@ public partial class CaptureThrowsPlugin
       if (_settle == 0) _settle = now;
       // Someone still loading is waited for; someone who is not on the server is not (the match itself asks about them).
       if (now - _settle < SettleMs && teams.SelectMany(x => x).Any(id => !IsBot(id) && Member(id) != null && In(id) == null)) return;
+      if (WaitForCrowd(now)) return;
       _settle = 0;
       _botsVote = false;
       StartDraft(teams, m);

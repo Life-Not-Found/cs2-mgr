@@ -69,7 +69,7 @@ public partial class CaptureThrowsPlugin
     new("Versus", "team", "<name>", "tournament: make a team others can join", "You are its first player; the others type /join <name>. Not when the teams are drawn."),
     new("Versus", "leave", "", "tournament: take your sign-up back"),
     new("Versus", "bracket", "", "tournament: who plays now and next, who has a loss, who is out", "A team is out after its second loss. The whole bracket is on the manager's Server tab."),
-    new("Versus", "start", "[bots]", "tournament: go on after a match was stopped", "Alone on the server: /start bots fills it with bots.",
+    new("Versus", "start", "[bots]", "tournament: go on after a match was stopped", "Alone on the server: /start bots fills it with bots. While a match waits for players of the tournament who watch and still load the map (3 minutes at most): starts without them.",
       "Admins: starts it without waiting: everyone on a side plays, spectators who did not sign up stay out. bots: bots make it four teams."),
     new("Admin", "rcon", "<command>", "run a server command"),
   };

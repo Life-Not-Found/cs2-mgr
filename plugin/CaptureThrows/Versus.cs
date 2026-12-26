@@ -83,7 +83,7 @@ public partial class CaptureThrowsPlugin
   private void LoadVersus()
   {
     AddCommand("css_ready", "Versus: ready for a series (again: not ready); while one runs: the score", (p, i) => Cmd(p, i, () => Ready(p!, Arg(i).ToLowerInvariant())));
-    AddCommand("css_cs2m_series", "CS2 Manager: the versus series, for testing (server console only): bots [vote] | vote <player 1-10> <n> | pick <n> | win 1|2|0 | stop | gone <n> | here <n> | real | wait <s> | answer <n> <1-3> (bots as players who left or stay) | html \"<centre text>\"", SeriesTest);
+    AddCommand("css_cs2m_series", "CS2 Manager: the versus series, for testing (server console only): bots [vote] | vote <player 1-10> <n> | pick <n> | win 1|2|0 | stop | gone <n> | here <n> | real | wait <s> | answer <n> <1-3> (bots as players who left or stay) | crowd (a watcher still loads) | html \"<centre text>\"", SeriesTest);
     AddCommandListener("jointeam", OnJoinTeam, HookMode.Pre);
     RegisterEventHandler<EventPlayerConnectFull>((e, _) => { if (e.Userid is { IsValid: true, IsBot: false } p) _joined[p.SteamID] = Ms; return HookResult.Continue; });
     RegisterEventHandler<EventPlayerDisconnect>((e, _) =>
@@ -500,6 +500,7 @@ public partial class CaptureThrowsPlugin
       if (_series != null) EndSeries("This gamemode has no versus series any more, the series stops here.");
       return;
     }
+    if (TournamentOn) SeeCrowd();
     if (!_entitiesReady && _phase != Phase.Changing) return;
     SpawnInWarmup();
     TourSend();
@@ -568,6 +569,7 @@ public partial class CaptureThrowsPlugin
     }
     else _ask = null;
     if (moved) return;   // the change shows a moment later
+    if (_tourMatch != null && missing.Count == 0 && WaitForCrowd(now)) return;
     if (missing.Count > 0) Server.PrintToChatAll(Tag + $"Starting without {string.Join(", ", missing.Select(Who))}.");
     Server.PrintToChatAll(Tag + $"{char.ToUpperInvariant(MapNo(s)[0])}{MapNo(s)[1..]}: \u0004{s.Now!.Map.Title}\u0001. {s.Names[s.StartsCt]} starts as CT.");
     var few = Spawns().GroupBy(x => x.Team).Select(g => g.Count()).DefaultIfEmpty(0).Min();
@@ -599,6 +601,7 @@ public partial class CaptureThrowsPlugin
     var here = !playing || Everyone.Any(id => !IsBot(id) && In(id) != null);
     if (now >= _until && !here) { EndSeries("Nobody came back, the series stops here."); return true; }
     if (_botSince < 0 || now - _botSince < NoBotMs || !here) return true;
+    if (!playing && _tourMatch != null && WaitForCrowd(now)) return true;
     _botSince = -1;
     if (!playing)
     {
@@ -976,6 +979,7 @@ public partial class CaptureThrowsPlugin
     else if (arg is "gone" or "here" && n > 0) _acting[(ulong)n] = arg == "here";
     else if (arg == "real") _acting.Clear();
     else if (arg == "wait") _waitTest = n * 1000L;
+    else if (arg == "crowd") { _crowd.Add(1); _crowdUntil = Ms + CrowdMs; }   // as if someone who watches were still loading
     else if (arg == "answer") AnswerAsk((ulong)n, int.TryParse(i.GetArg(3), out var a) ? a : 0, Console.WriteLine);
     else if (_series is { } s)
     {
