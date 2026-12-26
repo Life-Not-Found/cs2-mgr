@@ -62,6 +62,9 @@ pub struct Setting {
     /// Catalog: a switch that has to be on for this one to do anything.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub needs: String,
+    /// Catalog: a switch that makes this one pointless while it is on.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub unless: String,
     /// When a change takes effect: live (console), map (next map load) or restart.
     pub apply: String,
     pub group: String,
@@ -179,6 +182,7 @@ fn parse_settings(t: &toml::Table) -> Result<Vec<Setting>, String> {
                 options,
                 also: s.get("also").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()).unwrap_or_default(),
                 needs: str_of(s, "needs"),
+                unless: str_of(s, "unless"),
                 apply,
                 group: str_of(s, "group"),
                 help: str_of(s, "help"),
@@ -528,7 +532,7 @@ pub const ENDLESS_ROUND: [(&str, &str); 4] =
 const TIMER: &str = "cs2m_sharptimer";
 
 /// What a versus series needs in any gamemode; it wins over everything, and the editor locks these.
-pub const SERIES: [(&str, &str); 11] = [
+pub const SERIES: [(&str, &str); 12] = [
     // The plugin ends the warmup once everyone is in, and runs active.cfg again then: Workshop maps set their own rules.
     ("mp_warmup_pausetimer", "1"),
     ("cs2m_no_warmup", "0"),
@@ -539,6 +543,7 @@ pub const SERIES: [(&str, &str); 11] = [
     ("mp_limitteams", "0"),
     ("mp_autoteambalance", "0"),
     ("mp_autokick", "0"),
+    ("mp_spectators_max", "64"), // everyone who is not playing watches; CS2 allows 2
     ("bot_quota", "0"),
     ("cs2m_draft", "1"),
 ];
@@ -1220,6 +1225,17 @@ const MOVED: [(&str, &str); 28] = [
 /// Server settings that belong to the whole server now (servers.rs), not to a gamemode.
 pub const SERVER_WIDE: [&str; 4] = ["hostname", "sv_password", "sv_visiblemaxplayers", "sv_hibernate_when_empty"];
 
+/// Two pairs of settings said the same thing: "Rounds never end" is Endless round now, "Warmup at the start" is Skip
+/// warmup. Returns true when the endless round was set through its old name.
+pub fn doubled_settings(o: &mut Map<String, Value>) -> bool {
+    if o.remove("mp_warmup_online_enabled").is_some_and(|v| !is_on(&cvar_text(&v))) {
+        o.entry("cs2m_no_warmup").or_insert(json!(true));
+    }
+    let Some(v) = o.remove("mp_ignore_round_win_conditions") else { return false };
+    o.entry("cs2m_endless_round").or_insert(json!(is_on(&cvar_text(&v))));
+    true
+}
+
 /// Brings a gamemode into today's form: settings saved under an older name become server settings, a map saved in a map
 /// setting goes to the front of the map list, an empty list gets the starting point's maps, and what only repeats the
 /// starting point is left out, so the gamemode follows it. Returns true when it changed anything.
@@ -1252,6 +1268,9 @@ pub fn tidy(p: &mut Preset, mode: &Mode) -> bool {
     // Round time was two settings; most maps are bomb maps.
     if let Some(v) = p.overrides.remove("mp_roundtime_defuse") {
         p.overrides.insert("mp_roundtime".into(), v);
+    }
+    if doubled_settings(&mut p.overrides) && p.overrides["cs2m_endless_round"] == json!(false) && !mode.cvars.iter().any(|(k, _)| k == "cs2m_endless_round") {
+        p.overrides.remove("cs2m_endless_round"); // off is what it is anyway
     }
     let mut keep = Map::new();
     for (k, v) in std::mem::take(&mut p.overrides) {
@@ -1641,6 +1660,23 @@ mp_ignore_round_win_conditions \"1\"\nmp_roundtime \"60\"\nmp_roundtime_defuse \
     }
 
     #[test]
+    fn settings_that_were_there_twice_become_one() {
+        let one = |id: &str, o: Value| {
+            let mut p = Preset { overrides: o.as_object().unwrap().clone(), ..game(id, &["de_mirage"], json!({})) };
+            tidy(&mut p, &mode(id));
+            Value::Object(p.overrides)
+        };
+        assert_eq!(one("competitive", json!({"mp_ignore_round_win_conditions": true, "mp_warmup_online_enabled": false})), json!({"cs2m_endless_round": true, "cs2m_no_warmup": true}));
+        assert_eq!(one("competitive", json!({"mp_ignore_round_win_conditions": false, "mp_warmup_online_enabled": true})), json!({}));
+        assert_eq!(one("surf", json!({"mp_ignore_round_win_conditions": false})), json!({"cs2m_endless_round": false}), "Surf starts with it on");
+        // Surf and KZ plan the round they always had.
+        for id in ["surf", "kz"] {
+            let c = plan(&mode(id), &game(id, &["de_mirage"], json!({}))).unwrap().cvars;
+            assert!(ENDLESS_ROUND.iter().all(|(k, v)| c.contains(&(k.to_string(), v.to_string()))), "{id}: {c:?}");
+        }
+    }
+
+    #[test]
     fn golden_surf_cfg_and_workshop() {
         let m = mode("surf");
         assert!(plan(&m, &preset("surf", json!({}))).unwrap_err().contains("is empty"));
@@ -1786,8 +1822,8 @@ mp_ignore_round_win_conditions \"1\"\nmp_roundtime \"60\"\nmp_roundtime_defuse \
         assert!(cfg.contains("mp_teamname_1 \"My team\"\n") && cfg.contains("sv_gravity \"400\"\n"));
         assert!(cfg.ends_with("mp_warmup_end\nmp_give_player_c4 1\nsay \"hello there\"\n"), "preset commands after the gamemode's, comments left out");
         assert!(SERVER_WIDE.iter().all(|k| catalog_setting(k).is_none()), "the server's own settings are not a gamemode's");
-        assert!(catalog().iter().all(|s| s.also.iter().all(|a| catalog_setting(a).is_none()) && (s.needs.is_empty() || catalog_setting(&s.needs).is_some())));
-        assert!(MOVED.iter().all(|(_, id)| catalog_setting(id).is_some()) && SERIES.iter().all(|(k, _)| *k == "cs2m_draft" || catalog_setting(k).is_some()));
+        assert!(catalog().iter().all(|s| s.also.iter().all(|a| catalog_setting(a).is_none()) && [&s.needs, &s.unless].iter().all(|n| n.is_empty() || catalog_setting(n).is_some())));
+        assert!(MOVED.iter().all(|(_, id)| catalog_setting(id).is_some()) && SERIES.iter().all(|(k, _)| ["cs2m_draft", "mp_ignore_round_win_conditions"].contains(k) || catalog_setting(k).is_some()));
         assert!(normalize_overrides(json!({"rcon_password": "x"}).as_object().unwrap()).unwrap_err().contains("not one of"));
         assert!(normalize_overrides(json!({"sv_gravity": -5}).as_object().unwrap()).is_err());
         assert!(normalize_overrides(json!({"mp_teamname_1": "a\"b"}).as_object().unwrap()).is_err());

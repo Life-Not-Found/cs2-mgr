@@ -208,6 +208,9 @@ try:
     c = call("GET", "/api/server")[1]["config"]
     ok(c["serverName"] == "Duels" and c["password"] == "abc", "the active gamemode's name and password are the server's now")
     ok(json.load(open(os.path.join(data, "presets.before-update.json"))) == old, "the file as it was stays beside it")
+    ex = call("GET", "/api/presets/v/export")[1]; ex = json.loads(json.dumps(ex)); (ex.get("gamemode") or ex.get("preset") or ex)["overrides"] = {"mp_ignore_round_win_conditions": True, "mp_warmup_online_enabled": False}
+    code, j = call("POST", "/api/presets/import", ex)
+    ok(code == 200 and j["preset"]["overrides"] == {"cs2m_endless_round": True, "cs2m_no_warmup": True}, f"an exported gamemode with the two doubled settings comes in under their one name: {code} {json.dumps((j.get("preset") or {}).get("overrides"))}")
 finally:
     proc.terminate(); proc.wait(5)
 shutil.rmtree(work, ignore_errors=True)

@@ -1061,6 +1061,7 @@ async fn import_preset(State(s): State<Arc<AppState>>, Json(b): Json<Value>) -> 
     }
     // A file from an older version may set what is the whole server's now, or what is no setting any more.
     if let Some(o) = body.get_mut("overrides").and_then(Value::as_object_mut) {
+        presets::doubled_settings(o);
         o.retain(|k, _| presets::is_setting(k));
     }
     let Json(mut out) = create_preset(State(s.clone()), Json(body)).await?;
@@ -1098,6 +1099,7 @@ fn set_extras(p: &mut Preset, b: &Value) -> Result<(), (StatusCode, Json<Value>)
     if let Some(o) = b.get("overrides") {
         let mut o = o.as_object().ok_or_else(|| bad("overrides must be an object".into()))?.clone();
         presets::moved_settings(&mut o, &mut moved);
+        presets::doubled_settings(&mut o);
         if let Some(v) = o.remove("mp_roundtime_defuse") {
             o.insert("mp_roundtime".into(), v);
         }

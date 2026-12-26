@@ -450,7 +450,7 @@ body:not([data-tab=playbook]) .grip{display:none!important}
         <tr><th colspan="2">General</th></tr><tr><td><code>/help, /menu</code></td><td>the commands of use right now, with what they do; <code>/help bot</code> how to use one and the commands that go with it</td></tr><tr><td><code>/s, /save [name]</code></td><td>stop and keep: your recording, your last throw, or the last jump or boost you made while training</td></tr><tr><td><code>/c, /cancel</code></td><td>cancel what is running: a round restart, your map vote, your recording, the trainer</td></tr><tr><td><code>/undo</code></td><td>admins: back to the recording your last <code>/s</code> replaced (jump, boost, wallbang); again: the newer one</td></tr>
         <tr><th colspan="2">Lineups</th></tr><tr><td><code>/rec [name]</code></td><td>record: throw (run-up included) = a lineup, walk = a route, walk far and throw = both, jump and stop there = a skill jump, on someone's head = a boost, spray through a wall = a wallbang; <code>/s</code> keeps it, <code>/s jump</code> or <code>/s route</code> corrects it</td></tr><tr><td><code>/rec round</code></td><td>the same from the next round start, with round times (restart in 10 s, 3 s freeze; admins: <code>-f</code> now)</td></tr><tr><td><code>/name &lt;name&gt;</code></td><td>rename the last one you saved</td></tr><tr><td><code>/lineups</code></td><td>this map's lineups; <code>/l 3</code> or <code>/l3</code> takes you to one</td></tr><tr><td><code>/last</code></td><td>back to your last throw spot</td></tr>
         <tr><th colspan="2">Practice</th></tr><tr><td><code>/noclip, /nc</code></td><td>fly through walls (on/off)</td></tr><tr><td><code>/waypoint</code></td><td>remember this spot, until the map changes</td></tr><tr><td><code>/w</code></td><td>back to it (none yet: sets it here); during a <code>/rec</code> your try starts again from there</td></tr><tr><td><code>/spawns [all]</code></td><td>blue circles where a round can start you (all: every spawn point): press USE in one, or looking at one, to stand exactly on that spawn (on/off)</td></tr><tr><td><code>/walls</code></td><td>players and bots glow through walls, for you only (on/off)</td></tr><tr><td><code>/god</code></td><td>no damage for you (on/off)</td></tr><tr><td><code>/clear</code></td><td>remove smokes and fires</td></tr><tr><td><code>/rethrow</code></td><td>throw your last grenade again</td></tr><tr><td><code>/shots</code></td><td>show where your bullets hit (on/off, only you see them)</td></tr><tr><td><code>/bomb a|b|off</code></td><td>a planted bomb on site A or B that waits for <code>/explode</code>: the middle of the screen shows its damage where you stand (CS2's own numbers for the map, with the way you face and crouching) and arrows on the floor show the way the blast goes, coloured by its damage: red kills from full health, orange / yellow / green / blue need 76-100 / 51-75 / 26-50 / 25 or less health to live through, no arrow no damage</td></tr><tr><td><code>/explode</code></td><td>set the bomb off: your god mode is off for 5 s (everyone else keeps theirs; yours comes back with full health), and whoever it hurts is told how much</td></tr>
-        <tr><th colspan="2">Bots</th></tr><tr><td><code>/bot</code></td><td>enemy bot on your spot with your weapon, which it does not fire (Settings, Bots: whether you can kill it, and its respawn time)</td></tr><tr><td><code>/kickbot, /k [all]</code></td><td>kick the bot you aim at, or every bot you placed</td></tr><tr><td><code>/crouch [all]</code></td><td>crouch or stand the bot you aim at, or all</td></tr><tr><td><code>/boost</code></td><td>a crouched bot where you look: get on its head and jump, and it stands up under you; looking down: right under you</td></tr><tr><td><code>/boost stand</code></td><td>a boost bot that stands and stays standing</td></tr><tr><td><code>/boost crouch</code></td><td>a boost bot that stays crouched</td></tr><tr><td><code>/flashbot [off]</code></td><td>admins, training a flash: a bot where you stand, looking where you look, that the flash must blind; off: none</td></tr>
+        <tr><th colspan="2">Bots</th></tr><tr><td><code>/bot</code></td><td>enemy bot on your spot with your weapon, which it does not fire (Settings, Practice: whether you can kill it, and its respawn time)</td></tr><tr><td><code>/kickbot, /k [all]</code></td><td>kick the bot you aim at, or every bot you placed</td></tr><tr><td><code>/crouch [all]</code></td><td>crouch or stand the bot you aim at, or all</td></tr><tr><td><code>/boost</code></td><td>a crouched bot where you look: get on its head and jump, and it stands up under you; looking down: right under you</td></tr><tr><td><code>/boost stand</code></td><td>a boost bot that stands and stays standing</td></tr><tr><td><code>/boost crouch</code></td><td>a boost bot that stays crouched</td></tr><tr><td><code>/flashbot [off]</code></td><td>admins, training a flash: a bot where you stand, looking where you look, that the flash must blind; off: none</td></tr>
         <tr><th colspan="2">Trainer</th></tr><tr><td><code>/train</code></td><td>on/off: land each grenade lineup, map after map</td></tr><tr><td><code>/train smokes|flashes|mollies|he</code></td><td>on/off: the same with only that grenade's lineups (<code>/train grenades</code> = HE); <code>/train lineups</code>: every grenade again</td></tr><tr><td><code>/train wall</code></td><td>on/off: the wallbangs, kill the bot through the wall (the circle shows where) (also <code>/train wallbangs</code>); easy: on the spot, aimed, circle, walls; medium: on the spot, circle; hard: near the spot, nothing</td></tr><tr><td><code>/adjust</code></td><td>wallbang trainer, admins: walls on, stand where you like and spray the bot, <code>/s</code> keeps your last spray that hit it (<code>/undo</code> brings the old one back)</td></tr><tr><td><code>/hint</code></td><td>on hard how to throw it, then the spot, then the aim; on medium the aim</td></tr><tr><td><code>/train reset</code></td><td>back on the spot and aim</td></tr><tr><td><code>/n, /next</code></td><td>next one</td></tr><tr><td><code>/train easy|medium|hard</code></td><td>spot and aim given, only the spot, or neither</td></tr>
         <tr><th colspan="2">Skill jumps and boosts</th></tr><tr><td><code>/train jumps</code></td><td>on/off: make each of the map's skill jumps, back to the start after every try</td></tr><tr><td><code>/train boosts</code></td><td>the same for the map's boosts, with a bot in your teammate's place</td></tr><tr><td><code>/s</code></td><td>the last try you made replaces the recording (admins)</td></tr><tr><td><code>/undo</code></td><td>back to the recording it replaced; again: the newer one (admins)</td></tr><tr><td><code>/train easy, medium, hard</code></td><td>jumps and boosts: a trail to follow and a green circle at the end, only the circle, or nothing; <code>/train jumps hard</code> sets one without starting it: lineups, wallbangs, jumps and boosts each keep their own, <code>/train mode</code> shows them</td></tr><tr><td><code>/jumps, /boosts</code></td><td>this map's skill jumps or boosts, numbered; <code>/train jumps 2</code> or <code>/train boosts 2</code> starts at one</td></tr>
         <tr><th colspan="2">Maps</th></tr><tr><td><code>/map</code></td><td>the playlist; <code>/map 2</code>, <code>/map mirage</code> or <code>/map next</code> starts a vote (<code>!yes</code> / <code>!no</code>, 20 s; admins: <code>-f</code> changes now)</td></tr><tr><td><code>/round</code></td><td>a round with normal times (3 s freeze, 1:55) to time things; restarts in 10 s (<code>/c</code> cancels; alone or admins with <code>-f</code>: now), then back to the gamemode&#39;s round</td></tr>
@@ -2927,13 +2927,40 @@ function baseOf(m) {
 }
 /* why a setting is fixed in this gamemode: the kind of game decides it, or a versus series does */
 const lockOf = (m, id) => { const l = ((m && m.locked) || []).find(x => x[0] === id); return l ? l[1] || "This kind of game decides it." : draft && draft.playlist.draft && (modesInfo.series || []).includes(id) ? "The series decides this (Maps: When a match ends)." : ""; };
-/* every setting, grouped: the starting point's own first (Prophunt's), then the server settings all gamemodes have */
+/* what a versus series asks for (the playlist's fields), shown as its own group while the teams pick the maps */
+const maps135 = [1, 3, 5].map(value => ({ value, label: value === 1 ? "1 map" : value + " maps" }));
+const VERSUS = [
+  { id: "teamSize", label: "Players per team", type: "enum", default: 1, options: [1, 2, 3, 4, 5].map(n => ({ value: n, label: `${n}v${n}` })), help: "1v1: the first two who type /ready play. From 2v2 on, the players ready on a side are its team; the maps need enough spawns. A change counts from the next series on." },
+  { id: "bestOf", label: "Best of", type: "enum", default: 3, options: maps135, help: "Both teams pick the same number of maps, one more in all than can be needed: 2, 4 or 6." },
+  { id: "randomMaps", label: "Random maps", type: "bool", default: false, help: "The maps are drawn from the list, nobody picks. Off: the teams pick, and !0 picks a random one." },
+  { id: "voteSeconds", label: "Time per pick, seconds", type: "int", min: 10, max: 120, default: 25, show: pl => !pl.randomMaps },
+  { id: "waitMinutes", label: "Wait for a player who left, minutes", type: "int", min: 1, max: 15, default: 3, help: "When someone leaves during a match it is paused this long. If they are not back by then the players vote: !1 wait as long again, !2 play on without them, !3 give up." },
+  { id: "tournament", label: "Tournament", type: "bool", default: false, help: "Winners' and losers' bracket: a team is out after its second loss. 3 to 32 teams, one match at a time, everyone else watches. Players sign up with /join; the bracket is on the Server tab." },
+  { id: "finalBestOf", label: "Final best of", type: "enum", default: 3, options: maps135, show: pl => pl.tournament },
+  { id: "secondFinal", label: "Deciding second final", type: "bool", default: false, show: pl => pl.tournament, help: "The team from the winners' bracket has not lost yet when the final starts. On: if it loses the final, a second one decides. Off: one final decides." },
+  { id: "randomTeams", label: "Random teams", type: "bool", default: false, show: pl => pl.tournament && pl.teamSize > 1, help: "Players sign up alone and the manager makes the teams." },
+].map(st => ({ apply: "live", group: "Versus", help: "", ...st }));
+/* every setting, grouped: a series' own first, the starting point's own (Prophunt's), then the server settings all gamemodes have */
 function renderSettings(m) {
   const q = $("sxsearch").value.trim().toLowerCase(), only = $("sxonly").checked, sets = baseOf(m), groups = new Map(), own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
   let n = 0;
   const add = (st, w, set) => { const g = st.group || "Other"; if (!groups.has(g)) groups.set(g, []); groups.get(g).push([w, set]); };
   const show = (st, set) => { if (set) n++; return (!only || set) && (!q || (st.label + " " + st.id + " " + st.help + " " + st.group).toLowerCase().includes(q)); };
   const back = (w, st, title, f) => { w.classList.add("set"); w.querySelector(".fc").prepend(resetBtn(st, title, () => { f(); dirty(); renderSettings(m); })); };
+  const pl = draft.playlist;
+  for (const st of pl.draft ? VERSUS : []) {
+    const v = pl[st.id] ?? st.default, set = v !== st.default;
+    if (st.show && !st.show(pl) || !show(st, set)) continue;
+    const put = x => {
+      pl[st.id] = x === null ? st.default : st.type === "int" ? Math.max(st.min, Math.min(st.max, Math.round(x))) : x;
+      if (st.id === "tournament") pl.bestOf = x ? 1 : 3;   // matches are short in a tournament: one map each, the final longer
+      dirty(); renderPlaylist();
+    };
+    const w = fieldOf(st, v, x => { put(x); if (st.type !== "int") renderSettings(m); }, "vs-" + st.id, "");
+    if (st.type === "int") w.querySelector("input").onchange = () => renderSettings(m);   // not while a number is being typed
+    if (set) back(w, st, "Back to the default", () => { put(st.default); });
+    add(st, w, set);
+  }
   for (const st of m ? m.settings : []) {
     const v = draft.values[st.id] !== undefined ? draft.values[st.id] : st.default, set = J(v) !== J(st.default);
     if (!show(st, set)) continue;
@@ -2942,14 +2969,15 @@ function renderSettings(m) {
     add(st, w, set);
   }
   const now = id => own(draft.overrides, id) ? draft.overrides[id] : id in sets ? sets[id] === "1" : false;
+  const switches = new Set((modesInfo.catalog || []).flatMap(st => [st.needs, st.unless]));
   for (const st of modesInfo.catalog || []) {
     const lock = lockOf(m, st.id), set = !lock && own(draft.overrides, st.id);
-    if (!show(st, set) || st.needs && !now(st.needs) && !set && !q) continue;   // the timer's parts show once it is on
+    if (!show(st, set) || (st.needs && !now(st.needs) || st.unless && now(st.unless)) && !set && !q) continue;   // the timer's parts show once it is on
     const base = st.id in sets ? fromCfg(st, sets[st.id]) : st.default;
     const w = fieldOf(st, set ? draft.overrides[st.id] : base, x => {
       const same = J(x) === J(base) && !own((curPreset() || {}).overrides || {}, st.id);   // changed and changed back
       if (same) delete draft.overrides[st.id]; else draft.overrides[st.id] = x;
-      dirty(); if (!set || same || st.id === "cs2m_sharptimer" || st.id.startsWith("cs2m_cmd_")) renderSettings(m);
+      dirty(); if (!set || same || switches.has(st.id) || st.id.startsWith("cs2m_cmd_")) renderSettings(m);
     }, "sx-" + st.id, lock || (set ? `${st.id}, set by this gamemode` : st.id in sets ? `${st.id}: ${m.name} sets ${sets[st.id]}` : `${st.id}: not set (CS2's own value)`));
     if (lock) { w.classList.add("locked"); w.title = lock; w.querySelectorAll("input,select").forEach(e => { e.disabled = true; }); }
     if (set) back(w, st, `Back to ${st.id in sets ? "what " + m.name + " sets" : "the default"}`, () => { delete draft.overrides[st.id]; });
@@ -2958,7 +2986,7 @@ function renderSettings(m) {
   if (groups.has("Player commands")) groups.get("Player commands").unshift([allCommands(m, sets), false]);
   const focus = document.activeElement && document.activeElement.id;
   settingPanes($("sxform"), groups, !!q || only);
-  if (focus && /^(sx|pf)-/.test(focus) && $(focus)) { const el = $(focus); el.focus(); try { el.setSelectionRange(el.value.length, el.value.length); } catch (e) { /* number inputs */ } }
+  if (focus && /^(sx|pf|vs)-/.test(focus) && $(focus)) { const el = $(focus); el.focus(); try { el.setSelectionRange(el.value.length, el.value.length); } catch (e) { /* number inputs */ } }
   if (q && groups.size) $("sxsec").open = true;
   if (!groups.size) $("sxform").textContent = q ? "No setting matches." : only ? "None changed yet." : "";
   $("sxsum").textContent = n ? `(${n} changed)` : "";
@@ -3155,15 +3183,9 @@ function mapUi(pre, listId, wsId, list, changed, label) {
   $("wsdlg").before(dlg);   // before it, so the Workshop window opens on top
   $(pre + "ui").innerHTML = `<div class="row"><button id="${pre}open">+ Add maps</button></div><ol id="${listId}" class="mrows"></ol>
     <div class="row opts"><label class="inl">When a match ends <select id="${pre}when"><option value="vote">players vote for the next map</option><option value="end">go to the next map</option><option value="">stay on the same map</option><option value="draft">Versus: the teams pick the maps</option></select></label><button type="button" class="q" data-tip="The vote offers the next five maps in the list; players type !1 to !5. Any time during a match, players can also start a vote with /map next or /map 2 (who may is under Settings, Player commands). Both need the in-game plugin. Versus (1v1 to 5v5): the players type /ready, the teams pick the maps from this list in turns, and a draw decides the order. Everyone else watches.">?</button>
-      <span id="${pre}serl" class="row opts" hidden><label class="inl">Players per team <select id="${pre}team">${[1, 2, 3, 4, 5].map(n => `<option value="${n}">${n}v${n}</option>`).join("")}</select></label><label class="inl">Best of <select id="${pre}bo"><option value="1">1 map</option><option value="3">3 maps</option><option value="5">5 maps</option></select></label><button type="button" class="q" data-tip="1v1: the first two who type /ready play. From 2v2 on, the players ready on a side are its team; the maps need enough spawns. Both teams pick the same number of maps, one more in all than can be needed: 2, 4 or 6. A change counts from the next series on.">?</button>
-        <label class="chk"><input id="${pre}rnd" type="checkbox"> Random maps</label><button type="button" class="q" data-tip="The maps are drawn from the list, nobody picks. Off: the teams pick, and !0 picks a random one.">?</button>
-        <label class="inl">Wait for a player <input id="${pre}wait" type="number" min="1" max="15" step="1" style="width:3.5em"> min</label><button type="button" class="q" data-tip="When someone leaves during a match it is paused this long. If they are not back by then the players vote: !1 wait as long again, !2 play on without them, !3 give up.">?</button>
-        <label class="chk"><input id="${pre}tour" type="checkbox"> Tournament</label><button type="button" class="q" data-tip="Winners' and losers' bracket: a team is out after its second loss. 3 to 32 teams, one match at a time, everyone else watches. Players sign up with /join; the bracket is on the Server tab.">?</button></span>
-      <span id="${pre}tourl" class="row opts" hidden><label class="inl">Final best of <select id="${pre}fbo"><option value="1">1 map</option><option value="3">3 maps</option><option value="5">5 maps</option></select></label>
-        <label class="chk"><input id="${pre}f2" type="checkbox"> Deciding second final</label><button type="button" class="q" data-tip="The team from the winners' bracket has not lost yet when the final starts. On: if it loses the final, a second one decides. Off: one final decides.">?</button>
-        <label class="chk" id="${pre}rtl"><input id="${pre}rt" type="checkbox"> Random teams</label></span>
+      <button type="button" id="${pre}vsb" hidden title="Players per team, best of, tournament and the rest">Versus settings</button>
       <label class="inl" id="${pre}minl">Time limit <input id="${pre}min" type="number" min="0" max="1440" step="1" style="width:4em" aria-label="Minutes per map"> min per map</label><button type="button" class="q" data-tip="Time per map, whatever the match is doing: when it is up, the vote starts (or the next map comes), with a warning in chat a minute before. 0 = no limit.">?</button>
-      <label class="inl" id="${pre}secl"><span style="color:inherit;font-size:inherit">Vote lasts</span> <input id="${pre}vs" type="number" min="10" max="120" step="5" style="width:4em"> s</label>
+      <label class="inl" id="${pre}secl">Vote lasts <input id="${pre}vs" type="number" min="10" max="120" step="5" style="width:4em"> s</label>
       <label class="inl" id="${pre}ordl">Order <select id="${pre}shuf"><option value="">as listed</option><option value="1">shuffled</option></select></label><span id="${pre}need" class="mute small" role="status"></span></div>`;
   const ui = MAPUI[pre] = { pre, listId, list, changed, seen: new Map() }, inp = $(pre + "add");
   const show = on => {
@@ -3199,14 +3221,8 @@ function mapUi(pre, listId, wsId, list, changed, label) {
     openWs(() => list().maps, changed, label());
   };
   $(pre + "shuf").onchange = () => { list().shuffle = !!$(pre + "shuf").value; changed(); };
-  $(pre + "when").onchange = () => { const v = $(pre + "when").value; list().matchEnd = !!v; list().vote = v === "vote"; list().draft = v === "draft"; if (!v || v === "draft") list().minutes = 0; changed(); if (curPreset()) renderSettings(modeOf(curPreset())); };
-  $(pre + "team").onchange = () => { list().teamSize = +$(pre + "team").value; changed(); };
-  $(pre + "bo").onchange = () => { list().bestOf = +$(pre + "bo").value; changed(); };
-  for (const [id, k] of [["rnd", "randomMaps"], ["f2", "secondFinal"], ["rt", "randomTeams"]]) $(pre + id).onchange = () => { list()[k] = $(pre + id).checked; changed(); };
-  $(pre + "fbo").onchange = () => { list().finalBestOf = +$(pre + "fbo").value; changed(); };
-  $(pre + "wait").onchange = () => { list().waitMinutes = Math.max(1, Math.min(15, Math.round(+$(pre + "wait").value || 3))); changed(); };
-  // Matches are short in a tournament: one map each, the final longer.
-  $(pre + "tour").onchange = () => { const on = $(pre + "tour").checked; list().tournament = on; list().bestOf = on ? 1 : 3; changed(); };
+  $(pre + "when").onchange = () => { const v = $(pre + "when").value; list().matchEnd = !!v; list().vote = v === "vote"; list().draft = v === "draft"; if (!v || v === "draft") list().minutes = 0; if (v === "draft") paneAt.sxform = "Versus"; changed(); if (curPreset()) renderSettings(modeOf(curPreset())); };
+  $(pre + "vsb").onclick = () => { paneAt.sxform = "Versus"; $("sxsearch").value = ""; $("sxonly").checked = false; $("sxsec").open = true; renderSettings(modeOf(curPreset())); $("sxsec").scrollIntoView({ block: "start", behavior: "smooth" }); };
   $(pre + "vs").onchange = () => { list().voteSeconds = Math.max(10, Math.min(120, Math.round(+$(pre + "vs").value || 25))); changed(); };
   $(pre + "min").oninput = () => { list().minutes = Math.max(0, Math.min(1440, Math.round(+$(pre + "min").value || 0))); changed(); };
 }
@@ -3261,11 +3277,7 @@ function drawMaps(pre, now) {
   $(pre + "shuf").value = pl.shuffle ? "1" : ""; $(pre + "when").value = pl.draft ? "draft" : !pl.matchEnd ? "" : pl.vote ? "vote" : "end";
   if (document.activeElement !== $(pre + "min")) $(pre + "min").value = pl.minutes || 0;
   if (document.activeElement !== $(pre + "vs")) $(pre + "vs").value = pl.voteSeconds || 25;
-  $(pre + "minl").hidden = !!pl.draft || !pl.matchEnd && !pl.minutes; $(pre + "minl").nextElementSibling.hidden = $(pre + "minl").hidden; $(pre + "secl").hidden = !pl.draft && !(pl.matchEnd && pl.vote); $(pre + "secl").firstChild.textContent = pl.draft ? "Time per pick" : "Vote lasts"; $(pre + "ordl").hidden = !!pl.draft;
-  $(pre + "serl").hidden = !pl.draft; $(pre + "team").value = String(pl.teamSize || 1); $(pre + "bo").value = String(pl.bestOf || 3);
-  $(pre + "rnd").checked = !!pl.randomMaps; $(pre + "tour").checked = !!pl.tournament; $(pre + "f2").checked = !!pl.secondFinal; $(pre + "rt").checked = !!pl.randomTeams; $(pre + "fbo").value = String(pl.finalBestOf || 3);
-  if (document.activeElement !== $(pre + "wait")) $(pre + "wait").value = pl.waitMinutes || 3;
-  $(pre + "tourl").hidden = !pl.draft || !pl.tournament; $(pre + "rtl").hidden = (pl.teamSize || 1) < 2; if (pl.draft) $(pre + "secl").hidden = !!pl.randomMaps;
+  $(pre + "minl").hidden = !!pl.draft || !pl.matchEnd && !pl.minutes; $(pre + "minl").nextElementSibling.hidden = $(pre + "minl").hidden; $(pre + "secl").hidden = !!pl.draft || !(pl.matchEnd && pl.vote); $(pre + "vsb").hidden = !pl.draft; $(pre + "ordl").hidden = !!pl.draft;
   const need = pl.bestOf === 5 || pl.tournament && pl.finalBestOf === 5 ? 6 : 4;
   $(pre + "need").textContent = pl.draft && pl.maps.length < need ? `Needs at least ${need} maps${need > 4 ? " for a best of 5" : ""} (${pl.maps.length} now).` : "";
   const n = pl.maps.length;

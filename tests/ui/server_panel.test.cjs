@@ -84,7 +84,7 @@ class ES { constructor() {} addEventListener() {} close() {} }
   ok($("plvs").value === "25" && !$("plsecl").hidden && !$("plminl").hidden, "with the vote's length and a time per map beside it");
   $("plwhen").value = ""; $("plwhen").dispatchEvent(new w.Event("change")); ok($("plsecl").hidden && $("plminl").hidden, "staying on the map hides both");
   $("plwhen").value = "draft"; $("plwhen").dispatchEvent(new w.Event("change"));
-  ok(!$("plsecl").hidden && $("plsecl").textContent.includes("Time per pick") && $("plminl").hidden && $("plordl").hidden && $("plneed").textContent.includes("at least 4"), "versus picks: a time per pick, no time limit or order, and it says how many maps it needs: " + $("plneed").textContent);
+  ok($("plsecl").hidden && !$("plvsb").hidden && $("vs-voteSeconds").value === "25" && $("plminl").hidden && $("plordl").hidden && $("plneed").textContent.includes("at least 4"), "versus picks: a time per pick under Settings, Versus, no time limit or order, and it says how many maps it needs: " + $("plneed").textContent);
   $("plwhen").value = "vote"; $("plwhen").dispatchEvent(new w.Event("change"));
   ok($("plsecl").textContent.includes("Vote lasts") && !$("plordl").hidden && !$("plneed").textContent, "back to the vote");
   ok(!$("pf-map") && $("pllist").children.length === 1 && ticked("de_dust2") && !ticked("de_nuke"), "no separate map setting: Practice's map is the first in its list, and ticked");
