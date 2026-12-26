@@ -33,6 +33,9 @@ const UI: &str = include_str!("../ui/index.html");
 /// Capture types: grenades, "route" (a recorded walk), "jump" (a skill jump from the plugin's /rec) and "wallbang" (a spray through a wall).
 const TYPES: [&str; 7] = ["smoke", "flash", "molly", "he", "route", "jump", "wallbang"];
 
+/// Given what lets a window take the focus on Wayland (an activation token).
+pub type ShowWindow = Box<dyn Fn(Option<String>) + Send>;
+
 pub struct AppState {
     cfg: Config,
     store: Store,
@@ -46,6 +49,8 @@ pub struct AppState {
     pub quit: tokio::sync::Notify,
     /// The program an update just replaced: main starts it after closing.
     pub relaunch: Mutex<Option<std::path::PathBuf>>,
+    /// Brings the manager's window to the front, when it has one (window.rs).
+    pub show: Mutex<Option<ShowWindow>>,
     /// Saved presets (presets.json). Held across a whole create/update/launch so they cannot interleave.
     presets: tokio::sync::Mutex<Vec<Preset>>,
     /// The tournament of the Versus gamemode (tournament.json).
@@ -81,7 +86,7 @@ impl AppState {
             presets::write_atomic(&file, &serde_json::to_string_pretty(&presets)?).map_err(std::io::Error::other)?;
         }
         let tournament = store.read_sync("tournament.json").and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
-        Ok(Self { tournament: tokio::sync::Mutex::new(tournament), cfg, store, inbox: Mutex::new(inbox), tx, counter: AtomicU64::new(0), write_lock: tokio::sync::Mutex::new(()), server, updates: Default::default(), quit: Default::default(), relaunch: Default::default(), presets: tokio::sync::Mutex::new(presets) })
+        Ok(Self { tournament: tokio::sync::Mutex::new(tournament), cfg, store, inbox: Mutex::new(inbox), tx, counter: AtomicU64::new(0), write_lock: tokio::sync::Mutex::new(()), server, updates: Default::default(), quit: Default::default(), relaunch: Default::default(), show: Default::default(), presets: tokio::sync::Mutex::new(presets) })
     }
 
     fn new_id(&self) -> String {
@@ -129,6 +134,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/events", get(events))
         .route("/update", get(update_status).post(update_install))
         .route("/quit", post(quit))
+        .route("/show", post(show))
         .route("/server", get(server_status))
         .route("/server/config", put(server_config))
         .route("/server/install", post(server_install))
@@ -248,6 +254,15 @@ async fn update_install(State(s): State<Arc<AppState>>, Json(_): Json<Value>) ->
 async fn quit(State(s): State<Arc<AppState>>, Json(_): Json<Value>) -> StatusCode {
     s.quit.notify_one();
     StatusCode::NO_CONTENT
+}
+
+/// The manager was started again (window.rs): its window comes to the front. `shown` is false when it has none.
+async fn show(State(s): State<Arc<AppState>>, Json(b): Json<Value>) -> Json<Value> {
+    let show = s.show.lock().unwrap();
+    if let Some(f) = &*show {
+        f(b["token"].as_str().map(str::to_string));
+    }
+    Json(json!({ "shown": show.is_some() }))
 }
 
 async fn get_db(State(s): State<Arc<AppState>>) -> Response {

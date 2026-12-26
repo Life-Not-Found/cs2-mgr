@@ -47,7 +47,10 @@ pub fn steam_roots() -> Vec<PathBuf> {
 
 #[cfg(windows)]
 fn windows_steam_path() -> Option<PathBuf> {
-    let o = std::process::Command::new("reg").args(["query", r"HKCU\Software\Valve\Steam", "/v", "SteamPath"]).output().ok()?;
+    let mut c = std::process::Command::new("reg");
+    #[cfg(windows)]
+    crate::conpty::no_window(&mut c);
+    let o = c.args(["query", r"HKCU\Software\Valve\Steam", "/v", "SteamPath"]).output().ok()?;
     let s = String::from_utf8_lossy(&o.stdout);
     let line = s.lines().find(|l| l.contains("SteamPath"))?;
     let p = line.split("REG_SZ").nth(1)?.trim();

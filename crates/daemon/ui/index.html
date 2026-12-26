@@ -29,6 +29,8 @@ button,select,input,textarea{font:inherit;color:inherit;background:transparent;b
 button{cursor:pointer}button:hover{border-color:var(--acc)}
 button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:var(--on);font-weight:600}
 button svg{vertical-align:-3px;margin-right:5px}
+/* the same in every browser and in the manager's own window: WebKitGTK draws a grey box otherwise */
+select{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%238b949e' stroke-width='1.5'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 8px center;padding-right:24px}
 select option{background:var(--bg)}:focus-visible{outline:2px solid var(--acc)}
 h2{font:500 11px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--mute);margin:6px 0 0}h2::before{content:"// "}
 #left h2,#right h2,#bar h2,#right>details>summary{font:600 13px var(--head);letter-spacing:.08em;text-transform:uppercase;color:var(--ink);margin:10px 0 4px}#left h2::before,#right h2::before,#bar h2::before{color:var(--acc)}#right>details>summary::before{content:"// ";color:var(--acc)}
@@ -543,7 +545,7 @@ body:not([data-tab=playbook]) .grip{display:none!important}
   <div class="mbox cfbox">
     <h3 id="cftitle">Before it starts</h3>
     <ul id="cflines"></ul>
-    <div class="row"><span class="mute small" style="flex:1">Your CS2 is only read, never changed.</span><button id="cfno">Cancel</button><button id="cfyes" class="primary">Confirm</button></div>
+    <div class="row"><span id="cfnote" class="mute small" style="flex:1"></span><button id="cfno">Cancel</button><button id="cfyes" class="primary">Confirm</button></div>
   </div>
 </div>
 
@@ -1836,7 +1838,7 @@ fetch(REPO).then(r => r.json()).then(d => {
 let inbox = [];
 /* the plugin numbers skill jumps and boosts on their own */
 const trainCmd = (js, j) => `/train ${isBoost(j) ? "boosts" : "jumps"} ${js.filter(x => isBoost(x) === isBoost(j)).indexOf(j) + 1}`;
-function pushDb() { api("/api/db", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(db) }).catch(() => say("Could not reach CS2 Manager. Changes are kept in this browser.")); }
+function pushDb() { clearTimeout(pushT); pushT = 0; return api("/api/db", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(db) }).catch(() => say("Could not reach CS2 Manager. Changes are kept in this browser.")); }
 function renderInbox() {
   renderRails();
   const box = $("inbox");
@@ -2485,7 +2487,9 @@ $("setgo").onclick = async () => {
   } catch (e) { setRun = false; setErr = e.message; renderSetup(); }
 };
 // The lines of an install plan in a dialog; resolves true on Confirm.
-function confirmPlan(lines) {
+const confirmPlan = lines => ask("Before it starts", lines, "Your CS2 is only read, never changed.");
+function ask(title, lines, note = "", yes = "Confirm") {
+  $("cftitle").textContent = title; $("cfnote").textContent = note; $("cfyes").textContent = yes;
   $("cflines").replaceChildren(...lines.map(l => Object.assign(document.createElement("li"), { textContent: l })));
   $("cfdlg").hidden = false; $("cfyes").focus && $("cfyes").focus();
   return new Promise(res => {
@@ -2693,6 +2697,36 @@ function renderPresets() {
 }
 const J = x => JSON.stringify(x), clone = x => JSON.parse(J(x));
 const cmdLines = t => t.split("\n").map(l => l.trim()).filter(Boolean);
+/* The manager's own window (crates/daemon/src/window.rs) sets cs2mWin and listens to window.ipc. Before it closes it calls
+   cs2mClose: what is still on its way is saved, and it asks when closing would lose something. */
+const WIN = window.cs2mWin || null, tellWin = m => window.ipc.postMessage(m);
+let closing = false;
+window.cs2mClose = async () => {
+  if (closing) return tellWin("asking");
+  closing = true;
+  try {
+    const lines = [];
+    if (draftDirty) lines.push(`The gamemode “${(draft && draft.name) || "open in Gamemodes"}” has changes you have not saved. They are lost.`);
+    if (WIN.stopsServer) {
+      const s = await (await api("/api/server")).json(), n = s.running ? ((s.players || {}).list || []).length : 0;
+      if (s.running) lines.push("The game server stops too" + (n ? `, with ${n} player${n > 1 ? "s" : ""} on it.` : "."));
+      if (s.installing) lines.push("The install or update of the game server is cut off. It goes on where it was the next time you start it.");
+    }
+    if (lines.length) { tellWin("asking"); if (!await ask("Close CS2//MGR?", lines, "", "Close")) return; }
+    if (pushT) await pushDb();
+  } catch (e) { /* the manager does not answer: nothing to save to */ } finally { closing = false; }
+  tellWin("close");
+};
+/* A file for the user: the browser downloads it, the window writes it into Downloads. Resolves to where it went. */
+let savedFile = null;
+window.cs2mSaved = (path, error) => savedFile && (error ? savedFile.rej(new Error(error)) : savedFile.res(" Saved as " + path + "."));
+const saveFile = (name, text) => {
+  if (WIN) return new Promise((res, rej) => { savedFile = { res, rej }; tellWin("save\n" + name + "\n" + text); });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], { type: "application/json" })); a.download = name;
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  return Promise.resolve("");
+};
 /* Leaving or reloading the page with unsaved gamemode changes asks first (the browser's own prompt). */
 addEventListener("beforeunload", e => { if (draftDirty) { e.preventDefault(); e.returnValue = ""; } });
 function draftNote() {
@@ -2971,11 +3005,8 @@ $("pexp").onclick = async () => {
   const p = curPreset(); if (!p) return;
   try {
     const j = await srvCall("GET", "/api/presets/" + encodeURIComponent(p.id) + "/export");
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([JSON.stringify(j, null, 2)], { type: "application/json" }));
-    a.download = (p.name.replace(/[^\w\- ]+/g, "").trim() || "gamemode") + ".cs2m-gamemode.json";
-    document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-    $("pmsg").textContent = `Exported ${p.name}` + (draftDirty ? " as last saved (unsaved changes are not in the file)." : ".");
+    const at = await saveFile((p.name.replace(/[^\w\- ]+/g, "").trim() || "gamemode") + ".cs2m-gamemode.json", JSON.stringify(j, null, 2));
+    $("pmsg").textContent = `Exported ${p.name}` + (draftDirty ? " as last saved (unsaved changes are not in the file)." : ".") + at;
   } catch (e) { $("pmsg").textContent = "Export failed: " + e.message; }
 };
 async function importGamemode(b) {
@@ -3903,7 +3934,7 @@ $("zi").onclick = () => zoom(1.4); $("zo").onclick = () => zoom(1 / 1.4);
 $("reset").onclick = () => { ui.vb = { x: 0, y: 0, s: 1000 }; draw(); };
 /* What leaves this PC (export, codes) does not say who threw it: a capture carries the player's name and Steam ID. */
 const shared = (k, v) => k === "steamid" || k === "player" ? undefined : v;
-$("export").onclick = () => { const u = URL.createObjectURL(new Blob([JSON.stringify(db, shared, 2)], { type: "application/json" })); const a = document.createElement("a"); a.href = u; a.download = "playbook.json"; a.click(); say("Playbook exported. Screenshots and videos are not in the file."); setTimeout(() => URL.revokeObjectURL(u), 1000); };
+$("export").onclick = () => saveFile("playbook.json", JSON.stringify(db, shared, 2)).then(at => say("Playbook exported. Screenshots and videos are not in the file." + at), e => say("Export failed: " + e.message));
 $("import").onclick = () => pickFile(f => f.text().then(t => { try { const j = JSON.parse(t); if (!j.maps) throw 0; db = j; migrate(); ensureMap(ui.map); ui.lineup = null; save(); pick(null); say("Imported."); } catch (e) { say("That file is not a playbook export."); } }), ".json");
 $("theme").onclick = () => { root.dataset.theme = root.dataset.theme === "light" ? "dark" : "light"; };   // dark (the HUD) unless light is picked
 /* Side panels: drag the inner edge to resize, the arrow (or a double-click) hides and shows; kept per browser. */

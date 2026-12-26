@@ -45,7 +45,8 @@ The game server uses the CS2 you already have from Steam (about 1 GB extra, noth
 ### Windows
 
 1. Download `cs2-mgr.exe` from the [Releases page](https://github.com/Life-Not-Found/cs2-mgr/releases) and run it.
-2. Open <http://127.0.0.1:7878> in your browser.
+2. CS2//MGR opens in its own window. (Windows 11 and an up-to-date Windows 10 have what it needs; otherwise it opens in
+   your browser.)
 3. On the **Server** tab, set up the server, pick a gamemode and press Start.
 
 ### Linux
@@ -53,6 +54,9 @@ The game server uses the CS2 you already have from Steam (about 1 GB extra, noth
 Needs Rust 1.80 or newer:
 
     cargo run --release
+
+then open <http://127.0.0.1:7878> in your browser. For its own window instead, install WebKitGTK 4.1 (Arch:
+`webkit2gtk-4.1`, Debian and Ubuntu: `libwebkit2gtk-4.1-dev`) and run `cargo run --release --features window -- --open`.
 
 Notes for each system are in [docs/platforms.md](docs/platforms.md).
 
@@ -82,9 +86,9 @@ Add it to your system flake:
 Or only for your user: `nix profile install github:Life-Not-Found/cs2-mgr`. To try it without installing:
 `nix run github:Life-Not-Found/cs2-mgr`.
 
-**CS2//MGR** is then in your application menu. It starts the manager in the background and opens the page in your
-browser. To close the manager, right-click the entry and pick **Stop CS2//MGR**, or run `cs2-manager --stop`. SteamCMD
-and `steam-run` come with it. They are unfree, but you do not have to allow that in your own configuration.
+**CS2//MGR** is then in your application menu. It opens in its own window, and closing the window closes the
+manager; a game server with players on it runs on until they leave. `cs2-manager` in a terminal starts it without a window.
+SteamCMD and `steam-run` come with it. They are unfree, but you do not have to allow that in your own configuration.
 
 ### Playing with friends
 
@@ -102,7 +106,7 @@ Friends outside your home network need UDP port 27015 forwarded on your router a
 When a new version is out, a "New version" link appears at the top of the page. Your data stays where it is.
 
 - **Windows**: the manager asks whether to update. **Update now** downloads the new exe, checks it, replaces the old one and
-  restarts the manager; the page reloads by itself. The game server stops, so do it when nobody is playing. Nothing is
+  restarts the manager. The game server stops, so do it when nobody is playing. Nothing is
   installed without your click.
 - **NixOS**: run `nix flake update cs2-mgr` and rebuild (or `nix profile upgrade cs2-mgr`), then stop and start the manager.
 - **From source**: `git pull`, then `cargo run --release`.
@@ -119,7 +123,17 @@ Defaults, then `config.toml`, then environment variables, then flags.
 | Look for new versions | | `CS2M_UPDATE_CHECK` (`0` = off) | on |
 | Config file | `--config` | | `<config folder>/cs2-manager/config.toml` |
 
-`cs2-manager --open` shows the page in your browser (and starts the manager if it is not running); `--stop` closes it.
+How it shows up:
+
+| Flag | |
+|---|---|
+| `--open` | opens the window, or shows the one that is open. On Windows that happens without a flag |
+| `--browser` | opens the page in your browser |
+| `--headless` | no window (a server without a screen, or autostart); on Linux that happens without a flag |
+| `--stop` | closes the manager |
+
+A build without the window (plain `cargo run`) opens the browser for `--open`. While the manager runs, <http://127.0.0.1:7878>
+works in any browser too, window or not.
 
 The manager only listens on your own PC. Any other address is refused unless you set an access token.
 

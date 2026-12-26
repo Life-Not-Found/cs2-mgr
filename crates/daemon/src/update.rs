@@ -89,6 +89,8 @@ fn beside(exe: &Path) -> (PathBuf, PathBuf) {
 /// What `<program> --version` prints ("cs2-manager 0.3.1" -> "0.3.1"), waiting at most 20 s.
 fn version_of(program: &Path) -> Result<String, String> {
     let mut c = std::process::Command::new(program);
+    #[cfg(windows)]
+    crate::conpty::no_window(&mut c);
     c.arg("--version").stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null());
     let mut child = c.spawn().map_err(|e| e.to_string())?;
     let until = Instant::now() + Duration::from_secs(20);
@@ -118,9 +120,14 @@ pub fn clean_up() {
     });
 }
 
-/// Starts the new program with this one's arguments. --open is left out: the page is open and reloads itself.
+/// Starts the new program with this one's arguments. A page open in the browser reloads itself, so it is not opened
+/// again; the manager's own window closed with this program, and the new one opens it.
 pub fn relaunch(exe: &Path) -> Result<(), String> {
-    let args: Vec<String> = std::env::args().skip(1).filter(|a| a != "--open").collect();
+    let args: Vec<String> = std::env::args().skip(1).filter_map(|a| match a.as_str() {
+            "--browser" => Some("--headless".into()),
+            "--open" if !cfg!(feature = "window") => None,
+            _ => Some(a),
+        }).collect();
     start(exe, &args).map_err(|e| format!("updated, but could not start {}: {e}. Start it yourself", exe.display()))
 }
 

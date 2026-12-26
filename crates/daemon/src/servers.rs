@@ -521,7 +521,9 @@ fn kill_tree(pid: u32, signal_term: bool) {
     #[cfg(windows)]
     {
         let _ = signal_term;
-        let _ = std::process::Command::new("taskkill").args(["/PID", &pid.to_string(), "/T", "/F"]).output();
+        let mut c = std::process::Command::new("taskkill");
+        crate::conpty::no_window(&mut c);
+        let _ = c.args(["/PID", &pid.to_string(), "/T", "/F"]).output();
     }
 }
 
@@ -1541,6 +1543,8 @@ impl ServerHub {
                 self.push("manager", format!("NixOS: running SteamCMD through {w} (set Launch wrapper to override)."));
             }
             let mut cmd = wrap(&w, &steamcmd, &args);
+            #[cfg(windows)]
+            crate::conpty::no_window(cmd.as_std_mut());
             self.own_home(&mut cmd);
             self.push("manager", if attempt == 1 { "Running SteamCMD (the download is about 70 GB)..." } else { "Running SteamCMD again..." });
             let code = self.run_logged(cmd, "install", true).await?;

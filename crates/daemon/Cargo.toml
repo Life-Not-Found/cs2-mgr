@@ -6,7 +6,13 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 
+[features]
+# The manager's own window (window.rs) instead of a browser tab. Linux needs WebKitGTK 4.1 for it, Windows has its web view.
+window = ["dep:wry", "dep:tao", "dep:gtk"]
+
 [dependencies]
+wry = { version = "0.56", optional = true }
+tao = { version = "0.37", optional = true }
 axum = "0.8"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "fs", "sync", "signal", "net", "process", "io-util", "time"] }
 tokio-stream = { version = "0.1", features = ["sync"] }
@@ -23,6 +29,9 @@ fs2 = "0.4"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 sha2 = "0.10"
 ruzstd = "0.9.1"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = { version = "0.18", optional = true }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

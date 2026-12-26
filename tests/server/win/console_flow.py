@@ -35,7 +35,7 @@ def wait(pred, secs):
         if pred(): return True
         time.sleep(0.2)
     return False
-proc = subprocess.Popen(["wine", EXE, "--data-dir", win(os.path.join(work, "data")), "--bind", f"127.0.0.1:{port}"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+proc = subprocess.Popen(["wine", EXE, "--data-dir", win(os.path.join(work, "data")), "--bind", f"127.0.0.1:{port}", "--headless"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 try:
     ok(wait(lambda: call("GET", "/api/health")[0] == 200, 60), "the manager runs under Wine")
     code, _ = call("PUT", "/api/server/config", {"installDir": win(inst), "autoUpdate": False, "capture": False})

@@ -48,6 +48,9 @@ clients could not connect by the relay address.
 
 ## Windows
 
+- The window is drawn by Microsoft's WebView2 Runtime, which Windows 11 and an updated Windows 10 have. Without it the page opens
+  in the browser, and a message box keeps the manager running until OK.
+- Closing the window stops the game server too: on Windows the server belongs to the manager. The window asks first.
 - Install the Steam client. The dedicated server loads `steamclient64.dll` from it (Valve's CS2 server notes). The panel warns if it is missing.
 - Nothing else to install: the manager downloads `steamcmd.exe` itself.
 - Server binary: `game\bin\win64\cs2.exe`.
@@ -56,6 +59,15 @@ clients could not connect by the relay address.
   `rcon_password` at every start, never written to the log); its output comes back through pipes. If Windows Firewall
   asks about `cs2.exe`, allow private networks for others to join; RCON from this PC needs nothing.
 - Stopping sends `quit`, then ends the process tree with `taskkill`.
+
+## The window on Linux
+
+- WebKitGTK 4.1 draws it (cargo feature `window`; the NixOS package has it). Lineup videos in it need GStreamer's plugins
+  (good, bad, libav). Tested on X11 and Wayland with AMD graphics.
+- NVIDIA: the driver and WebKitGTK can disagree on Wayland (a blank window, or it closes at once). The manager sets
+  `__NV_DISABLE_EXPLICIT_SYNC=1` for itself when it finds the driver; untested. If the window stays blank, try
+  `WEBKIT_DISABLE_DMABUF_RENDERER=1 cs2-manager --open`, or use `cs2-manager --browser`.
+- Its size and what the page remembers (key binds, folded cards) are in `window.json` and `window/` in the data folder.
 
 ## Arch Linux
 

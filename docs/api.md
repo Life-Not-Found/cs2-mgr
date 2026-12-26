@@ -9,6 +9,7 @@ The same binary serves the page and this API on `http://127.0.0.1:7878`.
 | `GET /` | the UI |
 | `GET /api/health` | `{ok, version, auth}` (never needs a token) |
 | `POST /api/quit` | body `{}`: closes the manager (`cs2-manager --stop`) |
+| `POST /api/show` | body `{token?}`: brings the manager's own window to the front; `{shown}` is false when it has none. `token` is a Wayland activation token |
 | `GET /api/update` | `{current, latest, url, newer}`: the newest GitHub release of `repository` in `Cargo.toml` (asked at most every 6 hours), and `canInstall` (Windows, when the release has the exe with a checksum), then also `stopsServer` and `players` |
 | `POST /api/update` | body `{}`: downloads that release's exe, checks it (SHA-256 from GitHub, starts, right version), puts it in the place of this one and restarts the manager; `{version}`, or 409 `{error}` with nothing changed |
 | `GET/PUT /api/db` | the playbook database (`db.json`, with a `.bak` refreshed every 10 minutes) |

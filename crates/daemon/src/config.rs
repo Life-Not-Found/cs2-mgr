@@ -40,8 +40,10 @@ impl Default for Config {
     }
 }
 
-const HELP: &str = "cs2-manager [--config FILE] [--bind IP:PORT] [--data-dir DIR] [--token SECRET] [--ui-dir DIR] [--open | --stop | --version]\n\
---open: show the page in the browser (only that when a manager is already running). --stop: close the running one.\n\
+const HELP: &str = "cs2-manager [--config FILE] [--bind IP:PORT] [--data-dir DIR] [--token SECRET] [--ui-dir DIR] [--open | --browser | --headless | --stop | --version]\n\
+--open: show the page, in the manager's own window or (builds without one) in the browser. --browser: in the browser.\n\
+Both only show it when a manager is already running. --headless: no page (on Windows the window opens without it).\n\
+--stop: close the running one.\n\
 Env: CS2M_BIND, CS2M_DATA_DIR, CS2M_TOKEN, CS2M_UPDATE_CHECK=0. Default config file: <config dir>/cs2-manager/config.toml";
 
 fn flag(args: &[String], name: &str) -> Option<String> {

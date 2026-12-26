@@ -11,6 +11,11 @@
         # steamcmd and steam-run are unfree. This only affects this flake's own package set.
         config.allowUnfree = true;
       }));
+      # The manager's own window (cargo feature `window`): WebKitGTK, and GStreamer so lineup videos play in it.
+      windowLibs = pkgs: with pkgs; [
+        webkitgtk_4_1 gtk3 libsoup_3 glib-networking
+        gst_all_1.gstreamer gst_all_1.gst-plugins-base gst_all_1.gst-plugins-good gst_all_1.gst-plugins-bad gst_all_1.gst-libav
+      ];
     in
     {
       packages = forAll (system: pkgs: {
@@ -19,9 +24,10 @@
           version = (builtins.fromTOML (builtins.readFile ./Cargo.toml)).workspace.package.version;
           src = ./.;
           cargoLock.lockFile = ./Cargo.lock;
-          cargoBuildFlags = [ "--package" "cs2-manager" ];
+          cargoBuildFlags = [ "--package" "cs2-manager" "--features" "window" ];
           doCheck = false;
-          nativeBuildInputs = [ pkgs.makeWrapper pkgs.copyDesktopItems ];
+          nativeBuildInputs = [ pkgs.pkg-config pkgs.wrapGAppsHook3 pkgs.copyDesktopItems ];
+          buildInputs = windowLibs pkgs;
           desktopItems = [
             (pkgs.makeDesktopItem {
               name = "cs2-manager";
@@ -32,7 +38,7 @@
               icon = "cs2-manager";
               categories = [ "Game" "Utility" ];
               keywords = [ "cs2" "manager" "counter-strike" "lineup" "server" ];
-              startupNotify = false;
+              startupNotify = true;
               actions.stop = { name = "Stop CS2//MGR"; exec = "cs2-manager --stop"; };
             })
           ];
@@ -40,7 +46,9 @@
           # when it is on PATH, so put it (and steamcmd) there for `nix run` too.
           postInstall = ''
             install -Dm644 crates/daemon/ui/icon.svg $out/share/icons/hicolor/scalable/apps/cs2-manager.svg
-            wrapProgram $out/bin/cs2-manager --suffix PATH : ${pkgs.lib.makeBinPath [ pkgs.steam-run pkgs.steamcmd pkgs.xdg-utils ]}
+          '';
+          preFixup = ''
+            gappsWrapperArgs+=(--suffix PATH : ${pkgs.lib.makeBinPath [ pkgs.steam-run pkgs.steamcmd pkgs.xdg-utils ]})
           '';
           meta.mainProgram = "cs2-manager";
         };
@@ -84,10 +92,15 @@
             git curl jq
             steamcmd steam-run   # the manager runs the CS2 server through steam-run automatically on NixOS
           ];
+          buildInputs = windowLibs pkgs;   # cargo run --features window -- --open
           RUST_SRC_PATH = "${pkgs.rustPlatform.rustLibSrc}";
+          GIO_EXTRA_MODULES = "${pkgs.glib-networking}/lib/gio/modules";   # https in the window
+          # GTK's file chooser ends the program when it cannot find its settings.
+          XDG_DATA_DIRS = "${pkgs.gtk3}/share/gsettings-schemas/${pkgs.gtk3.name}:${pkgs.gsettings-desktop-schemas}/share/gsettings-schemas/${pkgs.gsettings-desktop-schemas.name}";
           shellHook = ''
             echo "CS2 Manager dev shell"
             echo "  cargo run                 start the manager on http://127.0.0.1:7878"
+            echo "  cargo run --features window -- --open   the same in its own window"
             echo "  cargo build && python3 tests/server/server_flow.py target/debug/cs2-manager"
             echo "  steam-run and steamcmd are on PATH; the manager starts the CS2 server through steam-run automatically"
             echo "  nix develop .#plugin      adds the .NET SDK for plugin/CaptureThrows"

@@ -287,7 +287,10 @@ extern "system" {
     fn CreateFileW(name: *const u16, access: u32, share: u32, sa: *const c_void, disposition: u32, flags: u32, template: Handle) -> Handle;
     fn AllocConsole() -> i32;
     fn FreeConsole() -> i32;
+    fn AttachConsole(process: u32) -> i32;
     fn GetConsoleWindow() -> Handle;
+    fn GetConsoleCP() -> u32;
+    fn GetStdHandle(which: u32) -> Handle;
     fn WriteConsoleInputW(input: Handle, records: *const KeyRecord, count: u32, written: *mut u32) -> i32;
 }
 #[link(name = "user32")]
@@ -320,6 +323,50 @@ fn open_conin() -> Handle {
     unsafe { CreateFileW(wide("CONIN$").as_ptr(), GENERIC_READ_WRITE, SHARE_READ_WRITE, std::ptr::null(), OPEN_EXISTING, 0, std::ptr::null_mut()) }
 }
 
+/// The windowed program (window.rs) run from a terminal for its text (--version, --headless...): prints there.
+/// Output that already goes somewhere (a pipe, a file) stays there.
+#[cfg(feature = "window")]
+pub fn attach_console() {
+    // SAFETY: plain calls; -11 is standard output, -1 the parent process. No console there: nothing changes.
+    unsafe {
+        let out = GetStdHandle(-11i32 as u32);
+        if out.is_null() || out == INVALID_HANDLE {
+            AttachConsole(u32::MAX);
+        }
+    }
+}
+
+/// Keeps a console program (SteamCMD, reg, taskkill) from opening a console window when the manager has none itself.
+pub fn no_window(c: &mut std::process::Command) {
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    // SAFETY: a plain call; 0 = this process has no console.
+    if unsafe { GetConsoleCP() } == 0 {
+        std::os::windows::process::CommandExt::creation_flags(c, CREATE_NO_WINDOW);
+    }
+}
+
+/// A console that never had a window: Windows 11 24H2 and later can make one, so nothing flashes up.
+fn alloc_unseen() -> bool {
+    #[repr(C)]
+    struct Options {
+        mode: i32,
+        use_show_window: i32,
+        show_window: u16,
+    }
+    const NO_WINDOW: i32 = 2;
+    // SAFETY: the function is looked up by name and called with the arguments wincon.h gives it; both pointers live
+    // through the call.
+    unsafe {
+        let f = GetProcAddress(GetModuleHandleW(wide("kernel32.dll").as_ptr()), c"AllocConsoleWithOptions".as_ptr().cast());
+        if f.is_null() {
+            return false;
+        }
+        let f: extern "system" fn(*const Options, *mut i32) -> i32 = std::mem::transmute(f);
+        let mut got = 0;
+        f(&Options { mode: NO_WINDOW, use_show_window: 0, show_window: 0 }, &mut got) >= 0 && got != 0
+    }
+}
+
 /// Two handles to this process's console input, made when there is no console: one for the server's stdin, one the
 /// manager types into (ConsoleKeys).
 pub fn console_input() -> std::io::Result<(File, ConsoleKeys)> {
@@ -328,12 +375,14 @@ pub fn console_input() -> std::io::Result<(File, ConsoleKeys)> {
         // SAFETY: plain calls; the new console's window is hidden (the manager shows the server's output itself).
         unsafe {
             // attached to a console without input (Wine started without a terminal): leave it for one of our own
-            if AllocConsole() == 0 && (FreeConsole() == 0 || AllocConsole() == 0) {
-                return Err(std::io::Error::last_os_error());
-            }
-            let w = GetConsoleWindow();
-            if !w.is_null() {
-                ShowWindow(w, 0);
+            if !alloc_unseen() {
+                if AllocConsole() == 0 && (FreeConsole() == 0 || AllocConsole() == 0) {
+                    return Err(std::io::Error::last_os_error());
+                }
+                let w = GetConsoleWindow();
+                if !w.is_null() {
+                    ShowWindow(w, 0);
+                }
             }
         }
         h = open_conin();
