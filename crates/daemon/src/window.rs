@@ -298,7 +298,10 @@ fn full_frame_rate(view: &WebView, window: &Window) {
         }
         webkit_feature_list_unref(list);
     }
-    let Some(surface) = tao::platform::unix::WindowExtUnix::gtk_window(window).window() else { return };
+    let window = tao::platform::unix::WindowExtUnix::gtk_window(window);
+    // GTK fills the window behind the page on the CPU before every frame: 8 ms of each on a 4K screen, for nothing.
+    window.set_app_paintable(true);
+    let Some(surface) = window.window() else { return };
     if !surface.display().backend().is_wayland() {
         return;
     }
