@@ -1581,6 +1581,7 @@ svg.onpointerdown = e => {
   down = { x: e.clientX, y: e.clientY, vx: ui.vb.x, vy: ui.vb.y, moved: 0 };
   if (e.button === 0) slide = grabKey(toPt(e));   // only a click: handled like any other click
 };
+let panRaf = 0;
 svg.onpointermove = e => {
   if (botDrag) {
     const m = M(), n = nade(), at = botAt(m, n); if (!at || !m.radar) return;
@@ -1622,7 +1623,9 @@ svg.onpointermove = e => {
   if (down.moved < 5) return;
   svg.classList.add("pan");
   const u = ui.vb.s / Math.min(svg.clientWidth, svg.clientHeight);
-  ui.vb.x = down.vx - dx * u; ui.vb.y = down.vy - dy * u; draw();
+  ui.vb.x = down.vx - dx * u; ui.vb.y = down.vy - dy * u;
+  // Only the view moves: once a frame, however often the mouse reports, and without building the map again.
+  if (!panRaf) panRaf = requestAnimationFrame(() => { panRaf = 0; svg.setAttribute("viewBox", `${ui.vb.x} ${ui.vb.y} ${ui.vb.s} ${ui.vb.s}`); });
 };
 svg.onpointerup = e => {
   svg.classList.remove("pan");

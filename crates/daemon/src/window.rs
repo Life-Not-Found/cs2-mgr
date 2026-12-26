@@ -256,7 +256,65 @@ fn build(b: WebViewBuilder, window: &Window) -> Result<WebView, String> {
     };
     #[cfg(not(target_os = "linux"))]
     let v = b.build(window);
-    v.map_err(|e| e.to_string())
+    let v = v.map_err(|e| e.to_string())?;
+    #[cfg(target_os = "linux")]
+    full_frame_rate(&v, window);
+    Ok(v)
+}
+
+/// As many frames as the screen shows, like a browser. Two things hold a page at 60 a second on faster screens:
+/// - WebKit itself, near 60 whatever the screen does. The switch is only in WebKitGTK's list of features (2.42 and
+///   later), which the Rust bindings leave out.
+/// - GTK 3 on Wayland: painting with GL it never asks the desktop when a frame was shown, and waits a fixed 1/60 s
+///   between paints instead. That wait is only set while its clock is not held, so the clock is held from each paint
+///   until shortly after it (as GTK does while it waits for the desktop). WebKit paints when the screen refreshes, so it
+///   sets the pace.
+#[cfg(target_os = "linux")]
+fn full_frame_rate(view: &WebView, window: &Window) {
+    use gtk::prelude::*;
+    use gtk::glib::object::ObjectType;
+    use std::ffi::{c_char, c_void, CStr};
+    extern "C" {
+        fn webkit_web_view_get_settings(view: *mut c_void) -> *mut c_void;
+        fn webkit_settings_get_all_features() -> *mut c_void;
+        fn webkit_settings_set_feature_enabled(settings: *mut c_void, feature: *mut c_void, on: i32);
+        fn webkit_feature_list_get_length(list: *mut c_void) -> usize;
+        fn webkit_feature_list_get(list: *mut c_void, i: usize) -> *mut c_void;
+        fn webkit_feature_list_unref(list: *mut c_void);
+        fn webkit_feature_get_identifier(feature: *mut c_void) -> *const c_char;
+        fn gdk_window_freeze_toplevel_updates_libgtk_only(window: *mut c_void);
+        fn gdk_window_thaw_toplevel_updates_libgtk_only(window: *mut c_void);
+    }
+    let web = wry::WebViewExtUnix::webview(view);
+    // SAFETY: the view is alive; the settings belong to it, the features to the list, which is ours until the unref.
+    unsafe {
+        let settings = webkit_web_view_get_settings(web.as_ptr().cast());
+        let list = webkit_settings_get_all_features();
+        for i in 0..webkit_feature_list_get_length(list) {
+            let f = webkit_feature_list_get(list, i);
+            if CStr::from_ptr(webkit_feature_get_identifier(f)).to_bytes().starts_with(b"PreferPageRenderingUpdatesNear60FPS") {
+                webkit_settings_set_feature_enabled(settings, f, 0);
+            }
+        }
+        webkit_feature_list_unref(list);
+    }
+    let Some(surface) = tao::platform::unix::WindowExtUnix::gtk_window(window).window() else { return };
+    if !surface.display().backend().is_wayland() {
+        return;
+    }
+    let Some(clock) = surface.frame_clock() else { return };
+    clock.connect_after_paint(move |_| {
+        let surface = surface.clone();
+        // SAFETY: a live window (the closure below holds it); every freeze gets its one thaw.
+        unsafe { gdk_window_freeze_toplevel_updates_libgtk_only(surface.as_ptr().cast()) };
+        // Not at once: something GTK animates itself would paint without a pause.
+        gtk::glib::timeout_add_local_once(Duration::from_millis(2), move || {
+            if !surface.is_destroyed() {
+                // SAFETY: as above.
+                unsafe { gdk_window_thaw_toplevel_updates_libgtk_only(surface.as_ptr().cast()) };
+            }
+        });
+    });
 }
 
 fn to_front(window: &Window, token: Option<String>) {
