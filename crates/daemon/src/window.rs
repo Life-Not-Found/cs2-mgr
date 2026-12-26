@@ -216,16 +216,55 @@ fn manager(cfg: &Config, to: &EventLoopProxy<Say>) -> Result<Manager, String> {
 }
 
 fn new_window(events: &tao::event_loop::EventLoop<Say>, size: &Size) -> Result<Window, String> {
+    let room = room(events);
+    let (width, height, maximized) = size.on(room);
     let b = WindowBuilder::new()
         .with_title(TITLE)
-        .with_inner_size(LogicalSize::new(size.width, size.height))
+        .with_inner_size(LogicalSize::new(width, height))
         .with_min_inner_size(LogicalSize::new(720.0, 480.0))
-        .with_maximized(size.maximized)
+        .with_maximized(maximized)
         .with_theme(Some(size.theme()))
         .with_window_icon(icon(32));
     #[cfg(windows)]
     let b = tao::platform::windows::WindowBuilderExtWindows::with_taskbar_icon(b, icon(256));
+    // Windows puts a new window a little further down and right each time: a tight fit would end behind the taskbar.
+    #[cfg(windows)]
+    let b = match room {
+        Some((w, h)) if (width, height) != (size.width, size.height) => {
+            b.with_position(tao::dpi::LogicalPosition::new(((w - width) / 2.0 - 8.0).max(0.0), ((h - height - 40.0) / 2.0).max(0.0)))
+        }
+        _ => b,
+    };
     b.build(events).map_err(|e| format!("could not open a window: {e}"))
+}
+
+/// The screen without its taskbar or panels, in the units of the window's size. None = not known.
+#[cfg(windows)]
+fn room(events: &tao::event_loop::EventLoop<Say>) -> Option<(f64, f64)> {
+    #[link(name = "user32")]
+    extern "system" {
+        fn SystemParametersInfoW(action: u32, param: u32, out: *mut std::ffi::c_void, ini: u32) -> i32;
+    }
+    const SPI_GETWORKAREA: u32 = 0x30;
+    let mut r = [0i32; 4]; // left, top, right, bottom
+    // SAFETY: the call writes one RECT, four 32-bit numbers.
+    let ok = unsafe { SystemParametersInfoW(SPI_GETWORKAREA, 0, r.as_mut_ptr().cast(), 0) } != 0;
+    let scale = events.primary_monitor().map_or(1.0, |m| m.scale_factor());
+    ok.then(|| (f64::from(r[2] - r[0]) / scale, f64::from(r[3] - r[1]) / scale))
+}
+
+/// The same; of several screens the largest, since Wayland does not say which one the window will be on.
+#[cfg(target_os = "linux")]
+fn room(_: &tao::event_loop::EventLoop<Say>) -> Option<(f64, f64)> {
+    use gtk::prelude::MonitorExt;
+    let d = gtk::gdk::Display::default()?;
+    let areas = (0..d.n_monitors()).filter_map(|i| d.monitor(i)).map(|m| m.workarea());
+    areas.map(|a| (f64::from(a.width()), f64::from(a.height()))).max_by(|a, b| (a.0 * a.1).total_cmp(&(b.0 * b.1)))
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
+fn room(_: &tao::event_loop::EventLoop<Say>) -> Option<(f64, f64)> {
+    None
 }
 
 /// The manager's page in the window. Links to anything but the manager open where they belong: the browser, Steam.
@@ -452,6 +491,18 @@ impl Size {
         if (300.0..20000.0).contains(&s.width) && (200.0..20000.0).contains(&s.height) { s } else { Size::default() }
     }
 
+    /// Width, height and maximized on a screen with this much room. A window that does not fit would have its edges off
+    /// the screen or behind the taskbar: it starts maximized, with a size that fits to go back to.
+    fn on(&self, room: Option<(f64, f64)>) -> (f64, f64, bool) {
+        const FRAME: (f64, f64) = (16.0, 40.0);
+        match room.filter(|r| r.0 > 0.0 && r.1 > 0.0) {
+            Some((w, h)) if self.width + FRAME.0 > w || self.height + FRAME.1 > h => {
+                (self.width.min((w * 0.9).round()), self.height.min((h * 0.85).round()), true)
+            }
+            _ => (self.width, self.height, self.maximized),
+        }
+    }
+
     /// A maximized window keeps the size it goes back to.
     fn of(window: &Window, file: &Path) -> Size {
         if window.is_maximized() {
@@ -568,6 +619,16 @@ mod tests {
         let t = entry_text(Path::new("/opt/my games/50%$x/cs2-manager"), Path::new("/d/icon.svg"), "X-Mark=true");
         assert!(t.contains("\nExec=\"/opt/my games/50%%\\\\$x/cs2-manager\" --open\n"), "{t}");
         assert!(t.contains("\nIcon=/d/icon.svg\n") && t.contains("\nX-Mark=true\n"), "{t}");
+    }
+
+    #[test]
+    fn a_window_bigger_than_the_screen_starts_maximized() {
+        let s = Size::default();
+        assert_eq!(s.on(Some((2560.0, 1392.0))), (1440.0, 900.0, false));
+        assert_eq!(s.on(Some((1280.0, 752.0))), (1152.0, 639.0, true));
+        assert_eq!(s.on(Some((1920.0, 900.0))), (1440.0, 765.0, true));
+        assert_eq!(s.on(None), (1440.0, 900.0, false));
+        assert_eq!(Size { maximized: true, ..Size::default() }.on(Some((2560.0, 1392.0))), (1440.0, 900.0, true));
     }
 
     #[test]

@@ -29,6 +29,11 @@ const open = async (stored, win) => {
   p.$("theme").click(); await sleep(100);
   ok(!p.$("themes").hidden && p.q("[aria-checked=true]").dataset.use === "dark", "the button opens the menu with the current theme marked");
   p.q("[data-use=light]").click(); ok(p.kind() === "light" && !p.v("--bg"), "Light");
+  const css = p.w.document.querySelector("style").textContent;
+  for (const [use, sel] of [["dark", ":root{"], ["light", ":root[data-theme=light]{"]]) {
+    const at = css.indexOf(sel), rule = css.slice(at, css.indexOf("}", at)), c = p.w.eval(`THEME.colors("${use}")`), m = p.w.eval(`THEME.vars(THEME.colors("${use}"))`);
+    ok(["bg", "ink", "acc"].every((k) => rule.includes(`--${k}:${c[k]};`)) && m["--acc"] === c.acc && m["--ink"] === c.ink, `${use}: the menu shows the style sheet's colours, and they can be read`);
+  }
   p.q("[data-use=system]").click(); await sleep(50);
   ok(p.v("--bg") === "#24273a" && p.v("--ink") === "#cad3f5" && p.v("--acc") === "#8aadf4" && p.kind() === "dark", "System takes the desktop's background, text and accent");
   desk = { bg: "#eff1f5", ink: "#4c4f69", accent: "#1e66f5" }; p.w.dispatchEvent(new p.w.Event("focus")); await sleep(100);
