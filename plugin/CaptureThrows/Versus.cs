@@ -176,10 +176,10 @@ public partial class CaptureThrowsPlugin
 
   private bool InSeries(CCSPlayerController p) => _series != null && !p.IsBot && _series.Team(p.SteamID) >= 0;
 
-  /// <summary>Everyone who is not playing watches.</summary>
+  /// <summary>Everyone who is not playing watches, also who just came in and still has the team menu open.</summary>
   private void OthersWatch()
   {
-    foreach (var q in Humans().Where(q => !InSeries(q) && q.Team is (CsTeam.Terrorist or CsTeam.CounterTerrorist)).ToList()) q.ChangeTeam(CsTeam.Spectator);
+    foreach (var q in Humans().Where(q => !InSeries(q) && q.Team != CsTeam.Spectator && In(q.SteamID) != null).ToList()) q.ChangeTeam(CsTeam.Spectator);
   }
 
   private HookResult OnJoinTeam(CCSPlayerController? p, CommandInfo i)
@@ -197,6 +197,14 @@ public partial class CaptureThrowsPlugin
   private void Ready(CCSPlayerController p, string arg = "")
   {
     if (!DraftOn) { p.PrintToChat(Tag + "No versus series in this gamemode."); return; }
+    if (arg == "skip")
+    {
+      if (_series is not { } s || _tourMatch == null || !Everyone.All(IsBot)) p.PrintToChat(Tag + "Only while two teams of bots play a tournament match.");
+      else if (Humans().Count() > 1 && !IsAdmin(p)) p.PrintToChat(Tag + "With others here only an admin skips a match.");
+      else if (_phase is Phase.Changing or Phase.Over) p.PrintToChat(Tag + "Once the map is loaded.");
+      else SkipBots(s);
+      return;
+    }
     if (arg is "win" or "lose")
     {
       if (_series == null || _bots == 0 || !InSeries(p)) p.PrintToChat(Tag + "Only with bots: \u0004/ready bot\u0001 starts that.");
@@ -236,6 +244,17 @@ public partial class CaptureThrowsPlugin
     var bot = Humans().Count() == 1 ? ", or alone against bots: \u0004/ready bot\u0001" : "";
     Server.PrintToChatAll(Tag + $"\u0004{p.PlayerName}\u0001 is ready for a best of {BestOf}. " + (size == 1 ? $"One more player: \u0004/ready\u0001{bot}"
       : $"T {ReadyOn(CsTeam.Terrorist).Count} of {size}, CT {ReadyOn(CsTeam.CounterTerrorist).Count} of {size}: \u0004/ready\u0001 on the side you want to play for{bot}"));
+  }
+
+  /// <summary>A match between bots nobody wants to watch (any longer): the winner is drawn.</summary>
+  private void SkipBots(Series s)
+  {
+    var won = Random.Shared.Next(2);
+    s.Forfeit(1 - won);
+    _tourDrawn = true;
+    Server.PrintToChatAll(Tag + $"Skipped, the winner is drawn: \u0004{s.Names[won]}\u0001.");
+    Server.ExecuteCommand("mp_unpause_match");
+    SeriesOver(s);
   }
 
   private static bool OnASide(CCSPlayerController p) => p.Team is CsTeam.Terrorist or CsTeam.CounterTerrorist;
@@ -299,7 +318,7 @@ public partial class CaptureThrowsPlugin
       }
       var flip = Random.Shared.Next(2) == 1;
       if (flip) { Array.Reverse(teams); Array.Reverse(names); }
-      (_tourMatch, _tourFlip) = (match, flip);
+      (_tourMatch, _tourFlip, _tourDrawn) = (match, flip, false);
       (_series, _bots, _phase) = (new Series(teams, names, pool, bestOf), bots, Phase.Draft);
       ForgetGone();
       _botIs.Clear();
@@ -335,7 +354,8 @@ public partial class CaptureThrowsPlugin
   {
     if (teams.Any(t => t.Length > 1))
       for (var i = 0; i < 2; i++) Server.PrintToChatAll($" \u0004{names[i]}:\u0001 {string.Join(", ", teams[i].Select(Who))}");
-    if (bots > 0) Server.PrintToChatAll(Tag + "With bots: \u0004/ready win\u0001 or \u0004/ready lose\u0001 skips a map.");
+    if (teams.All(t => t.All(IsBot))) Server.PrintToChatAll(Tag + "Only bots play this one: watch, or \u0004/ready skip\u0001 draws the winner.");
+    else if (bots > 0) Server.PrintToChatAll(Tag + "With bots: \u0004/ready win\u0001 or \u0004/ready lose\u0001 skips a map.");
   }
 
   /// <summary>Out of the warmup and paused. Again every second while maps are picked: CS2 starts the warmup anew when a side gets its first player.</summary>
@@ -494,6 +514,7 @@ public partial class CaptureThrowsPlugin
     var now = Ms;
     SeatBots();
     if (VersusShown) HoldMatch();
+    if (_tourMatch != null && _phase != Phase.Changing) OthersWatch();   // in a tournament from the picks on
     switch (_phase)
     {
       case Phase.Draft:
@@ -518,6 +539,7 @@ public partial class CaptureThrowsPlugin
         (_series, _tourMatch) = (null, null);
         if (direct) _phase = Phase.Draft;
         else if (last != null) Post("/api/server/map", JsonSerializer.Serialize(new { map = last }));
+        else _phase = Phase.Draft;   // skipped before the first map: this one is as good
         break;
     }
   }
@@ -567,7 +589,7 @@ public partial class CaptureThrowsPlugin
     return moved;
   }
 
-  /// <summary>True while a bot is missing. Bots cannot join a map without a navigation mesh: the players look around there and skip it.</summary>
+  /// <summary>True while a bot is missing. Bots cannot join a map without a navigation mesh: the players look around there and skip it, between bots alone it is drawn.</summary>
   private bool WaitForBots(long now)
   {
     if (Everyone.All(id => !IsBot(id) || In(id) != null)) { _botSince = 0; return false; }
@@ -578,6 +600,12 @@ public partial class CaptureThrowsPlugin
     if (now >= _until && !here) { EndSeries("Nobody came back, the series stops here."); return true; }
     if (_botSince < 0 || now - _botSince < NoBotMs || !here) return true;
     _botSince = -1;
+    if (!playing)
+    {
+      var won = Random.Shared.Next(2);
+      MapDone(won, $"Bots cannot play on {_series!.Now?.Map.Title} (it has no navigation mesh), so it is drawn: \u0004{_series.Names[won]}\u0001 wins it");
+      return true;
+    }
     Server.PrintToChatAll(Tag + "Bots cannot play on this map (it has no navigation mesh; players can). Look around, then \u0004/ready win\u0001 or \u0004/ready lose\u0001 goes on.");
     return true;
   }

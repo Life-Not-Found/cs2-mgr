@@ -90,13 +90,16 @@ public sealed class Series
     var order = Picks.ToArray();
     r.Shuffle(order);
     Order = order.ToList();
+    _ct = order.Select(_ => r.Next(2)).ToArray();
     At = 0;
   }
 
   public Picked? Now => At < Order.Count ? Order[At] : null;
 
-  /// <summary>Who starts as CT on this map: the team that did not pick it.</summary>
-  public int StartsCt => 1 - (Now?.By ?? 1);
+  private int[] _ct = Array.Empty<int>();
+
+  /// <summary>Which team starts as CT on this map: drawn for each map.</summary>
+  public int StartsCt => _ct.ElementAtOrDefault(At);
 
   public bool Over => Wins.Max() >= Needed || (Order.Count > 0 && At >= Order.Count);
 

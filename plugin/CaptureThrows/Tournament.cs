@@ -48,7 +48,8 @@ public partial class CaptureThrowsPlugin
   private readonly Queue<string> _tourOut = new();     // results the manager does not have yet
   private long _tourOutAt;
   private bool _tourSending;
-  private bool _botsPlay;                              // console test: matches between bots are played, not drawn
+  private bool _tourDrawn;                             // the match on was skipped (two teams of bots)
+  private bool _botsPlay;                              // console test: goes on with nobody on the server
 
   /// <summary>A tournament is under way: the maps are its business.</summary>
   private bool TourRunning => TournamentOn && _tour is { State: "running" };
@@ -279,13 +280,6 @@ public partial class CaptureThrowsPlugin
     if (t.State != "running") { SignUps(t, now); return; }
     if (_tourPaused || t.Now is not { } m) return;
     var teams = m.Teams.Select(i => t.Teams[i].Players.Select(p => p.Id).ToArray()).ToArray();
-    if (teams.All(x => x.All(IsBot)) && !_botsPlay)
-    {
-      var won = Random.Shared.Next(2);
-      Server.PrintToChatAll(Tag + $"{m.Title}: \u0004{TourTeamName(m.Teams[won])}\u0001 beats {TourTeamName(m.Teams[1 - won])} (bots, drawn).");
-      SendResult(m, won, new[] { won == 0 ? 1 : 0, won }, "drawn");
-      return;
-    }
     // Nobody of the tournament is on (a restarted server): no clock runs.
     if (!_botsPlay && !Humans().Any(q => t.Has(q.SteamID))) { (_gather, _settle) = (0, 0); return; }
     if (_announced != m.Id) { _announced = m.Id; SayNext(); }
@@ -397,7 +391,7 @@ public partial class CaptureThrowsPlugin
     if (s.Leader < 0) { Server.PrintToChatAll(Tag + "It ended level: this match is played again."); return; }
     for (var i = 0; i < 2; i++) if (!s.Teams[i].Any(Here)) _tourAway.Add(m.Teams[_tourFlip ? 1 - i : i]);
     Server.PrintToChatAll(Tag + $"\u0004{s.Names[s.Leader]}\u0001 wins the {m.Title.ToLowerInvariant()}!");
-    SendResult(m, _tourFlip ? 1 - s.Leader : s.Leader, TourMaps(s), s.Wins.Max() >= s.Needed && s.At > 0 ? "" : "given up");
+    SendResult(m, _tourFlip ? 1 - s.Leader : s.Leader, TourMaps(s), _tourDrawn ? "drawn" : s.Wins.Max() >= s.Needed && s.At > 0 ? "" : "given up");
   }
 
   private void PauseTour()
