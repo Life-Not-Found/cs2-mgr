@@ -3,6 +3,7 @@
 
 mod addons;
 mod cs2cfg;
+mod desktop;
 mod gamefiles;
 mod http;
 mod rcon;

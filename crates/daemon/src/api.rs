@@ -169,6 +169,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/workshop/search", get(workshop_search))
         .route("/workshop/details", get(workshop_details))
         .route("/tools/cs2-settings", get(cs2_settings))
+        .route("/desktop", get(desktop))
         .route("/workshop/resolve", post(workshop_resolve).layer(DefaultBodyLimit::max(256 * 1024)))
         .route("/server/stop", post(server_stop))
         .route("/server/command", post(server_command))
@@ -1310,6 +1311,11 @@ async fn server_match_end(State(s): State<Arc<AppState>>) -> StatusCode {
 
 /// ?q=text&page=n&sort=relevance|trend|popular|new|updated&days=n&tag=Classic. CS2 Workshop maps, 30 a page.
 /// The CS2 client's saved crosshair and viewmodel settings for each Steam account on this machine (cs2cfg.rs).
+/// The colours of the desktop, for the page's "System" theme.
+async fn desktop() -> ApiResult {
+    tokio::task::spawn_blocking(crate::desktop::read).await.map(|c| Json(json!(c))).map_err(|e| fail(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))
+}
+
 async fn cs2_settings() -> ApiResult {
     tokio::task::spawn_blocking(|| crate::cs2cfg::read_all(&crate::cs2cfg::steam_roots())).await.map(Json).map_err(|e| fail(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))
 }

@@ -88,6 +88,8 @@ with tempfile.TemporaryDirectory() as tmp:
         click("<a href='https://example.com/b' target='_blank' rel='noopener'>link</a>"); click("<a href='https://example.com/c'>link</a>"); ok(wait(lambda: opened()[2:] == ["https://example.com/b", "https://example.com/c"]), "links go to the browser")
         page("location.href = 'file:///etc/hostname'; 1"); time.sleep(0.5)
         ok(page("location.origin") == BASE and len(opened()) == 4, "the window stays on the manager, and nothing else is handed on")
+        page("THEME.set('own', { bg: '#eff1f5', ink: '#4c4f69', acc: '#1e66f5' }); 1"); ok(wait(lambda: (json.load(open(data + "/window.json")) if os.path.exists(data + "/window.json") else {}).get("bg") == "#eff1f5") and json.load(open(data + "/window.json"))["light"] is True, "the window follows the page's theme and keeps it for the next start")
+        page("THEME.set('dark'); 1")
         said = page("saveFile('Surf.cs2m-gamemode.json', '{\"a\":1}\\n')"); f = home + "/Downloads/Surf.cs2m-gamemode.json"
         ok(said == f" Saved as {f}." and open(f).read() == '{"a":1}\n', f"a file is written to Downloads: {said}")
         ok("(2)" in str(page("saveFile('Surf.cs2m-gamemode.json', 'x')")) and open(f).read() == '{"a":1}\n', "and never over another one")
@@ -103,7 +105,7 @@ with tempfile.TemporaryDirectory() as tmp:
         page("draftDirty = false; db.windowTest = 42; save(); 1"); close()
         ok(gone(m) and m.returncode == 0, "closing it ends the manager"); ok(not health(), "for real")
         ok(json.load(open(data + "/db.json")).get("windowTest") == 42, "the last change was saved first")
-        size = json.load(open(data + "/window.json")); ok(size == {"width": 1440.0, "height": 900.0, "maximized": False}, f"its size is kept: {size}")
+        size = json.load(open(data + "/window.json")); ok(size == {"width": 1440.0, "height": 900.0, "maximized": False, "light": False, "bg": "#0b0d0f"}, f"its size is kept: {size}")
 
         # a page that hangs cannot keep the window open
         pkg = os.path.join(tmp, "pkg"); os.makedirs(pkg + "/applications"); open(pkg + "/applications/cs2-manager.desktop", "w").close(); dirs = pkg + ":" + env.get("XDG_DATA_DIRS", "/usr/share")

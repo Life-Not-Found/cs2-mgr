@@ -37,6 +37,10 @@ that installs, runs and trains you on them.
 **Tools**
 - Crosshair maker (reads and writes CS2 share codes), viewmodel editor (shows CS2's own weapons and hands once the server is set up) and key binds for every in-game command.
 
+**Looks**
+- The **Theme** menu has dark, light and your own colors. **System** takes the colors of your desktop and changes along with
+  it: KDE, GNOME and other Linux desktops, and Windows' light or dark mode and accent color.
+
 ## Get started
 
 The game server uses the CS2 you already have from Steam (about 1 GB extra, nothing to download), or a separate

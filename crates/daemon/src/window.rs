@@ -89,12 +89,13 @@ fn start() -> Result<(), String> {
     #[cfg(target_os = "linux")]
     desktop_entry(&cfg.data_dir);
     let file = cfg.data_dir.join("window.json");
-    let window = match new_window(&events, &Size::read(&file)) {
+    let size = Size::read(&file);
+    let window = match new_window(&events, &size) {
         Ok(w) => w,
         Err(e) => return no_view(&cfg, own, &e),
     };
     let mut context = WebContext::new(Some(cfg.data_dir.join("window")));
-    let view = match page(&window, &mut context, &cfg, own.is_some(), &to) {
+    let view = match page(&window, &mut context, &cfg, own.is_some(), size.back(), &to) {
         Ok(v) => v,
         Err(e) => {
             drop(window);
@@ -141,6 +142,14 @@ fn start() -> Result<(), String> {
                 ("close", _) if !finishing => finish(&mut tries, &mut finishing, flow),
                 // It shows a question: no hurry any more.
                 ("asking", _) => waiting = false,
+                // The frame and what shows before the page does follow the page's theme.
+                ("theme", rest) => {
+                    let (kind, bg) = rest.split_once('\n').unwrap_or((rest, ""));
+                    let size = Size { light: kind == "light", bg: bg.into(), ..Size::of(&window, &file) };
+                    window.set_theme(Some(size.theme()));
+                    let _ = view.set_background_color(size.back());
+                    size.write(&file);
+                }
                 ("save", rest) => {
                     let (name, text) = rest.split_once('\n').unwrap_or((rest, ""));
                     let (path, error) = match save(name, text) {
@@ -212,7 +221,7 @@ fn new_window(events: &tao::event_loop::EventLoop<Say>, size: &Size) -> Result<W
         .with_inner_size(LogicalSize::new(size.width, size.height))
         .with_min_inner_size(LogicalSize::new(720.0, 480.0))
         .with_maximized(size.maximized)
-        .with_theme(Some(Theme::Dark))
+        .with_theme(Some(size.theme()))
         .with_window_icon(icon(32));
     #[cfg(windows)]
     let b = tao::platform::windows::WindowBuilderExtWindows::with_taskbar_icon(b, icon(256));
@@ -220,11 +229,11 @@ fn new_window(events: &tao::event_loop::EventLoop<Say>, size: &Size) -> Result<W
 }
 
 /// The manager's page in the window. Links to anything but the manager open where they belong: the browser, Steam.
-fn page(window: &Window, context: &mut WebContext, cfg: &Config, mine: bool, to: &EventLoopProxy<Say>) -> Result<WebView, String> {
+fn page(window: &Window, context: &mut WebContext, cfg: &Config, mine: bool, back: (u8, u8, u8, u8), to: &EventLoopProxy<Say>) -> Result<WebView, String> {
     let (home, to) = (open::base(cfg), to.clone());
     let about = serde_json::json!({ "mine": mine, "stopsServer": mine && cfg!(windows) });
     let b = WebViewBuilder::new_with_web_context(context)
-        .with_background_color((11, 13, 15, 255))
+        .with_background_color(back)
         .with_clipboard(true)
         .with_hotkeys_zoom(true)
         .with_initialization_script(format!("window.cs2mWin = {about};"))
@@ -342,7 +351,7 @@ fn show_error(events: tao::event_loop::EventLoop<Say>, error: &str) -> Result<()
          h1{{font-size:18px;color:#f5a524;margin:0 0 12px}}p{{white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}}</style>\
          <h1>CS2//MGR could not start</h1><p>{text}</p>"
     );
-    let window = new_window(&events, &Size { width: 720.0, height: 480.0, maximized: false })?;
+    let window = new_window(&events, &Size { width: 720.0, height: 480.0, ..Size::default() })?;
     // Its own folder: the data folder may be what is wrong.
     let mut context = WebContext::new(Some(std::env::temp_dir().join("cs2-manager-window")));
     let view = match build(WebViewBuilder::new_with_web_context(&mut context).with_html(html), &window) {
@@ -426,11 +435,14 @@ struct Size {
     width: f64,
     height: f64,
     maximized: bool,
+    /// The page's theme, as it last said: the next window starts in it instead of flashing dark.
+    light: bool,
+    bg: String,
 }
 
 impl Default for Size {
     fn default() -> Self {
-        Size { width: 1440.0, height: 900.0, maximized: false }
+        Size { width: 1440.0, height: 900.0, maximized: false, light: false, bg: String::new() }
     }
 }
 
@@ -456,7 +468,20 @@ impl Size {
             let s = window.inner_size().to_logical::<f64>(window.scale_factor());
             (s.width, s.height)
         };
-        Size { width, height, maximized: false }
+        Size { width, height, maximized: false, ..Size::read(file) }
+    }
+
+    fn theme(&self) -> Theme {
+        if self.light { Theme::Light } else { Theme::Dark }
+    }
+
+    /// The colour behind the page.
+    fn back(&self) -> (u8, u8, u8, u8) {
+        let part = |i: usize| self.bg.strip_prefix('#').filter(|h| h.len() == 6).and_then(|h| h.get(i..i + 2)).and_then(|h| u8::from_str_radix(h, 16).ok());
+        match (part(0), part(2), part(4)) {
+            (Some(r), Some(g), Some(b)) => (r, g, b, 255),
+            _ => (11, 13, 15, 255),
+        }
     }
 
     fn write(&self, file: &Path) {
