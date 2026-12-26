@@ -194,8 +194,8 @@ public partial class CaptureThrowsPlugin
 
     private Training? Trainee(CCSPlayerController p) => _players.TryGetValue(p.SteamID, out var s) ? s.Train : null;
 
-    /// <summary>Training anything: lineups, skill jumps or boosts. The map changes when all of them are done with it.</summary>
-    private bool Trains(CCSPlayerController p) => _players.TryGetValue(p.SteamID, out var s) && (s.Train != null || s.Jump != null);
+    /// <summary>Training anything: lineups, skill jumps or boosts, in a gamemode that has the trainer. The map changes when all of them are done with it.</summary>
+    private bool Trains(CCSPlayerController p) => _players.TryGetValue(p.SteamID, out var s) && (s.Train != null || s.Jump != null) && MayTrain(p);
 
     private bool MapDoneFor(CCSPlayerController p) => Trainee(p)?.MapDone ?? State(p).Jump?.MapDone ?? true;
 
