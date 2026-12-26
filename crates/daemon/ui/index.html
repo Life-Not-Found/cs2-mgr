@@ -151,7 +151,7 @@ button:disabled{opacity:.45;cursor:default}
 .field .x{border:0;background:none;padding:0 4px;height:26px;color:var(--mute);display:inline-flex;align-items:center}.field .x:hover,.field .x:focus-visible{color:var(--acc)}
 
 .mthumb{width:64px;height:36px;flex:none;object-fit:cover;background:var(--line);border:1px solid var(--line)}div.mthumb{display:grid;place-items:center;font:600 11px var(--mono,monospace);color:var(--mute)}
-.mq{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;max-height:420px;overflow:auto}.mq li{display:flex;align-items:center;gap:8px;border-left:3px solid transparent;padding-left:6px}#squeuesum{margin-left:8px}.mq li .mt{flex:1;min-width:0;display:flex;flex-direction:column}.mq li .mt b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mq li .mt small{color:var(--mute)}.mq li.now{border-left-color:var(--acc)}.mq li.now .mt b{color:var(--acc)}.mq .grip{width:12px;color:var(--mute);cursor:grab;user-select:none}.mq li[draggable=true]{cursor:grab}.mq li.drag{opacity:.4}.mq li.over{box-shadow:0 -2px 0 var(--acc)}.mq li.over.below{box-shadow:0 2px 0 var(--acc)}
+.mq{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;max-height:420px;overflow:auto}.mq li{display:flex;align-items:center;gap:8px;border-left:3px solid transparent;padding-left:6px}#squeuesum{margin-left:8px}.mq li .mt{flex:1;min-width:0;display:flex;flex-direction:column}.mq li .mt b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mq li .mt small{color:var(--mute)}.mq li.now{border-left-color:var(--acc);background:var(--floor);padding:6px 10px 6px 8px}.mqh{display:flex;align-items:center;gap:8px;margin:14px 0 8px;font:600 12px var(--head);letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}.mqh[hidden]{display:none}.mqh small{font:12px var(--font);letter-spacing:0;text-transform:none}.mqh::after{content:"";flex:1;border-top:1px solid var(--line)}.mq li.now .mt b{color:var(--acc)}.mq .handle{width:12px;color:var(--mute);cursor:grab;user-select:none}.mq li[draggable=true]{cursor:grab}.mq li.drag{opacity:.4}.mq li.over{box-shadow:0 -2px 0 var(--acc)}.mq li.over.below{box-shadow:0 2px 0 var(--acc)}
 .mpicks{overflow:auto;min-height:0}.mpicks h4{margin:12px 0 6px;font:600 12px var(--head);letter-spacing:.06em;color:var(--mute)}.mpicks h4:first-child{margin-top:4px}
 .mtiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}.mtiles button{padding:0;display:flex;flex-direction:column;text-align:left;overflow:hidden}
 .mtiles .mthumb{width:100%;height:64px;border:0}.mtiles b{display:flex;justify-content:space-between;gap:6px;width:100%;box-sizing:border-box;padding:6px 9px;font:500 13px var(--font)}.mtiles b span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mtiles b i{font-style:normal;font-weight:700;color:var(--acc)}.mtiles button[aria-pressed=true] :is(i,small){color:inherit}.mtiles small{padding:0 9px 6px;margin-top:-4px;color:var(--mute);max-width:100%;box-sizing:border-box;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -397,7 +397,9 @@ body:not([data-tab=playbook]) .grip{display:none!important}
   </section>
   <section class="card" id="squeue" data-fold hidden>
     <h3>Map queue <span id="squeuesum" class="mute small"></span> <button type="button" class="q" data-tip="The running gamemode's maps in the order they come, next one first. Drag a map to change the order (for this run; the gamemode keeps its saved order). Play now changes to that map at once. With a vote at match end, players pick the next one instead.">?</button></h3>
-    <ol id="squeuelist" class="mq"></ol>
+    <ol id="squeuenow" class="mq" aria-label="Playing now"></ol>
+    <h4 class="mqh" id="squeueh"><span id="squeueht"></span><small id="squeuehd">drag to change the order</small></h4>
+    <ol id="squeuelist" class="mq" aria-labelledby="squeueht"></ol>
   </section>
   </div>
   <div class="scol" id="scolR">
@@ -3449,15 +3451,15 @@ function drawQueue(pl) {
     srvCall("PUT", "/api/server/playlist", { order: off ? rest : [cur, ...rest] }).then(drawQueue).catch(x => say(x.message));
   };
   const fill = () => {
-    $("squeuelist").replaceChildren(...order.map((i, k) => {
+    const rows = order.map((i, k) => {
       const e = i < 0 ? { map: pl.map, title: "" } : pl.maps[i], li = document.createElement("li"), t = document.createElement("div");
       t.className = "mt";
       const when = k === 0 ? (off ? "Playing now, not in the list" : "Playing now") : pl.draft ? "In the pool" : k === 1 ? (pl.vote ? `Next, unless the vote picks another${pl.nextAt ? ` (in ${Math.max(0, Math.round((pl.nextAt * 1000 - Date.now()) / 60000))} min)` : ""}` : pl.nextAt ? `Next, in ${Math.max(0, Math.round((pl.nextAt * 1000 - Date.now()) / 60000))} min` : pl.matchEnd ? "Next, at match end" : "Next") : ordinal(k) + " up";
       t.append(Object.assign(document.createElement("b"), { textContent: mapTitle(e) }), Object.assign(document.createElement("small"), { textContent: when + (/^\d+$/.test(e.map) ? " · Workshop " + e.map : " · " + e.map) }));
-      const grip = Object.assign(document.createElement("span"), { className: "grip", textContent: k === 0 ? "" : "⠿", title: k === 0 ? "" : "Drag to change the order" });
-      li.append(grip, mapThumb(e), t);
+      li.append(mapThumb(e), t);
       li.dataset.pos = k;
-      if (k === 0) { li.className = "now"; return li; }
+      if (k === 0) { li.className = "now"; return li; }   // on its own above the queue: nothing can be dragged there
+      li.prepend(Object.assign(document.createElement("span"), { className: "handle", textContent: "⠿", title: "Drag to change the order" }));
       li.draggable = true;
       li.ondragstart = ev => { drawQueue.drag = k; li.classList.add("drag"); ev.dataTransfer.effectAllowed = "move"; ev.dataTransfer.setData("text/plain", String(k)); };
       li.ondragend = () => { drawQueue.drag = 0; li.classList.remove("drag"); $("squeuelist").querySelectorAll(".over").forEach(x => x.classList.remove("over", "below")); };
@@ -3466,7 +3468,9 @@ function drawQueue(pl) {
       li.ondrop = ev => { ev.preventDefault(); const from = drawQueue.drag; drawQueue.drag = 0; li.classList.remove("over"); if (from) move(from, k); };
       li.append(btn("Play now", false, () => srvCall("POST", "/api/server/map", { index: i }).then(j => { say("Changing map to " + j.map + "…"); renderQueue.key = ""; srvRefresh(); }).catch(x => say(x.message))));
       return li;
-    }));
+    });
+    $("squeuenow").replaceChildren(rows[0]); $("squeuelist").replaceChildren(...rows.slice(1));
+    $("squeueh").hidden = rows.length < 2; $("squeuehd").hidden = rows.length < 3; $("squeueht").textContent = pl.draft ? "Map pool" : "Up next";
     $("squeuesum").textContent = `(${n} map${n === 1 ? "" : "s"}${pl.vote ? ", vote at match end" : ""})`;
   };
   fill(); wsLoad(pl.maps).then(fill);

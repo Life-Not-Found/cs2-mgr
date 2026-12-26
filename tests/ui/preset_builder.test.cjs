@@ -101,8 +101,10 @@ const api = async (method, path, body) => { const r = await fetch(BASE + path, {
   rowOf(before).querySelector("button.play").click();
   await until(() => $("slog").textContent.includes("got: changelevel " + before), 4000, "play now");
   ok($("slog").textContent.includes("got: changelevel " + before), "Play now changes to that map");
-  await until(() => !$("squeue").hidden && $("squeuelist").children.length === 2 && $("squeuelist").children[0].textContent.includes(before), 4000, "map queue");
-  const q = [...$("squeuelist").children];
+  const rows = () => [...$("squeuenow").children, ...$("squeuelist").children];
+  await until(() => !$("squeue").hidden && rows().length === 2 && rows()[0].textContent.includes(before), 4000, "map queue");
+  const q = rows();
+  ok($("squeuenow").children.length === 1 && !$("squeueh").hidden && $("squeueht").textContent === "Up next" && !q[0].querySelector(".handle") && q[1].querySelector(".handle"), "the playing map sits on its own above Up next");
   ok(q[0].textContent.includes("Playing now") && q[1].textContent.includes("Next") && q[1].textContent.includes(after), "Map queue: playing map first, next one second");
   ok(q.every(li => li.querySelector(".mthumb")) && !q[0].querySelector("button") && q[1].querySelector("button").textContent === "Play now", "Map queue rows have a thumbnail; Play now on the others");
   {
@@ -117,8 +119,8 @@ const api = async (method, path, body) => { const r = await fetch(BASE + path, {
     // A map added to the running gamemode shows up in the queue without a reload; a removed setting can wait for the map
     const p = (await api("GET", "/api/presets")).presets.find(x => x.name === "My surf");
     await api("PUT", "/api/presets/" + p.id, { playlist: { ...p.playlist, maps: [...p.playlist.maps, { map: "de_inferno" }] } });
-    await until(() => $("squeuelist").children.length === 3, 4000, "queue follows the edit");
-    ok([...$("squeuelist").children][2].textContent.includes("de_inferno"), "a map added to the running gamemode shows up last in the queue");
+    await until(() => rows().length === 3, 4000, "queue follows the edit");
+    ok(rows()[2].textContent.includes("de_inferno"), "a map added to the running gamemode shows up last in the queue");
     const o = { ...p.overrides }; delete o.sv_gravity;
     await api("PUT", "/api/presets/" + p.id, { overrides: o });
     await until(() => !$("swait").hidden, 4000, "waiting line");
