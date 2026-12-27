@@ -10,7 +10,6 @@ mod rcon;
 #[cfg(windows)]
 mod winnet;
 mod api;
-mod bots;
 mod presets;
 mod config;
 mod servers;

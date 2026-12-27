@@ -26,7 +26,7 @@ public partial class CaptureThrowsPlugin
   private sealed record Tour(string State, bool Complete, bool RandomTeams, int Size, TourTeam[] Teams, (ulong Id, string Name)[] Solo, TourMatch? Now, (string Title, int[] Teams)? Then, int Champion)
   {
     public bool Has(ulong id) => Solo.Any(p => p.Id == id) || Teams.Any(t => t.Players.Any(p => p.Id == id));
-    public int Players => Solo.Length + Teams.Sum(t => t.Players.Length);
+    public int Players => Solo.Length + Teams.Sum(t => t.Players.Count(p => !IsBotNumber(p.Id)));
   }
 
   private const long StartMs = 15_000;      // from "everyone is in" to the start
@@ -237,7 +237,7 @@ public partial class CaptureThrowsPlugin
       Server.PrintToChatAll(Tag + message + " " + SoFar());
       if (p.IsValid && team == "" && _tour is { Size: > 1, RandomTeams: false })
       {
-        p.PrintToChat(Tag + "\u0004/team <name>\u0001 makes a team, \u0004/join <team>\u0001 joins one. Without one you get a free place at the start.");
+        p.PrintToChat(Tag + "\u0004/team <name>\u0001 makes a team, \u0004/join <team>\u0001 joins one, \u0004/fill\u0001 puts bots in your team's free places. Without a team you get a free place at the start.");
         SayTourTeams(p.PrintToChat);
       }
     });
@@ -334,7 +334,7 @@ public partial class CaptureThrowsPlugin
     if (!_botsPlay && !Humans().Any(q => t.Has(q.SteamID))) { (_gather, _settle) = (0, 0); return; }
     if (_announced != m.Id) { _announced = m.Id; SayNext(); }
     var names = m.Teams.Select(TourTeamName).ToArray();
-    var here = teams.Select(x => x.Any(Here)).ToArray();
+    var here = teams.Select(Present).ToArray();
     for (var i = 0; i < 2; i++) if (here[i]) _tourAway.Remove(m.Teams[i]);
     if (here[0] && here[1])
     {
@@ -459,7 +459,7 @@ public partial class CaptureThrowsPlugin
   {
     if (_tourMatch is not { } m) return;
     if (s.Leader < 0) { Server.PrintToChatAll(Tag + "It ended level: this match is played again."); return; }
-    for (var i = 0; i < 2; i++) if (!s.Teams[i].Any(Here)) _tourAway.Add(m.Teams[_tourFlip ? 1 - i : i]);
+    for (var i = 0; i < 2; i++) if (!Present(s.Teams[i])) _tourAway.Add(m.Teams[_tourFlip ? 1 - i : i]);
     Server.PrintToChatAll(Tag + $"\u0004{s.Names[s.Leader]}\u0001 wins the {m.Title.ToLowerInvariant()}!");
     SendResult(m, _tourFlip ? 1 - s.Leader : s.Leader, TourMaps(s), _tourDrawn ? "drawn" : s.Wins.Max() >= s.Needed && s.At > 0 ? "" : "given up");
   }

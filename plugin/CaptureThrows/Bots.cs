@@ -18,6 +18,8 @@ public partial class CaptureThrowsPlugin
   public FakeConVar<string> BotKillableCvar = new("cs2m_bot_killable", "1 = /bot and /boost bots take damage and come back on their spot, 0 = they cannot die", "0");
   public FakeConVar<string> BotRespawnCvar = new("cs2m_bot_respawn", "Seconds until a killed /bot or /boost bot is back on its spot", "1");
 
+  public FakeConVar<string> BotSkillCvar = new("cs2m_bot_skill", "Bots better than CS2's Expert ones: 1 or 2 (0 = CS2's own; CS2 Manager sets it from the bot difficulty)", "0");
+
   private bool BotsKillable => CvarInt(BotKillableCvar, 0) != 0;
   /// <summary>/bot and /boost bots: the gamemode says. The wallbang trainer's target: yes, except while its trainee adjusts. Other trainer bots: never.</summary>
   private bool Killable(Placed spot) => spot.TrainFor == 0 ? BotsKillable
@@ -58,19 +60,77 @@ public partial class CaptureThrowsPlugin
   }
 
   /// <summary>
-  /// Every tick: Expert bots do not wait between shots. CS2's bots pause about 0.4 s after each one on anything but a close
-  /// enemy, whatever their skill, which made even the best ones harmless (measured: twice the kills without it).
+  /// Every tick, with a difficulty past CS2's Expert (cs2m_bot_skill): CS2's bots pause about 0.4 s after each shot on
+  /// anything but a close enemy, whatever their skill, which makes even its best ones harmless. Level 1 is without that and
+  /// without the error added to their aim. Level 2 also stands still to shoot and turns to the enemy faster. Measured with
+  /// bots against bots: Expert hits with 18% of its shots and fires 2 a second, level 1 20% and 4, level 2 43% and 4.
   /// </summary>
-  private void KeepFiring()
+  private void HelpBots()
+  {
+    var level = CvarInt(BotSkillCvar, 0);
+    if (level < 1) return;
+    var now = Server.CurrentTime;
+    foreach (var b in Bots())
+    {
+      if (_placed.ContainsKey(b.UserId ?? -1) || AlivePawn(b) is not { } pawn || BotOf(pawn) is not { IsEnemyVisible: true } bot) continue;
+      if (bot.FireWeaponTimestamp > now) bot.FireWeaponTimestamp = now;
+      bot.AimFocus = 0;
+      (bot.AimError.X, bot.AimError.Y) = (0, 0);
+      if (level < 2 || bot.Enemy.Value is not { IsValid: true, AbsOrigin: { } at } enemy || pawn.AbsOrigin is not { } me) continue;
+      var (dx, dy, dz) = (at.X - me.X, at.Y - me.Y, at.Z + enemy.ViewOffset.Z * 0.85f - me.Z - pawn.ViewOffset.Z);
+      var yaw = MathF.Atan2(dy, dx) * 180 / MathF.PI;
+      var pitch = -MathF.Atan2(dz, MathF.Sqrt(dx * dx + dy * dy)) * 180 / MathF.PI;
+      var off = MathF.Sqrt(MathF.Pow(Turn(pawn.EyeAngles.Y, yaw), 2) + MathF.Pow(pitch - pawn.EyeAngles.X, 2));
+      if (off <= 8 && ((PlayerFlags)pawn.Flags).HasFlag(PlayerFlags.FL_ONGROUND))
+      {
+        (pawn.AbsVelocity.X, pawn.AbsVelocity.Y) = (0, 0);
+        (pawn.Velocity.X, pawn.Velocity.Y) = (0, 0);
+      }
+      if (off < 1) continue;   // the rest is its own: it handles the recoil
+      bot.LookYaw += Turn(bot.LookYaw, yaw) * 0.15f;
+      bot.LookPitch += (pitch - bot.LookPitch) * 0.15f;
+    }
+  }
+
+  private readonly Dictionary<int, (float X, float Y, float Until)> _lookOut = new();   // bots (UserId) that look around for LiftGaze
+
+  /// <summary>
+  /// Every tick: a bot that guards the bomb is told to look at a spot of the map's navigation mesh. On some Workshop maps
+  /// (aim_rush) CS2 finds no floor there and takes a height far below the map, right under the bot: it stared at its feet
+  /// until the round was over. It looks down the open ways around it instead, another one every few seconds.
+  /// </summary>
+  private void LiftGaze()
   {
     var now = Server.CurrentTime;
-    foreach (var b in Bots().Where(b => b.PawnBotDifficulty == 3 && !_placed.ContainsKey(b.UserId ?? -1)))
+    foreach (var b in Bots())
     {
-      if (AlivePawn(b) is not { } pawn) continue;
-      CCSBot? bot;
-      try { bot = pawn.Bot; } catch { continue; }
-      if (bot != null && bot.Handle != IntPtr.Zero && bot.IsEnemyVisible && bot.FireWeaponTimestamp > now) bot.FireWeaponTimestamp = now;
+      if (b.UserId is not { } id || _placed.ContainsKey(id) || AlivePawn(b) is not { AbsOrigin: { } o } pawn || BotOf(pawn) is not { IsEnemyVisible: false } bot) continue;
+      var at = bot.LookAtSpot;
+      var had = _lookOut.TryGetValue(id, out var to);
+      if (!(had && at.X == to.X && at.Y == to.Y) && (at.Z > o.Z - 300 || (!had && bot.LookPitch < 45))) { _lookOut.Remove(id); continue; }
+      var eye = o.Z + pawn.ViewOffset.Z;
+      if (!had || now >= to.Until)
+      {
+        List<(float Free, float X, float Y)> open = new();
+        for (var k = 0; k < 12; k++)
+        {
+          var r = k * MathF.PI / 6;
+          var (x, y) = (o.X + MathF.Cos(r) * 1000, o.Y + MathF.Sin(r) * 1000);
+          open.Add((Trace.TraceEndShape(new Vector(o.X, o.Y, eye), new Vector(x, y, eye), null!, ShotWorld()).Fraction, x, y));
+        }
+        var (_, nx, ny) = open.OrderByDescending(w => w.Free).ElementAt(Random.Shared.Next(4));
+        _lookOut[id] = to = (nx, ny, now + 1.5f + Random.Shared.NextSingle() * 2);
+      }
+      (at.X, at.Y, at.Z) = (to.X, to.Y, eye);   // its AI puts its own back again and again
     }
+  }
+
+  /// <summary>The way from one yaw to another, -180 to 180.</summary>
+  private static float Turn(float from, float to) => ((to - from) % 360 + 540) % 360 - 180;
+
+  private static CCSBot? BotOf(CCSPlayerPawn pawn)
+  {
+    try { return pawn.Bot is { } b && b.Handle != IntPtr.Zero ? b : null; } catch { return null; }
   }
 
   // The AI still turned them (0.77.1 alone did not do it): their eye angles are also set after each of their commands

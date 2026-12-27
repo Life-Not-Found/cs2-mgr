@@ -716,6 +716,7 @@ const PLUGIN_CVARS: &[(&str, &str)] = &[
     ("cs2m_best_of", "3"),
     ("cs2m_bot_killable", "0"),
     ("cs2m_bot_respawn", "1"),
+    ("cs2m_bot_skill", "0"),
     ("cs2m_cmd_bots", "1"),
     ("cs2m_cmd_clear", "1"),
     ("cs2m_cmd_god", "1"),
@@ -727,6 +728,7 @@ const PLUGIN_CVARS: &[(&str, &str)] = &[
     ("cs2m_cmd_trainer", "1"),
     ("cs2m_draft", "0"),
     ("cs2m_endless_round", "0"),
+    ("cs2m_fill_teams", "0"),
     ("cs2m_godmode", "0"),
     ("cs2m_instant_defuse", "0"),
     ("cs2m_no_warmup", "0"),
@@ -2221,9 +2223,6 @@ impl ServerHub {
             // Not installed: only make sure a stale Metamod line cannot point at missing files.
             if let Err(e) = crate::addons::sync_gameinfo(&csgo, false) { self.push("manager", e); }
             return;
-        }
-        if cfg.capture {
-            if let Err(e) = crate::bots::write(&csgo) { self.push("manager", format!("Bot skills: {e}")); }
         }
         match crate::addons::sync_gameinfo(&csgo, cfg.capture) {
             Ok(Some(m)) => self.push("manager", m),

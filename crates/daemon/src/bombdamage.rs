@@ -148,21 +148,62 @@ pub fn vpk_file(dir: &Path, want: &str) -> Result<Option<Vec<u8>>, String> {
 
 /// The same with the vpk's index (`dir`'s bytes) already read, for more than one file.
 pub fn vpk_file_in(dir: &Path, b: &[u8], want: &str) -> Result<Option<Vec<u8>>, String> {
+    let (want_dir, want_file) = want.rsplit_once('/').unwrap_or(("", want));
+    let (want_name, want_ext) = want_file.rsplit_once('.').unwrap_or((want_file, ""));
+    let data_start = index_len(b)?;
+    let Some(e) = find_entry(b, |dir, name, ext| ext == want_ext && name == want_name && dir == want_dir)? else { return Ok(None) };
+    let mut out = e.preload;
+    if e.len > 0 {
+        if e.archive == 0x7FFF {
+            out.extend_from_slice(b.get(data_start + e.off..data_start + e.off + e.len).ok_or("vpk data outside the file")?);
+        } else {
+            out.extend(read_at(&part_of(dir, e.archive), e.off, e.len)?);
+        }
+    }
+    Ok(Some(out))
+}
+
+/// The numbered part of a split vpk.
+fn part_of(dir: &Path, archive: u16) -> PathBuf {
+    let stem = dir.file_name().and_then(|f| f.to_str()).unwrap_or("").trim_end_matches("_dir.vpk").to_string();
+    dir.with_file_name(format!("{stem}_{archive:03}.vpk"))
+}
+
+fn read_at(path: &Path, off: usize, len: usize) -> Result<Vec<u8>, String> {
+    use std::io::Seek;
+    let mut f = std::fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    f.seek(std::io::SeekFrom::Start(off as u64)).map_err(|e| e.to_string())?;
+    let mut buf = vec![0; len];
+    f.read_exact(&mut buf).map_err(|e| e.to_string())?;
+    Ok(buf)
+}
+
+/// Where a vpk's index ends and its data begins.
+fn index_len(b: &[u8]) -> Result<usize, String> {
     if u32_at(b, 0) != Some(0x55AA_1234) {
         return Err("not a vpk".into());
     }
-    let ver = u32_at(b, 4).unwrap_or(0);
-    let tree = u32_at(b, 8).unwrap_or(0) as usize;
-    let mut at = if ver == 2 { 28 } else { 12 };
-    let data_start = at + tree;
+    Ok(if u32_at(b, 4) == Some(2) { 28 } else { 12 } + u32_at(b, 8).unwrap_or(0) as usize)
+}
+
+struct Entry {
+    preload: Vec<u8>,
+    /// 0x7FFF: in this file, after the index.
+    archive: u16,
+    off: usize,
+    len: usize,
+}
+
+/// The first file of the index the caller wants, by folder, name and extension.
+fn find_entry(b: &[u8], want: impl Fn(&str, &str, &str) -> bool) -> Result<Option<Entry>, String> {
+    index_len(b)?;
+    let mut at = if u32_at(b, 4) == Some(2) { 28 } else { 12 };
     let cstr = |at: &mut usize| -> Option<String> {
         let end = *at + b.get(*at..)?.iter().position(|&c| c == 0)?;
         let s = String::from_utf8_lossy(&b[*at..end]).into_owned();
         *at = end + 1;
         Some(s)
     };
-    let (want_dir, want_file) = want.rsplit_once('/').unwrap_or(("", want));
-    let (want_name, want_ext) = want_file.rsplit_once('.').unwrap_or((want_file, ""));
     loop {
         let ext = cstr(&mut at).ok_or("vpk tree ends early")?;
         if ext.is_empty() {
@@ -184,28 +225,48 @@ pub fn vpk_file_in(dir: &Path, b: &[u8], want: &str) -> Result<Option<Vec<u8>>, 
                 let len = u32_at(b, at + 12).ok_or("vpk entry ends early")? as usize;
                 let pre = b.get(at + 18..at + 18 + preload).ok_or("vpk entry ends early")?.to_vec();
                 at += 18 + preload;
-                if ext != want_ext || name != want_name || d.trim_matches('/') != want_dir {
-                    continue;
+                if want(d.trim_matches('/'), &name, &ext) {
+                    return Ok(Some(Entry { preload: pre, archive, off, len }));
                 }
-                let mut out = pre;
-                if len > 0 {
-                    if archive == 0x7FFF {
-                        out.extend_from_slice(b.get(data_start + off..data_start + off + len).ok_or("vpk data outside the file")?);
-                    } else {
-                        let stem = dir.file_name().and_then(|f| f.to_str()).unwrap_or("").trim_end_matches("_dir.vpk").to_string();
-                        let part = dir.with_file_name(format!("{stem}_{archive:03}.vpk"));
-                        let mut f = std::fs::File::open(&part).map_err(|e| format!("{}: {e}", part.display()))?;
-                        use std::io::Seek;
-                        f.seek(std::io::SeekFrom::Start(off as u64)).map_err(|e| e.to_string())?;
-                        let mut buf = vec![0; len];
-                        f.read_exact(&mut buf).map_err(|e| e.to_string())?;
-                        out.extend_from_slice(&buf);
-                    }
-                }
-                return Ok(Some(out));
             }
         }
     }
+}
+
+/// The index of the vpk that starts at `off` in this file.
+fn index_at(path: &Path, off: usize) -> Result<Vec<u8>, String> {
+    let n = index_len(&read_at(path, off, 12)?)?;
+    read_at(path, off, n)
+}
+
+/// How big the navigation mesh in a map's vpk is; a Workshop one has the map's own vpk inside. 0 = the map has none.
+fn nav_size(vpk: &Path) -> Result<usize, String> {
+    let size = |e: Option<Entry>| e.map_or(0, |e| e.preload.len() + e.len);
+    let index = index_at(vpk, 0)?;
+    let nav = |_: &str, _: &str, ext: &str| ext == "nav";
+    let Some(map) = find_entry(&index, |dir, name, ext| dir == "maps" && ext == "vpk" && !name.contains("skybox"))? else { return Ok(size(find_entry(&index, nav)?)) };
+    let inner = if map.archive == 0x7FFF { index_at(vpk, index.len() + map.off)? } else { index_at(&part_of(vpk, map.archive), map.off)? };
+    Ok(size(find_entry(&inner, nav)?))
+}
+
+/// Whether bots can join this map: they need a navigation mesh. None: not known, the map is not on the server yet.
+/// Maps made without one still carry an empty file (up to 4 KB seen; the smallest real one 53 KB).
+pub fn bots_can_play(install_dir: &Path, map: &str) -> Option<bool> {
+    static KNOWN: Mutex<Vec<(PathBuf, bool)>> = Mutex::new(Vec::new());
+    if !valid_map(map) {
+        return None;
+    }
+    let mut files = vec![crate::addons::csgo_dir(install_dir).join("maps").join(format!("{map}.vpk"))];
+    if map.bytes().all(|c| c.is_ascii_digit()) {
+        files = ["linuxsteamrt64", "win64"].map(|bin| install_dir.join("game/bin").join(bin).join("steamapps/workshop/content/730").join(map)).iter().flat_map(|d| [d.join(format!("{map}_dir.vpk")), d.join(format!("{map}.vpk"))]).collect();
+    }
+    let file = files.into_iter().find(|f| f.is_file())?;
+    if let Some((_, can)) = KNOWN.lock().unwrap().iter().find(|(f, _)| *f == file) {
+        return Some(*can);
+    }
+    let can = nav_size(&file).ok()? > 5000;
+    KNOWN.lock().unwrap().push((file, can));
+    Some(can)
 }
 
 /// The map's vpks to look in: game/csgo/maps/<map>.vpk, then the server's Workshop downloads.
@@ -293,6 +354,37 @@ pub fn to_json(map: &str, d: &Data) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A vpk (version 1) with one file.
+    fn pack(dir: &str, name: &str, ext: &str, data: &[u8]) -> Vec<u8> {
+        let mut tree = format!("{ext}\0{dir}\0{name}\0").into_bytes();
+        tree.extend([0; 6]);
+        tree.extend(0x7fffu16.to_le_bytes());
+        tree.extend(0u32.to_le_bytes());
+        tree.extend((data.len() as u32).to_le_bytes());
+        tree.extend([0xff, 0xff, 0, 0, 0]);
+        let mut out = [0x55aa_1234u32, 1, tree.len() as u32].iter().flat_map(|n| n.to_le_bytes()).collect::<Vec<_>>();
+        out.extend(tree);
+        out.extend(data);
+        out
+    }
+
+    #[test]
+    fn bots_need_a_navigation_mesh() {
+        let root = std::env::temp_dir().join(format!("cs2m-nav-{}", std::process::id()));
+        let ws = root.join("game/bin/linuxsteamrt64/steamapps/workshop/content/730");
+        let maps = root.join("game/csgo/maps");
+        std::fs::create_dir_all(&maps).unwrap();
+        for (id, size) in [("111", 60_000), ("222", 300)] {
+            std::fs::create_dir_all(ws.join(id)).unwrap();
+            std::fs::write(ws.join(id).join(format!("{id}_dir.vpk")), pack("maps", "aim_x", "vpk", &pack("maps", "aim_x", "nav", &vec![7; size]))).unwrap();
+        }
+        std::fs::write(maps.join("de_x.vpk"), pack("maps", "de_x", "nav", &[7; 9000])).unwrap();
+        std::fs::write(maps.join("surf_x.vpk"), pack("maps", "surf_x", "txt", b"no mesh")).unwrap();
+        let can = |m| bots_can_play(&root, m);
+        assert_eq!([can("111"), can("222"), can("333"), can("de_x"), can("surf_x"), can("../x")], [Some(true), Some(false), None, Some(true), Some(false), None]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
 
     #[test]
     fn formula_matches_the_game() {

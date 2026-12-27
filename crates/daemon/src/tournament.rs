@@ -23,6 +23,9 @@ pub struct Settings {
     pub second_final: bool,
     /// The teams are drawn from everyone who entered.
     pub random_teams: bool,
+    /// Bots take the free places of teams with players in them.
+    #[serde(default)]
+    pub fill_teams: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -233,6 +236,14 @@ pub fn is_bot(steamid: &str) -> bool {
     steamid.parse::<u64>().is_ok_and(|n| n <= 200)
 }
 
+fn bot(no: u64) -> Player {
+    Player { steamid: no.to_string(), name: format!("Bot {no}") }
+}
+
+fn only_bots(players: &[Player]) -> bool {
+    players.iter().all(|p| is_bot(&p.steamid))
+}
+
 fn random(n: usize) -> usize {
     use std::hash::{BuildHasher, Hasher};
     std::collections::hash_map::RandomState::new().build_hasher().finish() as usize % n.max(1)
@@ -275,6 +286,10 @@ impl Tournament {
         for list in self.teams.iter_mut().map(|t| &mut t.players).chain([&mut self.solo]) {
             if let Some(i) = list.iter().position(|p| p.steamid == steamid) {
                 found = Some(list.remove(i));
+                // The bots that filled their team go with its last player.
+                if !is_bot(steamid) && only_bots(list) {
+                    list.clear();
+                }
             }
         }
         self.teams.retain(|t| !t.players.is_empty());
@@ -291,7 +306,7 @@ impl Tournament {
         let mut solo = std::mem::take(&mut self.solo);
         shuffle(&mut solo);
         for t in self.teams.iter_mut() {
-            while t.players.len() < size && !solo.is_empty() && !t.players.iter().all(|p| is_bot(&p.steamid)) {
+            while t.players.len() < size && !solo.is_empty() && !only_bots(&t.players) {
                 t.players.push(solo.pop().expect("checked"));
             }
         }
@@ -303,11 +318,26 @@ impl Tournament {
         }
     }
 
-    /// All places taken once those without a team are spread out, and enough teams for a bracket.
-    fn complete(&self, size: usize) -> bool {
+    /// The highest bot number in use.
+    fn last_bot(&self) -> u64 {
+        self.everyone().filter_map(|p| p.steamid.parse::<u64>().ok()).filter(|n| *n <= 200).max().unwrap_or(0)
+    }
+
+    /// Bots in the free places of this team; how many.
+    fn add_bots(&mut self, team: usize, size: usize) -> usize {
+        let (mut no, had) = (self.last_bot(), self.teams[team].players.len());
+        while self.teams[team].players.len() < size {
+            no += 1;
+            self.teams[team].players.push(bot(no));
+        }
+        size.saturating_sub(had)
+    }
+
+    /// All places taken once those without a team are spread out (or bots take the rest), and enough teams for a bracket.
+    fn complete(&self, size: usize, bots: bool) -> bool {
         let free: usize = self.teams.iter().map(|t| size.saturating_sub(t.players.len())).sum();
         let more = self.solo.len().saturating_sub(free);
-        self.solo.len() >= free && more % size == 0 && (MIN_TEAMS..=MAX_TEAMS).contains(&(self.teams.len() + more / size))
+        (bots || (self.solo.len() >= free && more % size == 0)) && (MIN_TEAMS..=MAX_TEAMS).contains(&(self.teams.len() + more.div_ceil(size)))
     }
 
     /// One action from the game or the page; the answer is what to say about it. `now` is the running gamemode's settings.
@@ -320,13 +350,13 @@ impl Tournament {
             n if n.is_empty() => "A player".to_string(),
             n => n,
         };
-        if matches!(what, "enter" | "team" | "leave" | "seed" | "shuffle" | "draw" | "rename" | "bots" | "start") {
+        if matches!(what, "enter" | "team" | "leave" | "seed" | "shuffle" | "draw" | "rename" | "bots" | "fill" | "start") {
             if self.state == State::Running {
                 return Err("The tournament is running already.".into());
             }
             // The first sign-up after a finished one starts a new one.
             if self.state == State::Done {
-                if !matches!(what, "enter" | "team" | "bots") {
+                if !matches!(what, "enter" | "team" | "bots" | "fill") {
                     return Err("This tournament is over: a new sign-up opens the next one.".into());
                 }
                 *self = Tournament::default();
@@ -367,12 +397,19 @@ impl Tournament {
                 if self.teams[i].players.iter().any(|p| p.steamid == steamid) {
                     return Err(format!("You are in {team} already."));
                 }
-                if self.teams[i].players.len() >= size {
+                // A bot that only fills the team makes room.
+                let fills = if only_bots(&self.teams[i].players) { None } else { self.teams[i].players.iter().rposition(|p| is_bot(&p.steamid)) };
+                if self.teams[i].players.len() >= size && fills.is_none() {
                     return Err(format!("{team} is full."));
                 }
                 self.take_out(&steamid);
                 match self.teams.iter_mut().find(|t| t.name == team) {
-                    Some(t) => t.players.push(Player { steamid, name: name.clone() }),
+                    Some(t) => {
+                        if let Some(k) = fills.filter(|_| t.players.len() >= size) {
+                            t.players.remove(k);
+                        }
+                        t.players.push(Player { steamid, name: name.clone() })
+                    }
                     None => return Err("That team is gone.".into()),
                 }
                 Ok(format!("{name} joins {team}."))
@@ -401,6 +438,38 @@ impl Tournament {
                 self.take_out(&steamid);
                 self.teams.push(Team { name: team.clone(), players: vec![Player { steamid, name: name.clone() }] });
                 Ok(format!("{name} makes the team {team}."))
+            }
+            // {steamid, name}: bots in the free places of their team, or those out again; without a team they get one
+            "fill" => {
+                if size == 1 {
+                    return Err("It is 1v1: there is no place to fill.".into());
+                }
+                if now.random_teams {
+                    return Err("The teams are drawn here, there is no team to fill yet.".into());
+                }
+                if steamid.is_empty() {
+                    return Err("no Steam ID".into());
+                }
+                let i = match self.teams.iter().position(|t| t.players.iter().any(|p| p.steamid == steamid)) {
+                    Some(i) => i,
+                    None if self.teams.len() >= MAX_TEAMS => return Err("There are enough teams.".into()),
+                    None => {
+                        self.take_out(&steamid);
+                        let team = self.free_name(&format!("{name}'s team"));
+                        self.teams.push(Team { name: team, players: vec![Player { steamid, name }] });
+                        self.teams.len() - 1
+                    }
+                };
+                let team = self.teams[i].name.clone();
+                if self.teams[i].players.iter().any(|p| is_bot(&p.steamid)) {
+                    self.teams[i].players.retain(|p| !is_bot(&p.steamid));
+                    return Ok(format!("{team} plays without bots again."));
+                }
+                match self.add_bots(i, size) {
+                    0 => Err(format!("{team} is full.")),
+                    1 => Ok(format!("A bot takes the free place in {team}.")),
+                    n => Ok(format!("Bots take the {n} free places in {team}.")),
+                }
             }
             "leave" => self.take_out(&steamid).map(|p| format!("{} is out.", p.name)).ok_or_else(|| "Not signed up.".into()),
             "rename" => {
@@ -438,9 +507,9 @@ impl Tournament {
             "bots" => {
                 let want = b.get("count").and_then(Value::as_u64).unwrap_or(4).clamp(MIN_TEAMS as u64, 8) as usize;
                 self.fill(size);
-                let mut no = self.everyone().filter_map(|p| p.steamid.parse::<u64>().ok()).filter(|n| *n <= 200).max().unwrap_or(0);
+                let mut no = self.last_bot();
                 while self.teams.len() < want {
-                    let players = (0..size).map(|_| { no += 1; Player { steamid: no.to_string(), name: format!("Bot {no}") } }).collect();
+                    let players = (0..size).map(|_| { no += 1; bot(no) }).collect();
                     let team = self.free_name(if size == 1 { "Bot" } else { "Bots" });
                     self.teams.push(Team { name: team, players });
                 }
@@ -449,7 +518,7 @@ impl Tournament {
             // {force?, players?: [{steamid, name}]}: forced, everyone the plugin names (those on a side) is in as well.
             "start" => {
                 let force = b.get("force").and_then(Value::as_bool).unwrap_or(false);
-                if !force && !self.complete(size) {
+                if !force && !self.complete(size, now.fill_teams) {
                     return Err("Not everyone has a full team yet.".into());
                 }
                 let mut next = Tournament { solo: self.solo.clone(), teams: self.teams.clone(), ..Default::default() };
@@ -460,6 +529,11 @@ impl Tournament {
                     }
                 }
                 next.fill(size);
+                if now.fill_teams {
+                    for i in 0..next.teams.len() {
+                        next.add_bots(i, size);
+                    }
+                }
                 if next.teams.len() < MIN_TEAMS {
                     return Err(format!("A tournament needs at least {MIN_TEAMS} teams, there {}.", if next.teams.len() == 1 { "is 1".into() } else { format!("are {}", next.teams.len()) }));
                 }
@@ -570,7 +644,7 @@ impl Tournament {
             "teams": teams,
             "solo": self.solo,
             "seeded": self.seeded,
-            "complete": self.state == State::Signup && self.complete(size),
+            "complete": self.state == State::Signup && self.complete(size, settings.is_some_and(|s| s.fill_teams)),
             "matches": matches,
             "current": next,
             "then": then,
@@ -606,7 +680,7 @@ mod tests {
     use super::*;
 
     fn set(team_size: u32, second_final: bool) -> Settings {
-        Settings { team_size, best_of: 1, final_best_of: 3, second_final, random_teams: false }
+        Settings { team_size, best_of: 1, final_best_of: 3, second_final, random_teams: false, fill_teams: false }
     }
 
     fn enter(t: &mut Tournament, s: &Settings, n: std::ops::Range<u64>) {
@@ -684,10 +758,10 @@ mod tests {
         assert!(t.act(&json!({ "do": "enter", "steamid": "1003", "name": "Cy", "team": "1" }), &s).unwrap_err().contains("full"));
         assert!(t.act(&json!({ "do": "enter", "steamid": "1003", "name": "Cy", "team": "blue" }), &s).unwrap_err().contains("/team blue"));
         enter(&mut t, &s, 3..6);
-        assert!(!t.complete(2) && t.act(&json!({ "do": "start" }), &s).is_err(), "5 players are no teams of 2");
+        assert!(!t.complete(2, false) && t.act(&json!({ "do": "start" }), &s).is_err(), "5 players are no teams of 2");
         assert!(t.act(&json!({ "do": "enter", "steamid": "1003", "name": "Cy" }), &s).unwrap_err().contains("already"));
         enter(&mut t, &s, 6..7);
-        assert!(t.complete(2), "two in Red, four who take what is left");
+        assert!(t.complete(2, false), "two in Red, four who take what is left");
         assert_eq!(t.view(Some(&s))["complete"], true);
         t.act(&json!({ "do": "draw" }), &s).unwrap();
         assert!(t.teams.len() == 3 && t.solo.is_empty() && t.teams.iter().all(|x| x.players.len() == 2));
@@ -762,5 +836,35 @@ mod tests {
         ids.dedup();
         assert_eq!(ids.len(), 6, "everyone has a number of their own");
         assert!(!is_bot("76561198000000000"));
+    }
+
+    #[test]
+    fn fill_puts_bots_in_free_places() {
+        let s = set(3, false);
+        let mut t = Tournament::default();
+        let fill = json!({ "do": "fill", "steamid": "1001", "name": "Ann" });
+        assert!(t.act(&fill, &set(1, false)).unwrap_err().contains("1v1"));
+        assert_eq!(t.act(&fill, &s).unwrap(), "Bots take the 2 free places in Ann's team.");
+        assert_eq!((t.teams.len(), t.teams[0].players.len()), (1, 3));
+        // A player who joins takes a bot's place, the last player takes the bots along.
+        t.act(&json!({ "do": "enter", "steamid": "1002", "name": "Bob", "team": "1" }), &s).unwrap();
+        assert_eq!(t.teams[0].players.iter().map(|p| is_bot(&p.steamid)).collect::<Vec<_>>(), [false, true, false]);
+        t.act(&fill, &s).unwrap();
+        assert_eq!(t.teams[0].players.len(), 2, "again: without them");
+        t.act(&fill, &s).unwrap();
+        t.act(&json!({ "do": "leave", "steamid": "1001" }), &s).unwrap();
+        assert_eq!(t.teams[0].players.len(), 2);
+        t.act(&json!({ "do": "leave", "steamid": "1002" }), &s).unwrap();
+        assert!(t.teams.is_empty());
+        // The setting: a start with short teams is fine, bots make them whole.
+        let s = Settings { fill_teams: true, ..set(2, false) };
+        let mut t = Tournament::default();
+        enter(&mut t, &s, 0..4);
+        assert!(!t.complete(2, true), "two teams are too few");
+        enter(&mut t, &s, 4..5);
+        assert!(!t.complete(2, false) && t.view(Some(&s))["complete"] == true);
+        t.act(&json!({ "do": "start" }), &s).unwrap();
+        assert!(t.teams.len() == 3 && t.teams.iter().all(|x| x.players.len() == 2));
+        assert_eq!(t.everyone().filter(|p| is_bot(&p.steamid)).count(), 1);
     }
 }

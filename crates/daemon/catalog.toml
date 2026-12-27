@@ -1106,8 +1106,8 @@ type = "enum"
 default = 1
 apply = "live"
 group = "Bots"
-options = [ { label = "Easy", value = 0 }, { label = "Normal", value = 1 }, { label = "Hard", value = 2 }, { label = "Expert", value = 3 } ]
-help = "For bots added after the change. Expert is far better than CS2's own Expert bots, which are about our Hard. They keep it: CS2 on its own moves bots up or down after every round, by how the players score."
+options = [ { label = "Easy", value = 0 }, { label = "Normal", value = 1 }, { label = "Hard", value = 2 }, { label = "Expert", value = 3 }, { label = "Elite", value = 4 }, { label = "Insane", value = 5 } ]
+help = "For bots added after the change. Easy to Expert are CS2's own. Elite and Insane are its Expert bots, made better by the in-game plugin: Elite ones keep firing instead of pausing after every shot, Insane ones also stand still to shoot and find you faster. All keep their level: CS2 on its own moves bots up or down after every round, by how the players score."
 
 [settings.bot_join_after_player]
 label = "Bots wait for a human"

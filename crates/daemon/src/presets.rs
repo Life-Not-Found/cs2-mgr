@@ -621,8 +621,15 @@ pub fn plan(mode: &Mode, preset: &Preset) -> Result<Plan, String> {
     }
     // CS2 changes every bot's difficulty each round by how the players score (on by default): a chosen one was gone after a
     // round (Expert, then Hard, then Normal; measured on a real server).
-    if cvars.iter().any(|(k, _)| k == "bot_difficulty") && !own.contains(&BOT_ADJUST) {
-        put(&mut cvars, BOT_ADJUST, "0");
+    if let Some(level) = cvars.iter().find(|(k, _)| k == "bot_difficulty").map(|(_, v)| v.parse::<u32>().unwrap_or(1)) {
+        if !own.contains(&BOT_ADJUST) {
+            put(&mut cvars, BOT_ADJUST, "0");
+        }
+        // Past CS2's own four the bots are its Expert ones, helped by the plugin (Bots.cs).
+        if level > 3 {
+            put(&mut cvars, "bot_difficulty", "3");
+        }
+        put(&mut cvars, "cs2m_bot_skill", &level.saturating_sub(3).to_string());
     }
     if playlist.votes() || playlist.drafts() {
         put(&mut cvars, "cs2m_vote_seconds", &playlist.vote_seconds.to_string());
@@ -958,10 +965,12 @@ pub struct Playlist {
     pub second_final: bool,
     /// The tournament's teams are drawn from everyone who entered.
     pub random_teams: bool,
+    /// Bots take the free places of a team that is short of players.
+    pub fill_teams: bool,
 }
 
 /// Plugin cvars that follow the playlist, not a setting of their own.
-const PLAYLIST_CVARS: [&str; 7] = ["cs2m_vote_seconds", "cs2m_draft", "cs2m_team_size", "cs2m_best_of", "cs2m_random_maps", "cs2m_wait_minutes", "cs2m_tournament"];
+const PLAYLIST_CVARS: [&str; 8] = ["cs2m_vote_seconds", "cs2m_draft", "cs2m_team_size", "cs2m_best_of", "cs2m_random_maps", "cs2m_wait_minutes", "cs2m_tournament", "cs2m_fill_teams"];
 
 /// Maps a draft needs in the list: what a best of 3 picks. A best of 5 needs 6; the plugin and the UI say so.
 pub const DRAFT_MAPS: usize = 4;
@@ -973,7 +982,7 @@ pub const DRAFT_LINES: [(&str, &str); 3] = [("mp_endmatch_votenextmap", "0"), ("
 /// Unless it says otherwise, a playlist has the players vote for the next map when a match ends.
 impl Default for Playlist {
     fn default() -> Self {
-        Playlist { maps: vec![], shuffle: false, minutes: 0, match_end: true, vote: true, draft: false, vote_seconds: 25, team_size: 1, best_of: 3, random_maps: false, wait_minutes: 3, tournament: false, final_best_of: 3, second_final: false, random_teams: false }
+        Playlist { maps: vec![], shuffle: false, minutes: 0, match_end: true, vote: true, draft: false, vote_seconds: 25, team_size: 1, best_of: 3, random_maps: false, wait_minutes: 3, tournament: false, final_best_of: 3, second_final: false, random_teams: false, fill_teams: false }
     }
 }
 
@@ -989,13 +998,13 @@ impl Playlist {
     }
 
     /// What the plugin has to know of a series.
-    pub fn series(&self) -> [(&'static str, u32); 5] {
-        [("cs2m_team_size", self.team_size), ("cs2m_best_of", self.best_of), ("cs2m_random_maps", self.random_maps as u32), ("cs2m_wait_minutes", self.wait_minutes), ("cs2m_tournament", self.tournament as u32)]
+    pub fn series(&self) -> [(&'static str, u32); 6] {
+        [("cs2m_team_size", self.team_size), ("cs2m_best_of", self.best_of), ("cs2m_random_maps", self.random_maps as u32), ("cs2m_wait_minutes", self.wait_minutes), ("cs2m_tournament", self.tournament as u32), ("cs2m_fill_teams", (self.fill_teams && self.team_size > 1) as u32)]
     }
 
     /// The tournament part of the settings, whether it is on or not.
     pub fn tournament_settings(&self) -> crate::tournament::Settings {
-        crate::tournament::Settings { team_size: self.team_size, best_of: self.best_of, final_best_of: self.final_best_of, second_final: self.second_final, random_teams: self.random_teams && self.team_size > 1 }
+        crate::tournament::Settings { team_size: self.team_size, best_of: self.best_of, final_best_of: self.final_best_of, second_final: self.second_final, random_teams: self.random_teams && self.team_size > 1, fill_teams: self.fill_teams && self.team_size > 1 }
     }
 
     /// The tournament's settings, when this list has one.
@@ -1652,6 +1661,11 @@ mod tests {
         assert!(plan(&m, &b).unwrap().cfg().contains("bot_difficulty \"3\"\nsv_auto_adjust_bot_difficulty \"0\"\n"));
         let c = preset_changes(&m, &a, &b);
         assert!(c.console.contains(&"sv_auto_adjust_bot_difficulty \"0\"".to_string()), "live too: {:?}", c.console);
+        // The levels on top: CS2's Expert bots, the plugin does the rest.
+        let top = game("competitive", &["de_mirage"], json!({"bot_difficulty": 5}));
+        let cfg = plan(&m, &top).unwrap().cfg();
+        assert!(cfg.contains("bot_difficulty \"3\"") && cfg.contains("cs2m_bot_skill \"2\""), "{cfg}");
+        assert!(preset_changes(&m, &top, &b).console.contains(&"cs2m_bot_skill \"0\"".to_string()));
     }
 
     #[test]

@@ -115,8 +115,6 @@ try:
     ok(open(os.path.join(csgo, "addons/counterstrikesharp/plugins/CaptureThrows/CaptureThrows.dll"), "rb").read() == b"plugin", "plugin copied from the build")
     text = open(gi).read()
     ok("csgo_lv // Perfect World content override\n\t\t\tGame\tcsgo/addons/metamod\n" in text and text.count("addons/metamod") == 1, "gameinfo.gi: Metamod line after Game_LowViolence, once")
-    pack = os.path.join(csgo, "addons", "cs2m-bots", "pak01_dir.vpk")
-    ok("Game\tcsgo/addons/cs2m-bots\n" in open(gi).read() and os.path.isfile(pack) and b"Template Expert" in open(pack, "rb").read(), "the manager's own bots: their pack and its search path")
     pc = json.load(open(cfgfile))
     ok(pc["ManagerUrl"] == "http://127.0.0.1:7953" and pc["Token"] == "sekret" and pc["RequireAdmin"] is True, "plugin config points at this manager, with its token; recording is admins-only by default")
     plugins = os.path.join(csgo, "addons/counterstrikesharp/plugins")

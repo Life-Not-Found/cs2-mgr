@@ -274,7 +274,6 @@ pub fn install(install_dir: &Path, data_dir: &Path, say: &dyn Fn(String)) -> Res
     say(format!("Installed SharpTimer {} (surf timer and HUD) and cs2-tags {}; they stay loaded and stay out of the way in presets that do not use SharpTimer", SHARPTIMER.version, TAGS.version));
 
     std::fs::write(csgo.join("addons").join(STATE_FILE), serde_json::to_vec_pretty(&versions).unwrap()).map_err(|e| e.to_string())?;
-    crate::bots::write(&csgo)?;
     if let Some(m) = sync_gameinfo(&csgo, true)? {
         say(m);
     }
@@ -534,12 +533,11 @@ fn has_metamod_line(text: &str) -> bool {
     text.lines().any(|l| is_path_line(l, MMS_LINE))
 }
 
-/// Adds the search paths of Metamod and the manager's bots (enabled) or removes them (disabled). Returns the new text, or
-/// None if nothing changes. They go right after `Game_LowViolence`, or before the first `Game` line inside SearchPaths.
+/// Adds Metamod's search path (enabled) or removes it (disabled). Returns the new text, or
+/// None if nothing changes. It goes right after `Game_LowViolence`, or before the first `Game` line inside SearchPaths.
 pub fn patch_gameinfo(text: &str, enabled: bool) -> Option<String> {
     let nl = if text.contains("\r\n") { "\r\n" } else { "\n" };
-    let ours = [MMS_LINE, crate::bots::LINE];
-    let lines: Vec<&str> = text.split(nl).filter(|l| !ours.iter().any(|p| is_path_line(l, p))).collect();
+    let lines: Vec<&str> = text.split(nl).filter(|l| !is_path_line(l, MMS_LINE)).collect();
     if !enabled {
         return Some(lines.join(nl)).filter(|new| new != text);
     }
@@ -551,7 +549,7 @@ pub fn patch_gameinfo(text: &str, enabled: bool) -> Option<String> {
     };
     let indent: String = lines[anchor].chars().take_while(|c| c.is_whitespace()).collect();
     let mut out: Vec<String> = lines.iter().map(|s| s.to_string()).collect();
-    out.splice(at..at, ours.map(|p| format!("{indent}Game\t{p}")));
+    out.insert(at, format!("{indent}Game\t{MMS_LINE}"));
     Some(out.join(nl)).filter(|new| new != text)
 }
 
@@ -668,10 +666,8 @@ mod tests {
     #[test]
     fn adds_after_low_violence_once() {
         let a = patch_gameinfo(GI, true).unwrap();
-        assert!(a.contains("csgo_lv // Perfect World content override\n\t\t\tGame\tcsgo/addons/metamod\n\t\t\tGame\tcsgo/addons/cs2m-bots\n\n\t\t\tGame\tcsgo\n"), "{a}");
+        assert!(a.contains("csgo_lv // Perfect World content override\n\t\t\tGame\tcsgo/addons/metamod\n\n\t\t\tGame\tcsgo\n"), "{a}");
         assert_eq!(patch_gameinfo(&a, true), None);
-        // from before the bots had one
-        assert_eq!(patch_gameinfo(&a.replace("\t\t\tGame\tcsgo/addons/cs2m-bots\n", ""), true).unwrap(), a);
     }
 
     #[test]
@@ -685,7 +681,7 @@ mod tests {
     fn without_low_violence_goes_before_first_game() {
         let gi = GI.replace("\t\t\tGame_LowViolence\tcsgo_lv // Perfect World content override\n", "");
         let a = patch_gameinfo(&gi, true).unwrap();
-        assert!(a.contains("{\n\n\t\t\tGame\tcsgo/addons/metamod\n\t\t\tGame\tcsgo/addons/cs2m-bots\n\t\t\tGame\tcsgo\n"), "{a}");
+        assert!(a.contains("{\n\n\t\t\tGame\tcsgo/addons/metamod\n\t\t\tGame\tcsgo\n"), "{a}");
     }
 
     #[test]

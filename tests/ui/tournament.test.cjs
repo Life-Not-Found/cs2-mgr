@@ -41,14 +41,16 @@ const api = async (...a) => (await call(...a))[1];
   change("vs-randomMaps", false); ok($("plwhen").selectedOptions[0].textContent === "Versus: the teams pick" && /teams pick/.test($("plvsw").textContent), "and off: the teams pick");
   change("vs-tournament", true);
   ok($("vs-bestOf").value === "0" && $("vs-finalBestOf").value === "1" && !$("vs-secondFinal").checked && !$("vs-randomTeams"), "a tournament: best of 1, the final best of 3, one final; no random teams in 1v1");
-  change("vs-teamSize", "1"); ok($("vs-randomTeams"), "random teams from 2v2 on");
+  ok(!$("vs-fillTeams"), "nothing to fill in 1v1");
+  change("vs-teamSize", "1"); ok($("vs-randomTeams") && $("vs-fillTeams") && !$("vs-fillTeams").checked, "random teams and filling with bots from 2v2 on, off");
+  change("vs-fillTeams", true);
   change("vs-finalBestOf", "2"); ok(/at least 6 maps|^$/.test($("plneed").textContent), "a final best of 5 needs six maps");
   change("vs-finalBestOf", "1"); change("vs-secondFinal", true); change("vs-randomMaps", true); $("vs-waitMinutes").value = "99"; $("vs-waitMinutes").dispatchEvent(new w.Event("input")); change("vs-waitMinutes", "99");
   ok($("vs-waitMinutes").value === "15" && !$("vs-voteSeconds"), "waiting is 1 to 15 minutes; random maps need no time per pick");
   $("vs-waitMinutes").value = "2"; $("vs-waitMinutes").dispatchEvent(new w.Event("input")); change("vs-waitMinutes", "2"); ok(!$("psave").disabled, "unsaved");
   $("psave").click(); await until(() => $("psave").disabled, 4000, "saved");
   let pl = (await api("GET", "/api/presets")).presets.find(p => p.id === "versus").playlist;
-  ok(pl.tournament && pl.teamSize === 2 && pl.bestOf === 1 && pl.finalBestOf === 3 && pl.secondFinal && pl.randomMaps && pl.waitMinutes === 2 && !pl.randomTeams, "saved with the map list");
+  ok(pl.tournament && pl.teamSize === 2 && pl.bestOf === 1 && pl.finalBestOf === 3 && pl.secondFinal && pl.randomMaps && pl.waitMinutes === 2 && !pl.randomTeams && pl.fillTeams, "saved with the map list");
 
   // ---- signing up
   ok($("tourcard").hidden, "no card while the server is stopped");
@@ -72,7 +74,7 @@ const api = async (...a) => (await call(...a))[1];
   $("tourdraw").click(); await until(() => $("tourteams").children.length === 4 && !$("toursolo").textContent, 3000, "teams drawn");
   ok(names().slice(0, 2).join() === "Navy,Red", "drawn teams keep the ones there are: " + names());
   [...$("tourteams").querySelectorAll(".pl .x")].pop().click(); await until(() => $("toursum").textContent.includes("7 signed up"), 3000, "one taken out");
-  ok((await api("GET", "/api/tournament")).complete === false, "seven players are not four full teams");
+  ok((await api("GET", "/api/tournament")).complete === true, "seven players and a bot are four full teams (Fill teams with bots)");
   await game({ do: "enter", steamid: "1020", name: "Ivy" });
   ok((await api("GET", "/api/tournament")).complete, "eight are");
   ok((await log()).includes("got: css_cs2m_tournament"), "the plugin is told of changes on the page");

@@ -1270,8 +1270,16 @@ async fn server_log(State(s): State<Arc<AppState>>, axum::extract::Query(q): axu
 
 // ------------------------------------------------------------------ playlist and Workshop
 
+/// Each map also says whether bots can play on it (`bots`: true, false, or null when it is not on the server yet).
 async fn server_playlist(State(s): State<Arc<AppState>>) -> Json<Value> {
-    Json(s.server.playlist())
+    let (mut list, dir) = (s.server.playlist(), s.server.cfg().install_dir.clone());
+    let list = tokio::task::spawn_blocking(move || {
+        for m in list.get_mut("maps").and_then(Value::as_array_mut).into_iter().flatten() {
+            m["bots"] = json!(crate::bombdamage::bots_can_play(&dir, m["map"].as_str().unwrap_or("")));
+        }
+        list
+    });
+    Json(list.await.unwrap_or(Value::Null))
 }
 
 /// Body: {order: [indices]}: the running playlist in a new order (Map queue drag and drop).

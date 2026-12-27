@@ -129,7 +129,8 @@ public partial class CaptureThrowsPlugin
             if (p != null) return;
             foreach (var b in Utilities.GetPlayers())
                 if (b.IsBot && b.PlayerPawn.Value is { IsValid: true } bp && bp.AbsOrigin is { } o)
-                    Console.WriteLine($"[CaptureThrows] bot {b.PlayerName} slot={b.Slot} placed={_placed.ContainsKey(b.UserId ?? -1)} pos={o.X:0.##} {o.Y:0.##} {o.Z:0.##} flags={bp.Flags} duck={(bp.MovementServices is { } m ? new CCSPlayer_MovementServices(m.Handle).DuckAmount : -1)} view={bp.ViewOffset.Z} hull={bp.Collision?.Mins.Z}..{bp.Collision?.Maxs.Z} move={bp.MoveType} actual={bp.ActualMoveType} ground={bp.GroundEntity.IsValid} ghost={_ghosts.Contains(b.UserId ?? -1)} group={bp.Collision?.CollisionGroup} alive={AlivePawn(b) != null} hp={bp.Health} hurt={bp.TakesDamage} difficulty={b.PawnBotDifficulty} holds={bp.WeaponServices?.ActiveWeapon.Value?.DesignerName}/{bp.WeaponServices?.ActiveWeapon.Value?.AttributeManager.Item.ItemDefinitionIndex} has={string.Join(",", bp.WeaponServices?.MyWeapons.Select(h => h.Value?.AttributeManager.Item.ItemDefinitionIndex.ToString()) ?? [])} loose={LooseGuns()}");
+                    Console.WriteLine($"[CaptureThrows] bot {b.PlayerName} slot={b.Slot} placed={_placed.ContainsKey(b.UserId ?? -1)} pos={o.X:0.##} {o.Y:0.##} {o.Z:0.##} flags={bp.Flags} duck={(bp.MovementServices is { } m ? new CCSPlayer_MovementServices(m.Handle).DuckAmount : -1)} view={bp.ViewOffset.Z} hull={bp.Collision?.Mins.Z}..{bp.Collision?.Maxs.Z} move={bp.MoveType} actual={bp.ActualMoveType} ground={bp.GroundEntity.IsValid} ghost={_ghosts.Contains(b.UserId ?? -1)} group={bp.Collision?.CollisionGroup} alive={AlivePawn(b) != null} hp={bp.Health} hurt={bp.TakesDamage} difficulty={b.PawnBotDifficulty} holds={bp.WeaponServices?.ActiveWeapon.Value?.DesignerName}/{bp.WeaponServices?.ActiveWeapon.Value?.AttributeManager.Item.ItemDefinitionIndex} has={string.Join(",", bp.WeaponServices?.MyWeapons.Select(h => h.Value?.AttributeManager.Item.ItemDefinitionIndex.ToString()) ?? [])} loose={LooseGuns()}"
+                      + (BotOf(bp) is { } ai ? $" look={ai.LookPitch:0}/{ai.LookYaw:0} eyes={bp.EyeAngles.X:0} sees={ai.IsEnemyVisible} doing='{SafeDesc(ai)}' until={ai.LookAtSpotTimestamp + ai.LookAtSpotDuration - Server.CurrentTime:0.0} team={b.Team} goal={ai.GoalPosition.X:0},{ai.GoalPosition.Y:0} spot={ai.LookAtSpot.X:0},{ai.LookAtSpot.Y:0},{ai.LookAtSpot.Z:0} state={Server.CurrentTime - ai.StateTimestamp:0.0} stopping={ai.IsStopping} stuck={ai.IsStuck}" : ""));
         });
         foreach (var name in new[] { "css_kickbot", "css_k" })
             AddCommand(name, "Kick the bot you aim at (/kickbot all: every bot you placed)", (p, i) => Cmd(p, i, () =>
@@ -646,7 +647,8 @@ public partial class CaptureThrowsPlugin
             if (!SomeoneInside(bp, gs.Crouch, -1)) SetGhost(id, bp, gs, false);
         }
         HoldGaze();
-        KeepFiring();
+        HelpBots();
+        LiftGaze();
         if (++_practiceTicks % RouteEveryTicks != 0) return;
         foreach (var (steamId, s) in _players)
         {
