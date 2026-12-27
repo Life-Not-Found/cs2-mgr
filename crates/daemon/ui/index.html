@@ -654,7 +654,7 @@ const THEME = (() => {
         <label><span class="fh">Based on<button type="button" class="q" data-tip="The starting point: everything you have not changed here comes from it. Another one keeps your maps and what you changed.">?</button></span><select id="prules" aria-label="Based on"></select></label>
         <label id="ptypel">Game type<select id="ptype">
           <option value="casual">Casual</option><option value="competitive">Competitive</option><option value="wingman">Wingman</option>
-          <option value="deathmatch">Deathmatch</option><option value="rush">Rush (for the map Complex)</option><option value="custom">Custom (no game rules of its own)</option></select></label>
+          <option value="deathmatch">Deathmatch</option><option value="rush">Rush</option><option value="custom">Custom (no game rules of its own)</option></select></label>
         <label id="pmaxl">Max players<input id="pmax" type="number" min="1" max="64" step="1"></label>
       </div>
       <div id="pdesc" class="mute small"></div>
@@ -3267,7 +3267,7 @@ function mapUi(pre, listId, wsId, list, changed, label) {
   inp.oninput = () => drawPick(ui);
   inp.onkeydown = e => {   // Enter ticks the first match that is not ticked yet; text that matches nothing is looked up
     if (e.key !== "Enter" || !inp.value.trim()) return;
-    e.preventDefault(); const all = $(pre + "pick").querySelectorAll("button"), t = [...all].find(b => b.getAttribute("aria-pressed") === "false");
+    e.preventDefault(); const all = $(pre + "pick").querySelectorAll("button"), have = new Set(list().maps.map(e => e.map)), t = [...all].find(b => !have.has(b.dataset.map));
     if (!all.length) return $(pre + "addb").click();
     if (t) t.click(); else $(pre + "notes").textContent = "Already in the list.";
     inp.value = ""; drawPick(ui); inp.focus();
@@ -3301,6 +3301,9 @@ function workshopMaps(ui) {
   for (const p of presetsSt.presets) if (p.id !== selPreset) ((p.playlist && p.playlist.maps) || []).forEach(e => put(e, p.name));
   return [...ui.seen.values()];
 }
+/* What a map plays as: a game type of its own (gameAlias), or the gamemode's. */
+const isWing = e => (e.gameAlias || $("ptype").value) === "wingman";
+const typeName = e => /^rush_/.test(e.map) ? "Rush" : e.gameAlias === "wingman" ? "Wingman" : "";
 /* CS2's own maps by game type; maps Valve took out again, which their makers have on the Workshop; and CS:GO's Wingman
    maps, which players brought over. */
 const MAP_KINDS = [["Defusal", m => /^de_/.test(m) && !WINGMAN_ONLY.includes(m)], ["Wingman", m => WINGMAN.includes(m)], ["Hostage", m => /^cs_/.test(m)], ["Arms Race", m => /^ar_/.test(m)], ["Rush", m => /^rush_/.test(m)]];
@@ -3315,23 +3318,24 @@ const LEFT_IDS = new Set(LEFT_CS2.flatMap(([, l]) => l.map(e => e.map)));
 function drawPick(ui) {
   const text = $(ui.pre + "add").value.trim(), q = text.toLowerCase(), box = $(ui.pre + "pick"), n = ui.list().maps.length;
   const match = (l, kind) => l.filter(e => (mapTitle(e) + " " + e.map + " " + (e.title || "") + " " + (kind || "") + " " + (e.from || []).join(" ")).toLowerCase().includes(q));
-  const tile = e => {
+  const tile = (e, wing) => {   // wing: under Wingman (true: it plays as Wingman), or the full map of one that is there too (false)
     const b = btn("", false, () => {
-      const maps = ui.list().maps, at = maps.findIndex(x => x.map === e.map);
-      at < 0 ? maps.push({ map: e.map, title: e.from || e.title ? mapTitle(e) : "" }) : maps.splice(at, 1);
-      $(ui.pre + "notes").textContent = `${at < 0 ? "Added" : "Took out"} ${mapTitle(e)}.`; ui.changed();
+      const maps = ui.list().maps, at = maps.findIndex(x => x.map === e.map), out = at >= 0 && b.getAttribute("aria-pressed") === "true";
+      const as = wing ? { gameAlias: "wingman" } : wing === false && $("ptype").value === "wingman" ? { gameAlias: "competitive" } : {};
+      out ? maps.splice(at, 1) : maps.splice(at < 0 ? maps.length : at, 1, { map: e.map, title: e.from || e.title ? mapTitle(e) : "", ...as });
+      $(ui.pre + "notes").textContent = out ? `Took out ${mapTitle(e)}.` : at < 0 ? `Added ${mapTitle(e)}${wing ? " (Wingman)" : ""}.` : `${mapTitle(e)} is ${wing ? "the Wingman version" : "the full map"} now.`; ui.changed();
     });
+    if (wing !== undefined) b.dataset.wing = wing ? "1" : "0";
     const t = document.createElement("b"); t.append(Object.assign(document.createElement("span"), { textContent: mapTitle(e) }), document.createElement("i"));
     b.dataset.map = e.map; b.append(mapThumb(e), t);
     if (e.from) b.append(Object.assign(document.createElement("small"), { textContent: e.from.join(", ") || "only here" }));
     return b;
   };
-  const part = ([name, l]) => { const h = document.createElement("h4"), g = document.createElement("div"); h.textContent = name; g.className = "mtiles"; g.append(...l.map(tile));
-    const note = name === "Wingman" && $("ptype").value !== "wingman" ? [Object.assign(document.createElement("div"), { className: "mute small", textContent: "These play as Wingman maps (one bomb site) when the gamemode's game type is Wingman." })] : [];
+  const part = ([name, l]) => { const h = document.createElement("h4"), g = document.createElement("div"); h.textContent = name; g.className = "mtiles"; g.append(...l.map(e => tile(e, name.startsWith("Wingman") || (WINGMAN.includes(e.map) ? false : undefined))));
+    const note = name === "Wingman" ? [Object.assign(document.createElement("div"), { className: "mute small", textContent: "Played as Wingman, with one bomb site, in any gamemode." })] : [];
     return [h, ...note, g]; };
-  const once = new Set(), first = e => !q || !once.has(e.map) && once.add(e.map);   // in a search, a map of two game types is there once
   const stock = modesInfo.stockMaps || [], full = l => l.filter(([, m]) => m.length);
-  const own = full(MAP_KINDS.map(([kind, is]) => [kind, match(stock.filter(is).map(map => ({ map })), kind).filter(first)]));
+  const own = full(MAP_KINDS.map(([kind, is]) => [kind, match(stock.filter(is).map(map => ({ map })), kind)]));
   const ws = full([["Workshop maps in your gamemodes", match(workshopMaps(ui).filter(e => !LEFT_IDS.has(e.map)))]]);
   const left = full(LEFT_CS2.map(([kind, l]) => [kind, match(l, kind)])), none = !own.length && !ws.length && !left.length;
   const key = J([own, ws, left]);
@@ -3339,9 +3343,9 @@ function drawPick(ui) {
     ui.key = key; box.replaceChildren(...[...own, ...ws].flatMap(part));
     if (left.length) box.append(Object.assign(document.createElement("div"), { className: "mute small", textContent: "The maps below are not part of CS2 now. They come from the Workshop, up to 2.8 GB each, which the server and every player download the first time." }), ...left.flatMap(part));
   }
-  const have = new Set(ui.list().maps.map(e => e.map));
+  const have = new Map(ui.list().maps.map(e => [e.map, e]));
   box.querySelectorAll("button").forEach(b => {   // ticks change in place, so nothing moves or reloads
-    const on = have.has(b.dataset.map); b.setAttribute("aria-pressed", on); b.querySelector("i").textContent = on ? "✓" : "+";
+    const e = have.get(b.dataset.map), on = !!e && (!WINGMAN.includes(e.map) || WINGMAN_ONLY.includes(e.map) || isWing(e) === (b.dataset.wing === "1")); b.setAttribute("aria-pressed", on); b.querySelector("i").textContent = on ? "✓" : "+";
     b.title = (on ? "In the list. Click to take it out: " : "Add ") + b.dataset.map;
   });
   $(ui.pre + "count").textContent = `${n} map${n === 1 ? "" : "s"} in the list`;
@@ -3354,6 +3358,11 @@ function drawMaps(pre, now) {
     if (playing) li.className = "now";
     const t = sp("t", mapTitle(e)); t.title = (/^\d+$/.test(e.map) ? "Workshop map " : "Map ") + e.map;
     li.append(mapThumb(e), sp("n", i + 1), t);
+    if (WINGMAN.includes(e.map) && !WINGMAN_ONLY.includes(e.map)) {
+      const s = document.createElement("select"); s.setAttribute("aria-label", "Version of " + mapTitle(e)); s.append(new Option("Full map", ""), new Option("Wingman", "1")); s.value = isWing(e) ? "1" : "";
+      s.onchange = () => { if (s.value) e.gameAlias = "wingman"; else if ($("ptype").value === "wingman") e.gameAlias = "competitive"; else delete e.gameAlias; ui.changed(); };
+      li.append(s);
+    } else if (typeName(e)) li.append(sp("pn", typeName(e)));
     if (playing) li.append(sp("pn", "Playing now"));
     else if (now !== null) li.append(btn("Play now", false, () => srvCall("POST", "/api/server/map", { map: e.map }).then(j => { say("Changing map to " + j.map + "…"); srvRefresh(); }).catch(x => say(x.message)), "play"));
     const mv = (label, text, d) => { const b = btn(text, false, () => { d ? ([pl.maps[i], pl.maps[i + d]] = [pl.maps[i + d], pl.maps[i]]) : pl.maps.splice(i, 1); ui.changed(); }); b.setAttribute("aria-label", label + " " + mapTitle(e)); b.disabled = !!d && !pl.maps[i + d]; return b; };
@@ -3369,7 +3378,7 @@ function drawMaps(pre, now) {
   $(pre + "vsw").textContent = `Versus is on, so ${pl.randomMaps ? "its maps are drawn at random from this list" : "the teams pick from these maps"}. Change it under Settings, Versus.`;
   $(pre + "when").title = pl.draft ? $(pre + "vsw").textContent : ""; $(pre + "vsw").hidden = !pl.draft; $(pre + "ordl").hidden = !!pl.draft;
   const need = pl.bestOf === 5 || pl.tournament && pl.finalBestOf === 5 ? 6 : 4;
-  $(pre + "need").textContent = pl.draft && pl.maps.length < need ? `Needs at least ${need} maps${need > 4 ? " for a best of 5" : ""} (${pl.maps.length} now).` : pl.maps.some(e => /^rush_/.test(e.map)) && $("ptype").value !== "rush" ? "Complex is a Rush map: set the game type above to Rush." : "";
+  $(pre + "need").textContent = pl.draft && pl.maps.length < need ? `Needs at least ${need} maps${need > 4 ? " for a best of 5" : ""} (${pl.maps.length} now).` : "";
   const n = pl.maps.length;
   $(pre + "sum").textContent = n ? `(${n} map${n > 1 ? "s" : ""}, ${pl.shuffle ? "shuffled" : "starts on " + mapTitle(pl.maps[0])})` : "(empty)";
   if (!$(pre + "dlg").hidden) drawPick(ui);
@@ -3606,7 +3615,7 @@ function drawQueue(pl) {
       const e = i < 0 ? { map: pl.map, title: "" } : pl.maps[i], li = document.createElement("li"), t = document.createElement("div");
       t.className = "mt";
       const when = k === 0 ? (off ? "Playing now, not in the list" : "Playing now") : pl.draft ? "In the pool" : k === 1 ? (pl.vote ? `Next, unless the vote picks another${pl.nextAt ? ` (in ${Math.max(0, Math.round((pl.nextAt * 1000 - Date.now()) / 60000))} min)` : ""}` : pl.nextAt ? `Next, in ${Math.max(0, Math.round((pl.nextAt * 1000 - Date.now()) / 60000))} min` : pl.matchEnd ? "Next, at match end" : "Next") : ordinal(k) + " up";
-      t.append(Object.assign(document.createElement("b"), { textContent: mapTitle(e) }), Object.assign(document.createElement("small"), { textContent: when + (/^\d+$/.test(e.map) ? " · Workshop " + e.map : " · " + e.map) }));
+      t.append(Object.assign(document.createElement("b"), { textContent: mapTitle(e) }), Object.assign(document.createElement("small"), { textContent: when + (typeName(e) && " · " + typeName(e)) + (/^\d+$/.test(e.map) ? " · Workshop " + e.map : " · " + e.map) }));
       li.append(mapThumb(e), t);
       li.dataset.pos = k;
       if (k === 0) { li.className = "now"; return li; }   // on its own above the queue: nothing can be dragged there

@@ -259,7 +259,7 @@ impl Rotation {
 
     /// Changes whenever the UI's queue card has something new to show.
     fn stamp(&self) -> String {
-        format!("{}|{}|{}{}|{:?}", self.maps.iter().map(|m| m.map.as_str()).collect::<Vec<_>>().join(","), self.index, self.votes(), self.draft, self.next_at)
+        format!("{}|{}|{}{}|{:?}", self.maps.iter().map(|m| format!("{}{}", m.map, m.game_alias.as_deref().unwrap_or(""))).collect::<Vec<_>>().join(","), self.index, self.votes(), self.draft, self.next_at)
     }
 
     fn votes(&self) -> bool {
@@ -1759,8 +1759,11 @@ impl ServerHub {
             }
             _ => Rotation::default(),
         };
+        if let Some(p) = plan.as_mut() {
+            p.map_alias = crate::presets::map_alias(&p.map, &p.playlist.maps);
+        }
         let (alias, map, max_players, cheats) = match &plan {
-            Some(p) => (p.game_alias.clone(), p.map.clone(), p.max_players, p.cheats.clone()),
+            Some(p) => (p.alias().to_string(), p.map.clone(), p.max_players, p.cheats.clone()),
             None => (cfg.game_alias.clone(), cfg.map.clone(), cfg.max_players, Some((cfg.cheats as u8).to_string())),
         };
         let map = map_override.unwrap_or(map);
@@ -2555,11 +2558,12 @@ impl ServerHub {
             }
             r
         };
+        plan.map_alias = crate::presets::map_alias(&plan.map, &plan.playlist.maps);
         // While players change level the server counts as empty: hibernating then resets the settings just sent
         // (seen on a real server). No sleeping until everyone is back in. Waking up also undoes cvars sent just before it
         // (seen on a real server: a reset of sv_airaccelerate came back as the old value), so the new files are written and
         // the server is woken before anything else is sent.
-        crate::presets::write_server_files(&cfg.install_dir, &plan.game_alias, Some(&plan))?;
+        crate::presets::write_server_files(&cfg.install_dir, plan.alias(), Some(&plan))?;
         if self.command("sv_hibernate_when_empty 0").await.is_ok() {
             tokio::time::sleep(Duration::from_secs(2)).await;
         }
@@ -2603,12 +2607,12 @@ impl ServerHub {
             }
         }
         plan.resets = resets;
-        crate::presets::write_server_files(&cfg.install_dir, &plan.game_alias, Some(&plan))?;
+        crate::presets::write_server_files(&cfg.install_dir, plan.alias(), Some(&plan))?;
         self.send_sharptimer(&cfg, &plan).await?;
         if let Some(c) = &plan.cheats {
             self.command(&format!("sv_cheats {c}")).await?;
         }
-        let alias = plan.game_alias.clone();
+        let alias = plan.alias().to_string();
         self.send_game_mode(&alias).await?;
         self.push("manager", format!("Switching to gamemode {} ({}) on {}, players stay connected", plan.preset_name, plan.mode_name, plan.map));
         let change = plan.changelevel();
@@ -2658,19 +2662,14 @@ impl ServerHub {
         let mut from = mark;
         loop {
             tokio::time::sleep(Duration::from_secs(1)).await;
-            let (woke, rush, alias) = {
+            let (woke, alias) = {
                 let g = self.inner.lock().unwrap();
                 let Some(r) = g.run.as_ref().filter(|r| r.pid == pid) else { return };
-                let alias = r.plan.as_ref().map(|p| p.game_alias.clone()).unwrap_or_else(|| g.cfg.game_alias.clone());
+                let alias = r.plan.as_ref().map(|p| p.alias().to_string()).unwrap_or_else(|| g.cfg.game_alias.clone());
                 let woke = g.log.iter().filter(|l| l.id >= from && l.kind == "server").any(|l| l.text.contains("Server waking up from hibernation"));
-                // Every other game type's cfg is followed by its _server.cfg, which runs the gamemode's settings.
-                let rush = alias == "rush" && g.log.iter().filter(|l| l.id >= from && l.kind == "server").any(|l| l.text.starts_with("execing gamemode_rush.cfg"));
                 from = g.next_id;
-                (woke, rush, alias)
+                (woke, alias)
             };
-            if rush && !woke {
-                let _ = self.command("exec gamemode_rush_server.cfg").await;
-            }
             if woke && GAME_ALIASES.contains(&alias.as_str()) {
                 self.push("manager", "The server woke up: applying the gamemode's settings again");
                 for f in ["server.cfg".to_string(), format!("{}.cfg", mode_cfg(&alias)), format!("{}_server.cfg", mode_cfg(&alias))] {
@@ -2687,27 +2686,28 @@ impl ServerHub {
         Ok(())
     }
 
-    /// Leaving a Workshop map, unmounting the addon puts the game mode back to the launch one, so the next map loads in
-    /// the old mode whatever was set before the change (seen on a real server; from a stock map it works). The map load says which
-    /// gamemode cfg it runs: when it is the wrong one, wait until the players have finished loading (a second change
+    /// Leaving a Workshop map, unmounting the addon puts the game mode back to the launch one (seen on a real server; from
+    /// a stock map it works). server.cfg sets it again in time (presets::write_server_files) and runs the right gamemode cfg.
+    /// Should a map load without that cfg all the same, wait until the players have finished loading (a second change
     /// while a client still loads drops it: NETWORK_DISCONNECT_CREATE_SERVER_FAILED), then set the mode and load again.
     async fn check_game_mode(&self, pid: u32, mark: u64, alias: &str, change: &str) {
         let want = format!("execing {}.cfg", mode_cfg(alias));
         let mut wrong: Option<String> = None;
-        let mut waited = 0;
+        let (mut waited, mut first) = (0, true);
         for _ in 0..360 {
             tokio::time::sleep(Duration::from_millis(500)).await;
-            let (seen, loading) = {
+            let (seen, right, loading) = {
                 let g = self.inner.lock().unwrap();
                 if g.run.as_ref().map(|r| r.pid) != Some(pid) {
                     return;
                 }
                 let lines: Vec<&str> = g.log.iter().filter(|l| l.id >= mark && l.kind == "server").map(|l| l.text.as_str()).collect();
                 let seen = lines.iter().find(|t| t.starts_with("execing gamemode_") && !t.contains("_server.cfg")).map(|t| t.trim_end().to_string());
-                (seen, clients_loading(&lines))
+                (seen, lines.iter().any(|t| t.trim_end() == want), clients_loading(&lines))
             };
             match (&seen, &wrong) {
-                (Some(t), _) if *t == want => return,
+                (Some(_), _) if right => return,
+                (Some(_), None) if first => first = false,   // the right one may be the next line
                 (Some(t), None) => {
                     self.push("manager", format!("The map loaded in the old game mode ({t}); loading it again as {alias} once the players are in"));
                     wrong = Some(t.clone());
@@ -2773,11 +2773,12 @@ impl ServerHub {
             all.extend(resets);
             all.retain(|(k, _)| !plan.cvars.iter().any(|(c, _)| c == k));
             plan.resets = all;
+            plan.map_alias = old.map_alias;   // the map that is on keeps its type
             if plan.game_alias != old.game_alias {
                 next_alias = Some(std::mem::replace(&mut plan.game_alias, old.game_alias));
             }
         }
-        crate::presets::write_server_files(&cfg.install_dir, &plan.game_alias, Some(&plan))?;
+        crate::presets::write_server_files(&cfg.install_dir, plan.alias(), Some(&plan))?;
         if let Some(r) = self.inner.lock().unwrap().run.as_mut() {
             let old = r.plan.as_ref().map(|p| p.playlist.clone()).unwrap_or_default();
             if old != plan.playlist {
@@ -2821,6 +2822,10 @@ impl ServerHub {
                     "matchEnd": ro.match_end,
                     "vote": ro.votes(),
                     "draft": ro.draft,
+                    // The map that is on plays as another game type than its entry says now: it has to load again.
+                    "stale": r.plan.as_ref().is_some_and(|p| {
+                        crate::presets::map_alias(&r.map, &ro.maps).as_deref().unwrap_or(r.next_alias.as_deref().unwrap_or(&p.game_alias)) != p.alias()
+                    }),
                 })
             }
         }
@@ -2892,23 +2897,28 @@ impl ServerHub {
             ro.vote_until = None;
             run.map = target.clone();
             run.map_loaded();
-            let alias = run.next_alias.take();
-            if let (Some(a), Some(p)) = (&alias, run.plan.as_mut()) {
-                p.game_alias = a.clone();
-            }
-            let mode = alias.and_then(|_| run.plan.clone());
+            let own = crate::presets::map_alias(&target, &run.rotation.maps);
+            let next = run.next_alias.take();
+            let mode = run.plan.as_mut().and_then(|p| {
+                let was = p.alias().to_string();
+                if let Some(a) = next {
+                    p.game_alias = a;
+                }
+                p.map_alias = own;
+                (p.alias() != was).then(|| p.clone())
+            });
             (target, label, mode, run.pid, mark)
         };
         self.push("manager", format!("Changing map to {label}"));
         if let Some(p) = &mode {
-            crate::presets::write_server_files(&self.cfg().install_dir, &p.game_alias, Some(p))?;
-            self.send_game_mode(&p.game_alias).await?;
+            crate::presets::write_server_files(&self.cfg().install_dir, p.alias(), Some(p))?;
+            self.send_game_mode(p.alias()).await?;
         }
         let change = changelevel(&target);
         self.command(&change).await?;
         if let Some(p) = mode {
             let hub = self.clone();
-            tokio::spawn(async move { hub.check_game_mode(pid, mark, &p.game_alias, &change).await });
+            tokio::spawn(async move { hub.check_game_mode(pid, mark, p.alias(), &change).await });
         }
         Ok(label)
     }
@@ -3195,7 +3205,7 @@ mod tests {
 
     #[test]
     fn an_edited_playlist_merges_into_the_running_queue() {
-        let pl = |names: &[&str], shuffle: bool| Playlist { maps: names.iter().map(|n| PlaylistMap { map: n.to_string(), title: String::new() }).collect(), shuffle, minutes: 10, ..Default::default() };
+        let pl = |names: &[&str], shuffle: bool| Playlist { maps: names.iter().map(|n| PlaylistMap { map: n.to_string(), title: String::new(), game_alias: None }).collect(), shuffle, minutes: 10, ..Default::default() };
         // The maps in the order they come up, from the current one (or the next, when the current one is not listed).
         let coming = |r: &Rotation, cur: &str| {
             let n = r.maps.len();

@@ -483,9 +483,17 @@ pub struct Plan {
     /// turned a reset sv_airaccelerate 12 back into Surf's 150): cs2m/resets.cfg, run from server.cfg, so the game
     /// mode's own cfg (gamemode_competitive.cfg: round time, freeze time) still wins over these console defaults.
     pub resets: Vec<(String, String)>,
+    /// The running map's own game type (map_alias), over the gamemode's `game_alias`.
+    #[serde(default)]
+    pub map_alias: Option<String>,
 }
 
 impl Plan {
+    /// The game type of the map that is on (or about to load).
+    pub fn alias(&self) -> &str {
+        self.map_alias.as_deref().unwrap_or(&self.game_alias)
+    }
+
     pub fn cfg(&self) -> String {
         let mut s = format!(
             "// Written by CS2//MGR for preset \"{}\" (gamemode {}). Change the preset in CS2//MGR; this file is replaced.\n",
@@ -677,6 +685,7 @@ pub fn plan(mode: &Mode, preset: &Preset) -> Result<Plan, String> {
         from_playlist: true,
         sharptimer,
         resets: Vec::new(),
+        map_alias: None,
     })
 }
 
@@ -946,6 +955,14 @@ pub struct PlaylistMap {
     /// Workshop title, for display.
     #[serde(default)]
     pub title: String,
+    /// A game type of its own (Inferno as a Wingman map in a competitive gamemode); None = the gamemode's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub game_alias: Option<String>,
+}
+
+/// The game type a map brings itself, out of a playlist: the one saved with it, and Rush for the maps made for that.
+pub fn map_alias(map: &str, maps: &[PlaylistMap]) -> Option<String> {
+    maps.iter().find(|m| m.map == map).and_then(|m| m.game_alias.clone()).or_else(|| map.starts_with("rush_").then(|| "rush".to_string()))
 }
 
 /// Maps the server goes through. With maps, the preset starts on the first (a random one with shuffle) instead of the
@@ -1180,7 +1197,10 @@ pub fn normalize_playlist(p: &Playlist) -> Result<Playlist, String> {
             return Err(format!("playlist: {map:?} is not a map name or Workshop ID"));
         }
         let title: String = m.title.chars().filter(|c| !c.is_control()).take(100).collect();
-        maps.push(PlaylistMap { map, title: title.trim().to_string() });
+        if m.game_alias.as_deref().is_some_and(|a| !GAME_ALIASES.contains(&a)) {
+            return Err(format!("playlist: {:?} is not a game type", m.game_alias));
+        }
+        maps.push(PlaylistMap { map, title: title.trim().to_string(), game_alias: m.game_alias.clone() });
     }
     let mut p = Playlist { maps, ..p.clone() };
     if p.draft {
@@ -1218,7 +1238,7 @@ pub fn new_id(name: &str, taken: &[String]) -> String {
 fn starts_on(pl: &mut Playlist, map: &str) {
     let e = match pl.maps.iter().position(|m| m.map == map) {
         Some(i) => pl.maps.remove(i),
-        None => PlaylistMap { map: map.to_string(), title: String::new() },
+        None => PlaylistMap { map: map.to_string(), title: String::new(), game_alias: None },
     };
     pl.maps.insert(0, e);
 }
@@ -1382,6 +1402,9 @@ pub(crate) fn write_atomic(path: &Path, text: &str) -> Result<(), String> {
 
 /// Writes cfg/cs2m/active.cfg (empty of settings when no preset is used, so an older preset's cvars do not linger)
 /// and cs2m/resets.cfg, and makes sure server.cfg execs both and gamemode_<alias>_server.cfg execs active.cfg.
+/// server.cfg also sets the game type: leaving a Workshop map puts the old one back while the next map loads, after
+/// any console command could, and server.cfg runs after that but before the map's entities spawn (seen on a real
+/// server: Inferno came up with its Wingman spawns). CS2 has picked the old type's cfg by then, so the right one is run here.
 pub fn write_server_files(install_dir: &Path, game_alias: &str, plan: Option<&Plan>) -> Result<(), String> {
     let cfg = install_dir.join("game/csgo/cfg");
     let body = match plan {
@@ -1398,8 +1421,13 @@ pub fn write_server_files(install_dir: &Path, game_alias: &str, plan: Option<&Pl
     for f in ["server.cfg".to_string(), format!("{}_server.cfg", mode_cfg(game_alias))] {
         let p = cfg.join(&f);
         let old = std::fs::read_to_string(&p).unwrap_or_default();
-        let line = if f == "server.cfg" { "exec cs2m/resets.cfg\nexec cs2m/active.cfg" } else { "exec cs2m/active.cfg" };
-        let new = upsert_block(&old, line);
+        let line = if f == "server.cfg" {
+            let ((t, m), c) = (game_type_mode(game_alias), mode_cfg(game_alias));
+            format!("game_type {t}\ngame_mode {m}\nexec cs2m/resets.cfg\nexec {c}.cfg\nexec {c}_server.cfg")
+        } else {
+            "exec cs2m/active.cfg".to_string()
+        };
+        let new = upsert_block(&old, &line);
         if new != old {
             write_atomic(&p, &new)?;
         }
@@ -1447,7 +1475,7 @@ pub fn find_map(query: &str, maps: &[PlaylistMap]) -> Result<usize, Vec<usize>> 
 mod find_map_tests {
     use super::*;
     fn m(map: &str, title: &str) -> PlaylistMap {
-        PlaylistMap { map: map.into(), title: title.into() }
+        PlaylistMap { map: map.into(), title: title.into(), game_alias: None }
     }
 
     #[test]
@@ -1513,7 +1541,7 @@ mod tests {
     }
     /// A gamemode on `mode` with maps and server settings.
     fn game(mode: &str, maps: &[&str], set: Value) -> Preset {
-        let maps = maps.iter().map(|m| PlaylistMap { map: m.to_string(), title: String::new() }).collect();
+        let maps = maps.iter().map(|m| PlaylistMap { map: m.to_string(), title: String::new(), game_alias: None }).collect();
         Preset { overrides: normalize_overrides(set.as_object().unwrap()).unwrap(), playlist: Playlist { maps, ..Default::default() }, ..preset(mode, json!({})) }
     }
 
@@ -1536,7 +1564,7 @@ mod tests {
         let modes: Vec<Mode> = BUILTIN.iter().map(|(_, t)| parse_mode(t, "builtin", None).unwrap()).collect();
         let mut list = vec![
             Preset { id: "ph".into(), name: "Prophunt".into(), mode: "prophunt".into(), ..Default::default() },
-            Preset { playlist: Playlist { maps: vec![PlaylistMap { map: "3070321829".into(), title: "surf_beginner".into() }], ..Default::default() }, id: "surf".into(), name: "Surf".into(), mode: "surf".into(), ..Default::default() },
+            Preset { playlist: Playlist { maps: vec![PlaylistMap { map: "3070321829".into(), title: "surf_beginner".into(), game_alias: None }], ..Default::default() }, id: "surf".into(), name: "Surf".into(), mode: "surf".into(), ..Default::default() },
         ];
         assert!(tidy_all(&mut list, &modes));
         assert_eq!(list[0].playlist.maps.len(), 5, "Prophunt's own list is the rules' five maps");
@@ -1545,7 +1573,7 @@ mod tests {
         // A map saved in the old map setting goes to the front of the list, once.
         let maps = |p: &Preset| p.playlist.maps.iter().map(|m| m.map.clone()).collect::<Vec<_>>();
         let mut old = vec![preset("practice", json!({ "map": "de_nuke" })), preset("practice", json!({ "map": "de_nuke" })), preset("competitive", json!({}))];
-        old[1].playlist.maps = ["de_mirage", "de_nuke"].map(|m| PlaylistMap { map: m.into(), title: "".into() }).to_vec();
+        old[1].playlist.maps = ["de_mirage", "de_nuke"].map(|m| PlaylistMap { map: m.into(), title: "".into(), game_alias: None }).to_vec();
         assert!(tidy_all(&mut old, &modes));
         assert_eq!((maps(&old[0]), maps(&old[1]), maps(&old[2])), (vec!["de_nuke".into()], vec!["de_nuke".into(), "de_mirage".into()], vec!["de_dust2".into()]));
         assert!(old[0].values.is_empty());
@@ -1657,7 +1685,7 @@ mod tests {
         let c = plan_changes(&m, &was, &bigger);
         assert!(c.console.contains(&"cs2m_team_size \"2\"".to_string()) && c.live == ["playlist"], "{c:?}");
         // Three maps are too few; a draft sets the rest itself.
-        let maps = |n: usize| (0..n).map(|i| PlaylistMap { map: format!("aim_{i}"), title: String::new() }).collect::<Vec<_>>();
+        let maps = |n: usize| (0..n).map(|i| PlaylistMap { map: format!("aim_{i}"), title: String::new(), game_alias: None }).collect::<Vec<_>>();
         let pl = |n| normalize_playlist(&Playlist { maps: maps(n), draft: true, minutes: 30, ..Default::default() });
         assert!(pl(3).unwrap_err().contains("at least 4"));
         assert!(normalize_playlist(&Playlist { maps: maps(5), draft: true, best_of: 5, ..Default::default() }).unwrap_err().contains("at least 6"));
@@ -1894,17 +1922,17 @@ mp_ignore_round_win_conditions \"1\"\nmp_roundtime \"60\"\nmp_roundtime_defuse \
         let m = mode("surf");
         let mut p = preset("surf", json!({}));
         assert!(plan(&m, &p).is_err(), "surf needs a map");
-        p.playlist = Playlist { maps: vec![PlaylistMap { map: "3070321829".into(), title: "surf_beginner".into() }, PlaylistMap { map: "de_dust2".into(), title: "".into() }], minutes: 20, ..Default::default() };
+        p.playlist = Playlist { maps: vec![PlaylistMap { map: "3070321829".into(), title: "surf_beginner".into(), game_alias: None }, PlaylistMap { map: "de_dust2".into(), title: "".into(), game_alias: None }], minutes: 20, ..Default::default() };
         let pl = plan(&m, &p).unwrap();
         assert_eq!((pl.map.as_str(), pl.playlist.maps.len(), pl.playlist.minutes, pl.from_playlist), ("3070321829", 2, 20, true));
         assert_eq!(plan(&mode("practice"), &preset("practice", json!({}))).unwrap().map, "de_dust2", "no maps: the starting point's own");
-        assert!(normalize_playlist(&Playlist { maps: vec![PlaylistMap { map: "bad map".into(), title: "".into() }], ..Default::default() }).is_err());
+        assert!(normalize_playlist(&Playlist { maps: vec![PlaylistMap { map: "bad map".into(), title: "".into(), game_alias: None }], ..Default::default() }).is_err());
 
         let old = game("practice", &["de_dust2", "de_mirage"], json!({}));
         let mut new = old.clone();
         new.overrides.insert("sv_gravity".into(), json!(400));
         new.commands = vec!["bot_kick".into()];
-        new.playlist.maps.push(PlaylistMap { map: "de_nuke".into(), title: "".into() });
+        new.playlist.maps.push(PlaylistMap { map: "de_nuke".into(), title: "".into(), game_alias: None });
         let c = preset_changes(&mode("practice"), &old, &new);
         assert_eq!(c.live, ["sv_gravity", "commands", "playlist"]);
         assert_eq!(c.console, ["sv_gravity \"400\"", "bot_kick"]);
