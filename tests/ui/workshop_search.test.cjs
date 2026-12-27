@@ -95,9 +95,10 @@ const freePort = () => new Promise(r => { const s = http.createServer().listen(0
     const n0 = $("pllist").children.length;
     res()[0].querySelector("button").click();
     ok($("pllist").children.length === n0 + 1 && /kz_test_1_1/.test($("pllist").textContent), "Add puts the map on the playlist");
-    ok(!$("psave").disabled && res()[0].querySelector("button").textContent === "Added", "the gamemode has unsaved changes and the card says Added");
+    ok(!$("psave").disabled && res()[0].querySelector("button").textContent === "Remove", "the gamemode has unsaved changes and the button is Remove now");
     res()[0].querySelector("button").click();
-    ok($("pllist").children.length === n0 + 1, "adding it again does nothing");
+    ok($("pllist").children.length === n0 && !/kz_test_1_1/.test($("pllist").textContent) && res()[0].querySelector("button").textContent === "Add", "Remove takes it off the list again, and only that one");
+    res()[0].querySelector("button").click(); ok($("pllist").children.length === n0 + 1, "and it can be added again");
     ok($("wsres").lastElementChild === $("wsmore") && /3 of \d/.test($("wsmore").textContent), "Show more is the last item of the list, with how many are shown: " + $("wsmore").textContent);
     [...$("wsmore").querySelectorAll("button")].find(b => b.textContent === "Show more").click();
     await until(() => res().length === 6, 4000, "page 2");

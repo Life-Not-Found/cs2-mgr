@@ -3433,7 +3433,7 @@ $("wsq").oninput = () => { if (wsAuthor) { wsAuthor = null; $("wsauth").hidden =
 wsBy("map");
 function markWs(d) {
   const have = wsTarget && wsTarget.list().some(e => e.map === d.dataset.map), a = d.querySelector("button");
-  d.classList.toggle("on", !!have); a.textContent = have ? "Added" : "Add"; a.setAttribute("aria-pressed", String(!!have));
+  d.classList.toggle("on", !!have); a.textContent = have ? "Remove" : "Add"; a.setAttribute("aria-label", `${a.textContent} ${d.querySelector("b").textContent}`);
 }
 function wsCard(it) {
   const d = document.createElement("div"); d.className = "it"; d.dataset.map = it.map;
@@ -3441,10 +3441,11 @@ function wsCard(it) {
   d.title = it.desc || "";
   const by = d.querySelector(".by a"); if (by) by.onclick = e => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); showAuthor({ id: it.authorId, name: it.author }); };
   const r = document.createElement("div"), a = btn("Add", false, () => {
-    if (!wsTarget || wsTarget.list().some(e => e.map === it.map)) return;
-    wsTarget.list().push({ map: it.map, title: it.title }); markWs(d); wsTarget.added();
+    if (!wsTarget) return;
+    const maps = wsTarget.list(), at = maps.findIndex(e => e.map === it.map);
+    at < 0 ? maps.push({ map: it.map, title: it.title }) : maps.splice(at, 1);
+    $("wsres").querySelectorAll(".it").forEach(markWs); wsTarget.added();
   }), l = document.createElement("a");
-  a.setAttribute("aria-label", "Add " + (it.title || it.map));
   l.href = "https://steamcommunity.com/sharedfiles/filedetails/?id=" + encodeURIComponent(it.map); l.target = "_blank"; l.rel = "noopener"; l.textContent = "Page";
   r.className = "row"; r.append(a, l); d.append(r); markWs(d);
   return d;
