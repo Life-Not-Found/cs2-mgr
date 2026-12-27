@@ -144,6 +144,14 @@ const freePort = () => new Promise(r => { const s = http.createServer().listen(0
     ok($("wsby").value === "map" && $("wsauth").hidden && $("wssort").value === "relevance", "a quick pick goes back to maps");
 
     pick("wsrow", "8"); ok($("wsres").style.gridTemplateColumns .startsWith("repeat(8,") && w.localStorage.getItem("cs2m-wsrow") === "8", "eight maps a row, and it is remembered");
+    // whole rows: the last one is filled from the next page, what is left of that waits for Show more
+    const seen = () => [...res()].filter(d => !d.hidden).length, more = () => $("wsmore").querySelector("button");
+    pick("wsrow", "4"); await until(() => seen() === 4, 4000, "a full row of 4");
+    ok(last().get("p") === "2" && res().length === 6 && /4 of 6 shown/.test($("wsmore").textContent) && /Showing 4\.$/.test($("wsnote").textContent), "3 maps and 4 a row: one more comes from the next page: " + $("wsmore").textContent);
+    const n1 = asked.length; pick("wsrow", "2"); await sleep(200); ok(seen() === 4 && asked.length === n1, "2 a row: two whole rows, nothing asked for again");
+    pick("wsrow", "3"); await sleep(200); ok(seen() === 3, "3 a row: the 3 there were");
+    more().click(); await until(() => seen() === 6, 4000, "the rest of the loaded page"); ok(!more() && asked.length === n1, "Show more shows what was held back, and is gone after the last map");
+    $("wsgo").click(); await until(() => asked.length === n1 + 1 && seen() === 3, 4000, "searched again"); ok(!!more(), "a new search begins with whole rows again, without a second page when the first fits");
     pick("wsrow", ""); ok(!$("wsres").style.gridTemplateColumns, "Auto fits as many as there is room for");
 
     $("wsq").value = "nothing"; $("wsgo").click();

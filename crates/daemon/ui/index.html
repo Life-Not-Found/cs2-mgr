@@ -169,7 +169,7 @@ div.mthumb.stock{background:url(maps.jpg) 0 0/700% 300%}
 .chips{gap:4px}.chips button{padding:2px 10px;font:12px var(--mono)}#wsgo{display:inline-flex;align-items:center;gap:6px}
 .wsres .it{border:1px solid var(--line);display:flex;flex-direction:column;gap:3px;padding:4px;font-size:12px;min-width:0}
 .wsres .it img{width:100%;aspect-ratio:16/9;object-fit:cover;background:var(--line)}.wsres .it b,.wsres .it .by{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.wsres .it .row{gap:4px}.wsres .it button{padding:1px 6px;flex:1}.wsres .it.on{border-color:var(--acc)}.sub{border:1px dashed var(--line);border-radius:0;padding:8px;display:flex;flex-direction:column;gap:6px}
+.wsres .it[hidden]{display:none}#wsmore{grid-column:1/-1}.wsres .it .row{gap:4px}.wsres .it button{padding:1px 6px;flex:1}.wsres .it.on{border-color:var(--acc)}.sub{border:1px dashed var(--line);border-radius:0;padding:8px;display:flex;flex-direction:column;gap:6px}
 
 .field{min-width:0;border-bottom:1px solid var(--line)}.field label{display:flex;flex-direction:row;align-items:center;height:100%;gap:12px;min-height:42px;padding:4px 0;box-sizing:border-box;cursor:pointer}
 .fh{display:flex;align-items:center;flex-wrap:wrap;color:var(--mute);font-size:12px}.field .fh{display:block;flex:1;min-width:0;color:var(--ink);font-size:14px;line-height:1.3}.fh small{color:var(--mute);font-size:12px}.field .q{opacity:0}.field:hover .q,.field .q:focus-visible{opacity:1}@media(hover:none){.field .q{opacity:1}}
@@ -3386,13 +3386,13 @@ function renderPlaylist() {
 }
 mapUi("pl", "pllist", "plws", () => draft ? draft.playlist : { maps: [] }, () => { dirty(); renderPlaylist(); }, () => curPreset() ? curPreset().name + "'s maps" : "");
 /* Workshop browser: one panel for both playlists. Add puts a map at the end of the list it was opened for. */
-let wsTarget = null, wsPage = 1, wsBusy = false, wsAgain = false;
+let wsTarget = null, wsPage = 1, wsBusy = false, wsAgain = false, wsRefit = false, wsFind = null;   // wsFind: the search on the screen
 const WS_CHIPS = ["surf", "kz", "bhop", "aim", "1v1", "prefire", "retake", "awp", "hns", "deathrun", "minigame"];
-$("wschips").append(Object.assign(document.createElement("span"), { className: "mute small", textContent: "Quick:" }), ...WS_CHIPS.map(c => btn(c, false, () => { wsBy("map"); $("wsq").value = c; wsRun(1); })));
+$("wschips").append(Object.assign(document.createElement("span"), { className: "mute small", textContent: "Quick:" }), ...WS_CHIPS.map(c => btn(c, false, () => { wsBy("map"); $("wsq").value = c; wsRun(); })));
 function openWs(list, added, label) {
   wsTarget = { list, added }; $("wsfor").textContent = label ? "Adding to " + label : "";
   $("wsdlg").hidden = false; $("wsq").focus(); wsSortUi();
-  if (!$("wsres").querySelector(".it")) wsRun(1); else $("wsres").querySelectorAll(".it").forEach(markWs);
+  if (!$("wsres").querySelector(".it")) wsRun(); else $("wsres").querySelectorAll(".it").forEach(markWs);
 }
 const closeWs = () => { $("wsdlg").hidden = true; wsTarget = null; };
 $("wsclose").onclick = closeWs;
@@ -3414,14 +3414,14 @@ function wsBy(by) {
 function drawAuthors(list) {
   $("wsauth").hidden = false;
   $("wsauth").replaceChildren(Object.assign(document.createElement("span"), { className: "mute small", textContent: list.length > 1 ? "Authors:" : "Author:" }), ...list.map(a => {
-    const b = btn(a.name + (a.maps ? ` (${a.maps})` : ""), false, () => { wsAuthor = a; drawAuthors(list); wsRun(1); });
+    const b = btn(a.name + (a.maps ? ` (${a.maps})` : ""), false, () => { wsAuthor = a; drawAuthors(list); wsRun(); });
     b.setAttribute("aria-pressed", String(a.id === wsAuthor.id)); return b;
   }), Object.assign(document.createElement("a"), { className: "small", href: `https://steamcommunity.com/profiles/${encodeURIComponent(wsAuthor.id)}/myworkshopfiles/?appid=730`, target: "_blank", rel: "noopener", textContent: "On Steam" }));
 }
-function showAuthor(a) { wsBy("author"); wsAuthor = a; $("wsq").value = a.name; drawAuthors([a]); wsRun(1); }
+function showAuthor(a) { wsBy("author"); wsAuthor = a; $("wsq").value = a.name; drawAuthors([a]); wsRun(); }
 $("wsby").onchange = () => {
   const by = $("wsby").value; wsBy(by); $("wsq").focus();
-  if (by === "map") wsRun(1); else { $("wsq").select(); $("wsnote").textContent = "Type a name and press Enter."; }
+  if (by === "map") wsRun(); else { $("wsq").select(); $("wsnote").textContent = "Type a name and press Enter."; }
 };
 function wsRow() {
   const n = +$("wsrow").value;
@@ -3429,13 +3429,13 @@ function wsRow() {
   $("wsdlg").firstElementChild.style.width = n * 180 > 1150 ? `min(${n * 180}px,100%)` : "";
 }
 $("wsrow").value = localStorage.getItem("cs2m-wsrow") || ""; if ($("wsrow").selectedIndex < 0) $("wsrow").value = "";
-$("wsrow").onchange = () => { localStorage.setItem("cs2m-wsrow", $("wsrow").value); wsRow(); };
+$("wsrow").onchange = () => { localStorage.setItem("cs2m-wsrow", $("wsrow").value); wsRow(); wsRows(); };
 wsRow();
 const wsSort = () => $("wssort").value === "relevance" && !$("wsq").value.trim() ? "trend" : $("wssort").value;
 function wsSortUi() { $("wsdaysl").hidden = wsSort() !== "trend"; }
-$("wssort").onchange = $("wsdays").onchange = $("wstag").onchange = () => { wsSortUi(); wsRun(1); };
-$("wsgo").onclick = () => wsRun(1);
-$("wsq").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); wsRun(1); } };
+$("wssort").onchange = $("wsdays").onchange = $("wstag").onchange = () => { wsSortUi(); wsRun(); };
+$("wsgo").onclick = () => wsRun();
+$("wsq").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); wsRun(); } };
 $("wsq").oninput = () => { if (wsAuthor) { wsAuthor = null; $("wsauth").hidden = true; } wsSortUi(); };
 wsBy("map");
 function markWs(d) {
@@ -3457,11 +3457,11 @@ function wsCard(it) {
   r.className = "row"; r.append(a, l); d.append(r); markWs(d);
   return d;
 }
-async function wsRun(p) {
-  if (wsBusy) { if (p === 1) wsAgain = true; return; }   // asked for something else meanwhile: that comes right after
+async function wsRun() {
+  if (wsBusy) { wsAgain = true; return; }   // asked for something else meanwhile: that comes right after
   wsBusy = true; $("wsnote").textContent = "Searching…"; wsSortUi();
   const q = $("wsq").value.trim(), author = $("wsby").value === "author", res = $("wsres"), tag = $("wstag").value;
-  const none = text => { res.replaceChildren($("wsmore")); $("wsmore").replaceChildren(); $("wsnote").textContent = text; };
+  const none = text => { res.replaceChildren($("wsmore")); $("wsmore").replaceChildren(); $("wsnote").textContent = text; wsFind = null; };
   try {
     let who = wsAuthor;
     if (author && !who) {
@@ -3471,21 +3471,60 @@ async function wsRun(p) {
       else { $("wsauth").hidden = true; none(q ? `Found nobody called “${q}” who made CS2 maps. A link to their Steam profile works too.` : "Type a name and press Enter."); }
     }
     if (!author || who) {
-      const j = await srvCall("GET", `/api/workshop/search?${author ? "author=" + encodeURIComponent(who.id) : "q=" + encodeURIComponent(q)}&page=${p}&sort=${wsSort()}&days=${$("wsdays").value}&tag=${encodeURIComponent(tag)}`);
-      if (wsAgain) throw 0;
-      wsPage = j.page || p;
-      if (p === 1) { res.replaceChildren($("wsmore")); res.scrollTop = 0; res.dataset.filtered = ""; }
-      if (j.filtered) res.dataset.filtered = "1";
-      $("wsmore").before(...j.items.map(wsCard));
-      const shown = res.querySelectorAll(".it").length, total = (+j.total || 0).toLocaleString(), in_ = tag ? ", " + $("wstag").selectedOptions[0].textContent : "";
-      const loose = res.dataset.filtered === "1";   // maps Steam counted were left out, so its total says nothing
-      $("wsnote").textContent = !+j.total ? "No CS2 maps found." : (author ? `${total} CS2 map${total === "1" ? "" : "s"} by ${who.name}` : loose ? `CS2 maps with “${q}” in the name` : `${total} CS2 maps${q ? ` with “${q}” in the name` : ""}`) + `${in_}. Showing ${shown}.`;
-      $("wsmore").replaceChildren(...(wsPage < (j.pages || 1) ? [btn("Show more", false, e => { if (wsBusy) return; e.currentTarget.textContent = "Loading…"; e.currentTarget.disabled = true; wsRun(wsPage + 1); }),
-        Object.assign(document.createElement("span"), { className: "mute small", textContent: loose ? `${shown} shown` : `${shown.toLocaleString()} of ${total} shown` })] : []));
+      wsFind = { query: `${author ? "author=" + encodeURIComponent(who.id) : "q=" + encodeURIComponent(q)}&sort=${wsSort()}&days=${$("wsdays").value}&tag=${encodeURIComponent(tag)}`,
+        q, by: author ? who.name : "", in_: tag ? ", " + $("wstag").selectedOptions[0].textContent : "", total: 0, loose: false, more: false, goal: 0 };
+      await wsPageIn(1);
+      await wsFill();
     }
-  } catch (e) { if (!wsAgain) $("wsnote").textContent = "Search failed: " + e.message; const b = $("wsmore").querySelector("button"); if (b) { b.textContent = "Show more"; b.disabled = false; } }
-  wsBusy = false; if (wsAgain) { wsAgain = false; wsRun(1); }
+  } catch (e) { wsFailed(e); }
+  wsDone();
 }
+function wsFailed(e) { if (!wsAgain) $("wsnote").textContent = "Search failed: " + e.message; const b = $("wsmore").querySelector("button"); if (b) { b.textContent = "Show more"; b.disabled = false; } }
+function wsDone() { wsBusy = false; if (wsAgain) { wsAgain = false; wsRun(); } else if (wsRefit) { wsRefit = false; wsRows(); } }
+/* One page of the search into the list. All of it is asked for; wsFill then sees to whole rows. */
+async function wsPageIn(p) {
+  const f = wsFind, res = $("wsres"), j = await srvCall("GET", `/api/workshop/search?${f.query}&page=${p}`);
+  if (wsAgain) throw 0;
+  wsPage = j.page || p; f.total = +j.total || 0; f.more = wsPage < (j.pages || 1); if (j.filtered) f.loose = true;   // maps Steam counted were left out, so its total says nothing
+  if (p === 1) { res.replaceChildren($("wsmore")); res.scrollTop = 0; }
+  $("wsmore").before(...j.items.map(wsCard));
+}
+const wsCols = () => +$("wsrow").value || (getComputedStyle($("wsres")).gridTemplateColumns || "").split(" ").filter(c => /^[\d.]+px$/.test(c)).length || 1;
+/* Shows what was asked for (goal: everything loaded so far) and the maps that make its last row whole, from the next page if
+   need be. What is left of that page waits, hidden, for Show more. */
+async function wsFill() {
+  const f = wsFind, all = () => [...$("wsres").querySelectorAll(".it")];
+  f.goal = f.goal || all().length;
+  const want = () => Math.ceil(f.goal / wsCols()) * wsCols();
+  wsShow(Math.min(all().length, want()));
+  for (let n = 0; n < 3 && f.more && all().length < want(); n++) { await wsPageIn(wsPage + 1); wsShow(Math.min(all().length, want())); }
+  const have = all().length;   // still not enough maps with that name, and more pages: whole rows only
+  if (f.more && have < want()) wsShow(have - have % wsCols() || have);
+}
+function wsShow(shown) {
+  const f = wsFind, l = [...$("wsres").querySelectorAll(".it")], total = f.total.toLocaleString();
+  l.forEach((d, i) => { d.hidden = i >= shown; });
+  $("wsnote").textContent = !f.total ? "No CS2 maps found." : (f.by ? `${total} CS2 map${total === "1" ? "" : "s"} by ${f.by}` : f.loose ? `CS2 maps with “${f.q}” in the name` : `${total} CS2 maps${f.q ? ` with “${f.q}” in the name` : ""}`) + `${f.in_}. Showing ${shown}.`;
+  $("wsmore").replaceChildren(...(f.more || l.length > shown ? [btn("Show more", false, wsNext),
+    Object.assign(document.createElement("span"), { className: "mute small", textContent: f.loose ? `${shown} shown` : `${shown.toLocaleString()} of ${total} shown` })] : []));
+}
+async function wsNext() {
+  if (wsBusy) return;
+  wsBusy = true; const b = $("wsmore").querySelector("button"); b.textContent = "Loading…"; b.disabled = true;
+  try {
+    if (wsFind.more && $("wsres").querySelectorAll(".it[hidden]").length < 15) await wsPageIn(wsPage + 1);
+    wsFind.goal = 0; await wsFill();
+  } catch (e) { wsFailed(e); }
+  wsDone();
+}
+/* More or fewer maps a row now (Per row, or the window's width): whole rows again. */
+async function wsRows() {
+  if (!wsFind || $("wsdlg").hidden || !$("wsres").querySelector(".it")) return;
+  if (wsBusy) { wsRefit = true; return; }
+  wsBusy = true; try { await wsFill(); } catch (e) { wsFailed(e); } wsDone();
+}
+let wsColsWere = 0;
+new ResizeObserver(() => { const n = wsCols(); if (n !== wsColsWere) { wsColsWere = n; wsRows(); } }).observe($("wsres"));
 
 $("pcmds").oninput = () => { draft.commands = $("pcmds").value; dirty(); };
 
