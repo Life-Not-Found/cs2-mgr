@@ -9,8 +9,9 @@ class ES { constructor() {} addEventListener() {} close() {} }
 
 const asked = [];
 const page = (q, p) => {
-  const results = q === "nothing" ? [] : [1, 2, 3].map(i => ({ publishedfileid: String(3121168339 + i + (p - 1) * 10), consumer_appid: 730, title: `kz_test_${p}_${i}`, preview_url: "", short_description: "a climb", subscriptions: 1000 * i }));
-  const inner = { queries: [{ state: { data: { total_count: q === "nothing" ? 0 : 6, current_page: p, total_pages: 2, results } } }] };
+  const results = q === "nothing" ? [] : [1, 2, 3].map(i => ({ publishedfileid: String(3121168339 + i + (p - 1) * 10), consumer_appid: 730, title: `kz_test_${p}_${i}`, preview_url: "", short_description: "a climb", subscriptions: 1000 * i, creator: String(100 + i) }));
+  const inner = { queries: [{ state: { data: { total_count: q === "nothing" ? 0 : 6, current_page: p, total_pages: 2, results,
+    creator_player_link_details: [{ public_data: { steamid: "101", persona_name: "Map <b>Maker" } }, { public_data: { steamid: "102", persona_name: "Other" } }] } } }] };
   return `<html><script type="application/json" id="valve-ssr-data" nonce="n">${JSON.stringify({ route: "/workshop/browse", loaderData: [JSON.stringify(inner)] })}</script></html>`;
 };
 const fake = http.createServer((req, res) => {
@@ -55,6 +56,9 @@ const freePort = () => new Promise(r => { const s = http.createServer().listen(0
     ok($("plws").textContent.includes("Browse the Workshop"), "the playlist has a Browse the Workshop button");
     $("plws").click();
     await until(() => res().length === 3, 4000, "trending results");
+    const by = [...res()].map(d => d.querySelector(".by")), link = by[0] && by[0].querySelector("a");
+    ok(by[0] && by[0].textContent === "by Map <b>Maker" && by[1].textContent === "by Other" && !by[2], "each map says who made it, when Steam names them");
+    ok(link.href === "https://steamcommunity.com/profiles/101/myworkshopfiles/?appid=730" && link.target === "_blank", "the name leads to their other CS2 items");
     ok(!$("wsdlg").hidden && $("wsfor").textContent.includes("KZ"), "it opens the Workshop panel for this gamemode's maps");
     ok(last().get("browsesort") === "trend" && last().get("days") === "90" && !$("wsdaysl").hidden, "with an empty search it shows maps trending over 3 months");
     $("wsq").value = "kz"; $("wsq").dispatchEvent(new w.KeyboardEvent("keydown", { key: "Enter", bubbles: true }));

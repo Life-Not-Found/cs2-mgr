@@ -168,7 +168,7 @@ div.mthumb.stock{background:url(maps.jpg) 0 0/700% 300%}
 .mbox{background:var(--solid);border:1px solid var(--acc);width:min(1150px,100%);max-height:calc(100vh - 72px);display:flex;flex-direction:column;gap:8px;padding:12px 14px;box-sizing:border-box}.mbox .wsres{flex:1;overflow:auto;min-height:120px;align-content:start}
 .chips{gap:4px}.chips button{padding:2px 10px;font:12px var(--mono)}#wsgo{display:inline-flex;align-items:center;gap:6px}
 .wsres .it{border:1px solid var(--line);display:flex;flex-direction:column;gap:3px;padding:4px;font-size:12px;min-width:0}
-.wsres .it img{width:100%;aspect-ratio:16/9;object-fit:cover;background:var(--line)}.wsres .it b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wsres .it img{width:100%;aspect-ratio:16/9;object-fit:cover;background:var(--line)}.wsres .it b,.wsres .it .by{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .wsres .it .row{gap:4px}.wsres .it button{padding:1px 6px;flex:1}.wsres .it.on{border-color:var(--acc)}.sub{border:1px dashed var(--line);border-radius:0;padding:8px;display:flex;flex-direction:column;gap:6px}
 
 .field{min-width:0;border-bottom:1px solid var(--line)}.field label{display:flex;flex-direction:row;align-items:center;height:100%;gap:12px;min-height:42px;padding:4px 0;box-sizing:border-box;cursor:pointer}
@@ -3386,7 +3386,7 @@ function markWs(d) {
 }
 function wsCard(it) {
   const d = document.createElement("div"); d.className = "it"; d.dataset.map = it.map;
-  d.innerHTML = `${it.preview ? `<img loading="lazy" alt="" src="${esc(it.preview)}">` : ""}<b title="${esc(it.title)}">${esc(it.title || it.map)}</b><span class="mute">${(it.subs || 0).toLocaleString()} subscribers${it.updated ? " · " + new Date(it.updated * 1000).toLocaleDateString() : ""}</span>`;
+  d.innerHTML = `${it.preview ? `<img loading="lazy" alt="" src="${esc(it.preview)}">` : ""}<b title="${esc(it.title)}">${esc(it.title || it.map)}</b>${it.author ? `<span class="mute by">by <a href="https://steamcommunity.com/profiles/${encodeURIComponent(it.authorId)}/myworkshopfiles/?appid=730" target="_blank" rel="noopener" title="${esc(it.author)}: all their CS2 Workshop items">${esc(it.author)}</a></span>` : ""}<span class="mute">${(it.subs || 0).toLocaleString()} subscribers${it.updated ? " · " + new Date(it.updated * 1000).toLocaleDateString() : ""}</span>`;
   d.title = it.desc || "";
   const r = document.createElement("div"), a = btn("Add", false, () => {
     if (!wsTarget || wsTarget.list().some(e => e.map === it.map)) return;

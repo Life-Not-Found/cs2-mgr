@@ -181,7 +181,7 @@ const COMMUNITY: &str = "https://steamcommunity.com";
 /// Only items tagged both Cs2 and Map (CS:GO-era maps do not load in CS2). CS2M_STEAM_COMMUNITY replaces the site (tests).
 /// `sort`: relevance (text only), trend (with `days`: 1 to 365, or -1 all time), popular, new, updated. `tag`: one of
 /// the Workshop's game mode tags for CS2 maps (checked 2026-12-18: Classic, Deathmatch, Wingman, Armsrace, Custom).
-/// `{ items: [{map, title, preview, subs, desc, updated}], total, page, pages }`.
+/// `{ items: [{map, title, author, authorId, preview, subs, desc, updated}], total, page, pages }`.
 pub const TAGS: [&str; 5] = ["Classic", "Deathmatch", "Wingman", "Armsrace", "Custom"];
 
 pub fn search(text: &str, page: u32, sort: &str, days: i32, tag: &str) -> Result<Value, String> {
@@ -233,12 +233,24 @@ fn find_results(v: &Value, depth: u32) -> Option<Value> {
         Value::Object(o) => {
             if let (Some(Value::Array(rs)), Some(total)) = (o.get("results"), o.get("total_count")) {
                 if rs.iter().all(|r| r.get("publishedfileid").is_some()) {
+                    let authors: std::collections::HashMap<&str, String> = o
+                        .get("creator_player_link_details")
+                        .and_then(Value::as_array)
+                        .into_iter()
+                        .flatten()
+                        .filter_map(|p| {
+                            let p = &p["public_data"];
+                            Some((p["steamid"].as_str()?, p["persona_name"].as_str()?.chars().filter(|c| !c.is_control()).take(64).collect()))
+                        })
+                        .collect();
                     let items: Vec<Value> = rs
                         .iter()
                         .filter(|r| r.get("consumer_appid").and_then(Value::as_u64).map_or(true, |a| a == CS2_APP))
                         .map(|r| {
                             let s = |k: &str| r.get(k).and_then(Value::as_str).unwrap_or("").to_string();
+                            let by = s("creator");
                             json!({
+                                "author": authors.get(by.as_str()), "authorId": by,
                                 "map": s("publishedfileid"), "title": s("title"), "preview": s("preview_url"),
                                 "desc": s("short_description").chars().take(240).collect::<String>(),
                                 "subs": r.get("subscriptions").and_then(Value::as_u64).unwrap_or(0),
@@ -263,8 +275,9 @@ mod tests {
 
     #[test]
     fn reads_the_browse_page() {
-        let inner = json!({ "queries": [{ "state": { "data": { "total_count": 889, "current_page": 1, "total_pages": 30, "results": [
-            { "publishedfileid": "3121168339", "consumer_appid": 730, "title": "kz_grotto", "preview_url": "https://x/p.jpg", "short_description": "KZ but in a GROTTO!", "subscriptions": 325258, "time_updated": 1767744736 },
+        let inner = json!({ "queries": [{ "state": { "data": { "total_count": 889, "current_page": 1, "total_pages": 30,
+            "creator_player_link_details": [{ "public_data": { "steamid": "100", "persona_name": "Some Mapper" } }], "results": [
+            { "publishedfileid": "3121168339", "creator": "100", "consumer_appid": 730, "title": "kz_grotto", "preview_url": "https://x/p.jpg", "short_description": "KZ but in a GROTTO!", "subscriptions": 325258, "time_updated": 1767744736 },
             { "publishedfileid": "1", "consumer_appid": 440, "title": "other game" } ] } } }] });
         let page = format!("<html><script type=\"application/json\" id=\"valve-ssr-data\" nonce=\"x\">{}</script>", json!({ "route": "/workshop/browse", "loaderData": [inner.to_string()] }));
         let r = parse_browse(&page).unwrap();
@@ -272,6 +285,7 @@ mod tests {
         assert_eq!(r["items"].as_array().unwrap().len(), 1);
         assert_eq!(r["items"][0]["map"], "3121168339");
         assert_eq!(r["items"][0]["subs"], 325258);
+        assert_eq!((&r["items"][0]["author"], &r["items"][0]["authorId"]), (&json!("Some Mapper"), &json!("100")));
         assert!(parse_browse("<html>nothing</html>").is_none());
     }
 
