@@ -473,8 +473,7 @@ public partial class CaptureThrowsPlugin
     if (!warmup && _rules!.FreezePeriod)
     {
       _rules.RoundStartTime = Server.CurrentTime + HoldSeconds;   // the freeze ends then, and the clock counts to it
-      if (Utilities.FindAllEntitiesByDesignerName<CCSGameRulesProxy>("cs_gamerules").FirstOrDefault() is { } proxy)
-        Utilities.SetStateChanged(proxy, "CCSGameRulesProxy", "m_pGameRules");
+      RulesChanged();
       return;
     }
     if (Ms < _holdAgain) return;

@@ -24,6 +24,7 @@ public partial class CaptureThrowsPlugin
         // the map is still loading breaks CounterStrikeSharp's entity access until the server restarts).
         RegisterListener<Listeners.OnMapStart>(_ => { _rules = null; _warmupEndedAt = -10; });
         RegisterEventHandler<EventRoundStart>((_, _) => { _rules = null; return HookResult.Continue; });
+        RegisterEventHandler<EventRoundEnd>((_, _) => { NoRestartNotice(); return HookResult.Continue; });
     }
 
     /// <summary>Every tick.</summary>
@@ -43,6 +44,25 @@ public partial class CaptureThrowsPlugin
         var shown = _players.Values.Any(s => s.Train != null) || _areaFor != null || VersusShown;
         if (!shown || !Rules()) return;
         if (!_rules!.WarmupPeriod) _rules.GameRestart = _rules.RestartRoundTime < Server.CurrentTime;
+    }
+
+    /// <summary>
+    /// That fix leaves "restart pending" on until the tick after a round has ended (SharpTimer has it on in every gamemode),
+    /// and with the time of the next round set the players read "Match restarting in 3...". Off before they are sent it; a
+    /// real restart (mp_restartgame) keeps its notice.
+    /// </summary>
+    private void NoRestartNotice()
+    {
+        if (!Rules() || !_rules!.GameRestart || _rules.CompleteReset) return;
+        _rules.GameRestart = false;
+        RulesChanged();
+    }
+
+    /// <summary>Has the game send its rules to the players.</summary>
+    private static void RulesChanged()
+    {
+        if (Utilities.FindAllEntitiesByDesignerName<CCSGameRulesProxy>("cs_gamerules").FirstOrDefault() is { } proxy)
+            Utilities.SetStateChanged(proxy, "CCSGameRulesProxy", "m_pGameRules");
     }
 
     private void EndWarmup()
