@@ -1354,8 +1354,8 @@ async fn workshop_authors(axum::extract::Query(q): axum::extract::Query<std::col
 /// ?ids=1,2,3 (Workshop IDs, at most 300): `{ "<id>": {title, preview} }` for the map lists' thumbnails.
 async fn workshop_details(axum::extract::Query(q): axum::extract::Query<std::collections::HashMap<String, String>>) -> ApiResult {
     let ids: Vec<String> = q.get("ids").map(|s| s.split(',').map(str::trim).filter(|i| !i.is_empty()).map(str::to_string).collect()).unwrap_or_default();
-    if ids.len() > 300 || ids.iter().any(|i| i.len() > 20 || !i.chars().all(|c| c.is_ascii_digit())) {
-        return Err(fail(StatusCode::BAD_REQUEST, "ids: up to 300 Workshop IDs, comma separated".into()));
+    if ids.len() > 300 || ids.iter().any(|i| i.len() > 64 || !presets::valid_map(i)) {
+        return Err(fail(StatusCode::BAD_REQUEST, "ids: up to 300 Workshop IDs or map names, comma separated".into()));
     }
     let out = tokio::task::spawn_blocking(move || crate::workshop::details(&ids)).await.map_err(|e| fail(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
     Ok(Json(out))

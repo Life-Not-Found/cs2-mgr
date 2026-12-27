@@ -147,6 +147,7 @@ pub fn resolve(text: &str, stock: &[String]) -> Value {
 /// Title and thumbnail of Workshop items, for map lists: `{ "<id>": {title, preview} }`. Kept in memory for the
 /// manager's lifetime (titles and pictures rarely change); Steam being unreachable leaves those IDs out.
 pub fn details(ids: &[String]) -> Value {
+    let (ids, names): (Vec<String>, Vec<String>) = ids.iter().cloned().partition(|i| i.chars().all(|c| c.is_ascii_digit()));
     static CACHE: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String, Value>>> = std::sync::OnceLock::new();
     let cache = CACHE.get_or_init(Default::default);
     let missing: Vec<String> = {
@@ -166,7 +167,21 @@ pub fn details(ids: &[String]) -> Value {
         }
     }
     let c = cache.lock().unwrap();
-    Value::Object(ids.iter().filter_map(|i| c.get(i).map(|v| (i.clone(), v.clone()))).collect())
+    let mut out: serde_json::Map<String, Value> = ids.iter().filter_map(|i| c.get(i).map(|v| (i.clone(), v.clone()))).collect();
+    out.extend(names.into_iter().filter_map(|n| stock_picture(&n).map(|p| (n, json!({ "title": "", "preview": p })))));
+    Value::Object(out)
+}
+
+/// CS2's own maps with a picture in docs/maps (192 x 108, cut from ui/maps.jpg). Players' games load a map's picture
+/// from the web while maps are picked, and cannot reach the manager: these come from the project's public repository.
+const STOCK_PICTURES: [&str; 21] = [
+    "de_dust2", "de_inferno", "de_mirage", "de_nuke", "de_ancient", "de_anubis", "de_overpass", "de_train", "de_vertigo", "de_cache", "de_cbble",
+    "de_debris", "de_eldorado", "de_poseidon", "de_ancient_night", "cs_italy", "cs_office", "ar_baggage", "ar_pool_day", "ar_shoots", "ar_shoots_night",
+];
+
+fn stock_picture(map: &str) -> Option<String> {
+    let repo = env!("CARGO_PKG_REPOSITORY").strip_prefix("https://github.com/")?;
+    STOCK_PICTURES.contains(&map).then(|| format!("https://raw.githubusercontent.com/{repo}/main/docs/maps/{map}.jpg"))
 }
 
 /// Only Steam's own image hosts, so a crafted answer cannot point the UI elsewhere.
@@ -556,6 +571,16 @@ fn find_results(v: &Value, depth: u32) -> Option<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stock_maps_have_their_pictures() {
+        for m in STOCK_PICTURES {
+            assert!(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../docs/maps/{m}.jpg")).is_file(), "docs/maps/{m}.jpg");
+        }
+        let d = details(&["de_inferno".into(), "de_unknown".into()]);
+        assert!(d["de_inferno"]["preview"].as_str().unwrap().ends_with("/main/docs/maps/de_inferno.jpg"));
+        assert!(d.get("de_unknown").is_none());
+    }
 
     #[test]
     fn reads_the_browse_page() {

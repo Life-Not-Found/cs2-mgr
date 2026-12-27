@@ -49,6 +49,7 @@ public partial class CaptureThrowsPlugin
         Console.WriteLine($"[CaptureThrows] spawn {s.Team} {s.Number} at {string.Join(" ", s.Pos.Select(v => v.ToString("0.0")))} yaw {s.Yaw:0} floor {s.Floor[2]:0.0} priority {s.Priority}{(s.Match ? " match" : "")}");
       DrawSpawns(true);
       Console.WriteLine($"[CaptureThrows] spawns: {Spawns().Count} ({Spawns().Count(s => s.Match)} match), circles {new[] { _spawnDiscs, _extraDiscs }.Sum(d => d?.Ents.Count(e => e.Value is { IsValid: true }) ?? 0)}");
+      if (Rules()) Console.WriteLine($"[CaptureThrows] spawn counts: CT {_rules!.SpawnPointCount_CT}, T {_rules.SpawnPointCount_Terrorist}, at most {_rules.MaxNumCTs} / {_rules.MaxNumTerrorists}, lists {_rules.CTSpawnPoints.Count} / {_rules.TerroristSpawnPoints.Count}, master {_rules.CTSpawnPointsMasterList.Count} / {_rules.TerroristSpawnPointsMasterList.Count}, on {Utilities.GetPlayers().Count(q => q.Team == CsTeam.CounterTerrorist)} / {Utilities.GetPlayers().Count(q => q.Team == CsTeam.Terrorist)}, neither {Utilities.GetPlayers().Count(q => q.Team is CsTeam.None or CsTeam.Spectator)}");
       AddTimer(5f, () => { RemoveSpawnDiscs(); RedrawSpawns(); Console.WriteLine($"[CaptureThrows] circles left {Utilities.FindAllEntitiesByDesignerName<CPointWorldText>("point_worldtext").Count()}"); });
     });
     RegisterListener<Listeners.OnMapStart>(_ => { _spawns = null; _spawnDiscs = _extraDiscs = null; _spawnsOn.Clear(); });

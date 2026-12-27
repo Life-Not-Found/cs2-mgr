@@ -41,7 +41,7 @@ public class CaptureThrowsConfig : BasePluginConfig
 public partial class CaptureThrowsPlugin : BasePlugin, IPluginConfig<CaptureThrowsConfig>
 {
     public override string ModuleName => "CaptureThrows";
-    public override string ModuleVersion => "0.99.1";
+    public override string ModuleVersion => "0.99.2";
     public override string ModuleAuthor => "cs2-mgr";
     public override string ModuleDescription => "Records lineups for CS2//MGR";
 

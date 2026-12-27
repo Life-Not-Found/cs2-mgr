@@ -111,6 +111,7 @@ public partial class CaptureThrowsPlugin
     RegisterListener<Listeners.OnMapStart>(_ =>
     {
       _ask = null;
+      _roomFor = 0;
       _joined.Clear();
       _watching.Clear();
       _roams.Clear();
@@ -440,6 +441,7 @@ public partial class CaptureThrowsPlugin
       ForgetGone();
       _botIs.Clear();
       GetPictures(pool);
+      (_holdFor, _holdTries) = (-1, 0);
       if (bots > 0) AddBots();
       if (noBots.Count > 0) Server.PrintToChatAll(Tag + $"Left out, bots cannot play there: {string.Join(", ", noBots)}.");
       if (_mapVote != null) { _mapVote.Timer?.Kill(); _mapVote = null; }
@@ -486,17 +488,27 @@ public partial class CaptureThrowsPlugin
     if (!warmup && _rules!.FreezePeriod)
     {
       _rules.RoundStartTime = Server.CurrentTime + HoldSeconds;   // the freeze ends then, and the clock counts to it
+      _holdTries = 0;
       RulesChanged();
       return;
     }
     if (Ms < _holdAgain) return;
     _holdAgain = Ms + 3000;
+    if (!warmup)
+    {
+      // No freeze time comes with nobody on either side (only spectators, on a map bots cannot join): every restart would only
+      // put its notice on the screen. Tried twice for each number of players otherwise.
+      var on = Utilities.GetPlayers().Count(q => q is { IsValid: true, Team: CsTeam.Terrorist or CsTeam.CounterTerrorist });
+      if (on != _holdFor) (_holdFor, _holdTries) = (on, 0);
+      if (on == 0 || ++_holdTries > 2) return;
+    }
     Server.ExecuteCommand($"mp_freezetime {HoldSeconds}");   // RunSettings puts the gamemode's back
     Server.ExecuteCommand(warmup ? "mp_warmup_end" : "mp_restartgame 1");
   }
 
   private const int HoldSeconds = 60;   // CS2 takes no longer freeze time
   private long _holdAgain;
+  private int _holdFor, _holdTries;
 
   private void NextPick()
   {
@@ -657,6 +669,7 @@ public partial class CaptureThrowsPlugin
     }
     if (TournamentOn) SeeCrowd();
     if (!_entitiesReady && _phase != Phase.Changing) return;
+    if (_roomFor != TeamSize && DraftOn && Rules()) RoomForTeams(_roomFor = TeamSize);
     SpawnInWarmup();
     Greet();
     ShowSomeone(Humans());
@@ -1079,13 +1092,13 @@ public partial class CaptureThrowsPlugin
   /// <summary>While maps are picked and after the draw. Not after a map: centre text brings CS2's round panel up behind the podium.</summary>
   private bool VersusShown => _series is { At: 0 } && _phase is Phase.Draft or Phase.Break;
 
-  /// <summary>The Workshop pictures of the maps, from the manager (it only passes on Steam's own addresses). Without one the names do.</summary>
+  /// <summary>The pictures of the maps, from the manager: Steam's for Workshop maps, the repository's for CS2's own. Without one the names do.</summary>
   private void GetPictures(List<Series.PoolMap> pool)
   {
     _look = 0;
     _lookAt.Clear();
     _pictures.Clear();
-    var ids = pool.Select(m => m.Map.Split('@')[0]).Distinct().Where(m => m.All(char.IsAsciiDigit)).ToList();
+    var ids = pool.Select(m => m.Map.Split('@')[0]).Distinct().ToList();
     if (ids.Count == 0) return;
     Get("/api/workshop/details?ids=" + string.Join(",", ids), body =>
     {

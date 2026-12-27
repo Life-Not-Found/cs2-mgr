@@ -3329,7 +3329,7 @@ function drawPick(ui) {
     return b;
   };
   const part = ([name, l]) => { const h = document.createElement("h4"), g = document.createElement("div"); h.textContent = name; g.className = "mtiles"; g.append(...l.map(tile));
-    const note = name === "Wingman" ? [Object.assign(document.createElement("div"), { className: "mute small", textContent: "Maps with one bomb site, for up to 4 against 4. They play as Wingman in any gamemode." })] : [];
+    const note = name === "Wingman" ? [Object.assign(document.createElement("div"), { className: "mute small", textContent: "Maps with one bomb site. They play as Wingman in any gamemode, with up to 4 against 4 (5 against 5 in Versus)." })] : [];
     return [h, ...note, g]; };
   const stock = (modesInfo.stockMaps || []).flatMap(m => WINGMAN.includes(m) ? [m, m + "@wingman"] : [m]), full = l => l.filter(([, m]) => m.length);
   const own = full(MAP_KINDS.map(([kind, is]) => [kind, match(stock.filter(is).map(map => ({ map })), kind)]));
@@ -3371,7 +3371,7 @@ function drawMaps(pre, now) {
   $(pre + "vsw").textContent = `Versus is on, so ${pl.randomMaps ? "its maps are drawn at random from this list" : "the teams pick from these maps"}. Change it under Settings, Versus.`;
   $(pre + "when").title = pl.draft ? $(pre + "vsw").textContent : ""; $(pre + "vsw").hidden = !pl.draft; $(pre + "ordl").hidden = !!pl.draft;
   const need = pl.bestOf === 5 || pl.tournament && pl.finalBestOf === 5 ? 6 : 4;
-  $(pre + "need").textContent = pl.draft && pl.maps.length < need ? `Needs at least ${need} maps${need > 4 ? " for a best of 5" : ""} (${pl.maps.length} now).` : pl.draft && pl.teamSize > 4 && pl.maps.some(e => isWing(e.map)) ? "Wingman maps have room for 4 against 4 only." : "";
+  $(pre + "need").textContent = pl.draft && pl.maps.length < need ? `Needs at least ${need} maps${need > 4 ? " for a best of 5" : ""} (${pl.maps.length} now).` : "";
   const n = pl.maps.length;
   $(pre + "sum").textContent = n ? `(${n} map${n > 1 ? "s" : ""}, ${pl.shuffle ? "shuffled" : "starts on " + mapTitle(pl.maps[0])})` : "(empty)";
   if (!$(pre + "dlg").hidden) drawPick(ui);
