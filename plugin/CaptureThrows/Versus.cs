@@ -19,7 +19,7 @@ namespace CaptureThrows;
 /// own) and starts the match; it reads the winner at the match end. Everyone else watches. Someone who leaves has
 /// cs2m_wait_minutes to come back; then the players vote: wait longer, play on without them, or give up. With
 /// cs2m_random_maps the maps are drawn instead of picked. Tournament.cs plays series after series. /ready bot
-/// fills the empty places with bots, to try it alone: a team of bots picks at random, and /ready win or /ready lose skips a map.
+/// fills the empty places with bots, to try it alone: a team of bots picks at random, and against bots /ready win or /ready lose skips a map.
 /// CS2's own map veto was no way: it only takes names from a list of Valve's maps built into the server.
 /// </summary>
 public partial class CaptureThrowsPlugin
@@ -27,7 +27,7 @@ public partial class CaptureThrowsPlugin
   private enum Phase { Draft, Break, Changing, Waiting, Live, Over }
 
   private const int PickCommands = 20;   // !1 to !20
-  private const long RevealMs = 5_000, OverMs = 12_000, TourOverMs = 8_000;
+  private const long RevealMs = 5_000, OverMs = 5_000, TourOverMs = 3_000;   // the last two: after a series that did not end with a match
   private const long EndedMs = 30_000;      // CS2's own restart after a match is given this long
   private const long LoadMs = 240_000;     // for the server to get the map (a Workshop download)
   private const long JoinMs = 300_000;     // for the players to get it too
@@ -51,6 +51,7 @@ public partial class CaptureThrowsPlugin
   private Phase _phase;
   private long _until;                                   // when the phase's time is up
   private bool _waitSaid;                                // Waiting: said who is missing
+  private bool _ended;                                   // Over: the match was played to its end, CS2 restarts it by itself
   private bool _starting;                                // the map list is being fetched
   private int _bots;                                     // players who are bots
   private long _botSince;                                // Waiting: no bot yet since; -1 = told that none can join
@@ -208,14 +209,13 @@ public partial class CaptureThrowsPlugin
     }
     if (arg is "win" or "lose")
     {
-      if (_series == null || _bots == 0 || !InSeries(p)) p.PrintToChat(Tag + "Only with bots: \u0004/ready bot\u0001 starts that.");
-      else if (Everyone.Count(id => !IsBot(id)) > 1 && !IsAdmin(p)) p.PrintToChat(Tag + "With others playing only an admin skips a map.");
-      else if (_phase is not (Phase.Waiting or Phase.Live)) p.PrintToChat(Tag + "Once the map is loaded.");
-      else
-      {
-        var mine = _series.Team(p.SteamID);
-        MapDone(arg == "win" ? mine : 1 - mine, $"{p.PlayerName} skips {_series.Now?.Map.Title}, counted as {(arg == "win" ? "won" : "lost")}");
-      }
+      if (_series == null || _bots == 0) p.PrintToChat(Tag + "Only while you play against bots.");
+      else if (Everyone.All(IsBot)) p.PrintToChat(Tag + "Only bots play this one: \u0004/ready skip\u0001 draws the winner.");
+      else if (!InSeries(p)) p.PrintToChat(Tag + "Only for the players of this match.");
+      else if (!MaySkip(p)) p.PrintToChat(Tag + "Players are on both sides: only an admin skips a map.");
+      else if (_phase == Phase.Changing) p.PrintToChat(Tag + "Once the map is loaded.");
+      else if (_phase == Phase.Over) p.PrintToChat(Tag + "This match is over already.");
+      else SkipMap(_series.Team(p.SteamID) is var mine && arg == "win" ? mine : 1 - mine, p.PlayerName, arg == "win" ? "won" : "lost");
       return;
     }
     if (TournamentOn && _series == null)
@@ -245,6 +245,17 @@ public partial class CaptureThrowsPlugin
     var bot = Humans().Count() == 1 ? ", or alone against bots: \u0004/ready bot\u0001" : "";
     Server.PrintToChatAll(Tag + $"\u0004{p.PlayerName}\u0001 is ready for a best of {BestOf}. " + (size == 1 ? $"One more player: \u0004/ready\u0001{bot}"
       : $"T {ReadyOn(CsTeam.Terrorist).Count} of {size}, CT {ReadyOn(CsTeam.CounterTerrorist).Count} of {size}: \u0004/ready\u0001 on the side you want to play for{bot}"));
+  }
+
+  /// <summary>May skip a map (/ready win, /ready lose): a player against a team of bots; with bots on teams of players only an admin.</summary>
+  private bool MaySkip(CCSPlayerController p) => _bots > 0 && InSeries(p) && (OnlyBots(1 - _series!.Team(p.SteamID)) || IsAdmin(p));
+
+  /// <summary>The map counts as won by this team. While maps are still picked, the missing picks and the order are drawn first.</summary>
+  private void SkipMap(int winner, string who, string counts)
+  {
+    var s = _series!;
+    if (s.Order.Count == 0) { s.PickAll(Random.Shared); s.Draw(Random.Shared); }
+    MapDone(winner, $"{who} skips {s.Now?.Map.Title}, counted as {counts}");
   }
 
   /// <summary>A match between bots nobody wants to watch (any longer): the winner is drawn.</summary>
@@ -356,7 +367,7 @@ public partial class CaptureThrowsPlugin
     if (teams.Any(t => t.Length > 1))
       for (var i = 0; i < 2; i++) Server.PrintToChatAll($" \u0004{names[i]}:\u0001 {string.Join(", ", teams[i].Select(Who))}");
     if (teams.All(t => t.All(IsBot))) Server.PrintToChatAll(Tag + "Only bots play this one: watch, or \u0004/ready skip\u0001 draws the winner.");
-    else if (bots > 0) Server.PrintToChatAll(Tag + "With bots: \u0004/ready win\u0001 or \u0004/ready lose\u0001 skips a map.");
+    else foreach (var p in Humans().Where(MaySkip)) p.PrintToChat(Tag + "Against bots: \u0004/ready win\u0001 or \u0004/ready lose\u0001 skips a map, now or while you play it.");
   }
 
   /// <summary>Out of the warmup and into a long freeze time (a pause puts CS2's own notice over the maps). Looked at every second while maps are picked: CS2 starts the warmup anew when a side gets its first player.</summary>
@@ -570,15 +581,28 @@ public partial class CaptureThrowsPlugin
         break;
       case Phase.Waiting: WaitForAll(s, now); break;
       case Phase.Live: WatchMatch(s, now); break;
-      case Phase.Over:
-        // A match played to its end leaves CS2 in its end state until its own restart (mp_match_restart_delay): no keys arrive,
-        // no bot gets in and a freeze time never ends. A warmup or restart of ours before that would keep it there.
-        if (now < _until || MatchEnded && now < _until + EndedMs) break;
-        (_series, _tourMatch, _matchRules, _phase) = (null, null, null, Phase.Draft);
-        if (MatchEnded) { Console.WriteLine("[CaptureThrows] versus: CS2 did not restart after the match, loading the map again"); ReloadMap(); break; }
-        BackToWarmup();   // on the map just played: the next two pick here
-        break;
     }
+  }
+
+  /// <summary>
+  /// Every tick: after a series, on the map just played, the tournament's next two pick at once, else it is the warmup.
+  /// A match played to its end leaves CS2 in its end state until its own restart (mp_match_restart_delay): no keys arrive,
+  /// no bot gets in and a freeze time never ends. A warmup or restart of ours before that would keep it there.
+  /// </summary>
+  private void AfterSeries()
+  {
+    if (_phase != Phase.Over || _series == null || !_entitiesReady) return;
+    if (_ended && !MatchEnded)
+    {
+      CloseEndScreen();
+      (_ended, _until) = (false, Ms + 250);   // CS2 is done with its restart by then
+    }
+    if (Ms < _until) return;
+    (_series, _tourMatch, _matchRules, _phase) = (null, null, null, Phase.Draft);
+    if (_ended) { Console.WriteLine("[CaptureThrows] versus: CS2 did not restart after the match, loading the map again"); ReloadMap(); return; }
+    // Straight to the picks: the gamemode's settings in between would send the bots away. They run when the match starts.
+    if (TournamentOn) TournamentTick(Ms);
+    if (!_starting) BackToWarmup();
   }
 
   /// <summary>In the warmup on a new map: everyone on their side, then the match at once.</summary>
@@ -645,7 +669,8 @@ public partial class CaptureThrowsPlugin
       MapDone(won, $"Bots cannot play on {_series!.Now?.Map.Title} (it has no navigation mesh), so it is drawn: \u0004{_series.Names[won]}\u0001 wins it");
       return true;
     }
-    Server.PrintToChatAll(Tag + "Bots cannot play on this map (it has no navigation mesh; players can). Look around, then \u0004/ready win\u0001 or \u0004/ready lose\u0001 goes on.");
+    Server.PrintToChatAll(Tag + "Bots cannot play on this map (it has no navigation mesh; players can). Look around.");
+    foreach (var p in Humans().Where(MaySkip)) p.PrintToChat(Tag + "\u0004/ready win\u0001 or \u0004/ready lose\u0001 goes on.");
     return true;
   }
 
@@ -841,7 +866,8 @@ public partial class CaptureThrowsPlugin
     _ask = null;
     if (_tourMatch != null) TourSeriesOver(s);
     else Server.PrintToChatAll(Tag + (s.Leader < 0 ? "The series ends level." : $"\u0004{s.Names[s.Leader]}\u0001 wins the best of {s.BestOf}!") + " Back to the warmup in a moment: \u0004/ready\u0001 for a new one.");
-    (_phase, _until) = (Phase.Over, Ms + (_tourMatch != null ? TourOverMs : OverMs));
+    _ended = MatchEnded;
+    (_phase, _until) = (Phase.Over, Ms + (_ended ? EndedMs : _tourMatch != null ? TourOverMs : OverMs));
   }
 
   /// <summary>Stops the series where it is: back to the warmup.</summary>
@@ -869,10 +895,12 @@ public partial class CaptureThrowsPlugin
     if (!DraftOn) return;
     RunSettings();
     if (!InWarmup()) Server.ExecuteCommand("mp_warmup_start");
-    // CS2's end screen stays on the players' screens through any restart: their game closes it only on this event (or with a
-    // map change), and the server never sends it by itself.
-    AddTimer(0.3f, () => new EventCsMatchEndRestart(true).FireEvent(false), TimerFlags.STOP_ON_MAPCHANGE);
+    AddTimer(0.3f, CloseEndScreen, TimerFlags.STOP_ON_MAPCHANGE);
   }
+
+  /// <summary>CS2's end screen stays on the players' screens through any restart: their game closes it only on this event (or
+  /// with a map change), and the server never sends it by itself.</summary>
+  private static void CloseEndScreen() => new EventCsMatchEndRestart(true).FireEvent(false);
 
   /// <summary>/c: an admin stops the series, its players only while they pick; someone who is ready is not any more.</summary>
   private bool CancelSeries(CCSPlayerController p)
@@ -979,6 +1007,7 @@ public partial class CaptureThrowsPlugin
   /// <summary>Every tick; the middle of the screen while maps are picked and drawn, 8 times a second.</summary>
   private void VersusHud()
   {
+    AfterSeries();
     if (!VersusShown || _series is not { } s) return;
     PickByKeys(s);
     if (_hudTicks % 8 != 0) return;
@@ -1039,7 +1068,7 @@ public partial class CaptureThrowsPlugin
     {
       if (arg == "vote" && _phase == Phase.Draft && s.Team((ulong)n) == s.Turn && int.TryParse(i.GetArg(3), out var m) && m >= 1 && m <= s.Pool.Count && !s.Taken(m - 1)) Vote((ulong)n, m - 1);
       if (arg == "pick" && _phase == Phase.Draft && n >= 1 && n <= s.Pool.Count && !s.Taken(n - 1)) TakePick(n - 1);
-      else if (arg == "win" && _phase is Phase.Live or Phase.Waiting) MapDone(n - 1, $"Test: {(n is 1 or 2 ? s.Names[n - 1] : "nobody")} wins {s.Now?.Map.Title}");
+      else if (arg == "win" && _phase is not (Phase.Changing or Phase.Over)) SkipMap(n - 1, "Test", n is 1 or 2 ? $"won by {s.Names[n - 1]}" : "level");
       else if (arg == "stop") EndSeries("Test: stopped.");
     }
     foreach (var q in Utilities.GetPlayers().Where(q => q is { IsValid: true, IsBot: true, IsHLTV: false }))
