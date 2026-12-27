@@ -389,9 +389,28 @@ public partial class CaptureThrowsPlugin
     if (_tourStart != 0) { _tourStart = 0; Server.PrintToChatAll(Tag + "The start is off: not everyone is in any more."); }
     if (now < _nextNag || humans.Count == 0) return;
     _nextNag = now + 60_000;
-    var how = t.Size == 1 ? "\u0004/join\u0001 to play" : t.RandomTeams ? "\u0004/join\u0001 to play, the teams are drawn" : "\u0004/team <name>\u0001 makes a team, \u0004/join\u0001 joins one";
-    Server.PrintToChatAll(Tag + $"Tournament, {t.Size}v{t.Size}, out after two losses: {how}. {SoFar()}"
+    Server.PrintToChatAll(Tag + HowToJoin(t)
       + (humans.Count == 1 ? " Alone: \u0004/start bots\u0001." : missing.Count is > 0 and <= 5 && t.Players > 0 ? $" Not in yet: {string.Join(", ", missing.Select(q => q.PlayerName))}." : ""));
+  }
+
+  private string HowToJoin(Tour t) => $"Tournament, {t.Size}v{t.Size}, out after two losses: "
+    + (t.Size == 1 ? "\u0004/join\u0001 to play" : t.RandomTeams ? "\u0004/join\u0001 to play, the teams are drawn" : "\u0004/team <name>\u0001 makes a team, \u0004/join\u0001 joins one") + "." + (t.State == "signup" ? " " + SoFar() : "");
+
+  /// <summary>For one player who just came in: how to sign up, or what is being played.</summary>
+  private void GreetTour(CCSPlayerController p)
+  {
+    if (_tour is not { } t) return;
+    if (t.State == "running")
+    {
+      SayBracket(p.PrintToChat);
+      if (!t.Has(p.SteamID)) p.PrintToChat(Tag + "Sign-ups are closed until this tournament is over: you watch.");
+    }
+    else if (t.Has(p.SteamID) && t.State == "signup") p.PrintToChat(Tag + $"You are in the tournament. {SoFar()} \u0004/bracket\u0001 shows who else.");
+    else
+    {
+      p.PrintToChat(Tag + HowToJoin(t) + (Humans().Count() == 1 ? " Alone: \u0004/start bots\u0001." : ""));
+      if (t.Size > 1 && !t.RandomTeams && t.State == "signup") SayTourTeams(p.PrintToChat);
+    }
   }
 
   /// <summary>What is played now and after it.</summary>

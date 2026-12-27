@@ -65,8 +65,7 @@ public partial class CaptureThrowsPlugin
     new("Maps", "round", "[-f]", "a round with normal times (3 s freeze, 1:55), to time things", "Everyone is told and it restarts in 10 s (anyone's /c stops the countdown); alone on the server, at once. When the time is up the next round is this gamemode's again (with Endless round on, back to it); /c ends it early if you started it.",
       "Admins: /c ends anyone's; -f starts it at once."),
     new("Versus", "ready", "[bot]", "versus: ready for a series", "1v1: the first two ready players play. 2v2 to 5v5 (a setting of the gamemode): join a side first, the players ready on it are your team. The teams pick the maps in turns (teammates vote: most votes win, a tie is drawn), by picture (A / D to look, USE to pick) or number (!3, !0 for a random one); best of 3: one, two, one. A draw decides the order and who starts as CT; the last one is spare. Best of 1, 3 or 5 is a setting of the gamemode. Everyone else watches. /ready again: not ready; while a series runs: its maps and the score. An admin's /c stops it. Someone who leaves is waited for, then the players vote: wait, play on or give up. In a tournament /ready is /join. /ready bot: bots take the empty places (alone, or an admin)."),
-    new("Versus", "ready win", "", "against bots: skip this map, counted as won (or lost)", "Only while a team of bots is your opponent. While maps are still picked, the rest is drawn and the first map skipped. With players on both sides only an admin can.", Alias: "ready lose"),
-    new("Versus", "ready skip", "", "tournament: draw the winner of this match between bots", "Only while two teams of bots play (/ready win and /ready lose do the same then). With others here only an admin can."),
+    new("Versus", "skip", "[win|lose]", "skip a map or match with bots in it", "Admins. /skip win or /skip lose: this map counts as won or lost (for the players, when you only watch). While maps are still picked, the rest is drawn and the first map skipped. When two teams of bots play, /skip draws the winner of the match."),
     new("Versus", "join", "[team]", "tournament: sign up, or join a team", "1v1: that is all it takes. With teams: /join 2 or /join <part of its name> joins one, /team <name> makes one; without a team you get a free place at the start. It starts by itself once everyone on the server is in and the teams are full."),
     new("Versus", "team", "<name>", "tournament: make a team others can join", "You are its first player; the others type /join <name>. Not when the teams are drawn."),
     new("Versus", "leave", "", "tournament: take your sign-up back"),
@@ -91,8 +90,7 @@ public partial class CaptureThrowsPlugin
     {
       "next" or "hint" or "adjust" => false,
       "ready" => DraftOn && !TournamentOn,
-      "ready win" => _phase != Phase.Over && MaySkip(p),
-      "ready skip" => _phase != Phase.Over && _tourMatch != null && Everyone.All(IsBot) && (IsAdmin(p) || Humans().Count() == 1),
+      "skip" => _series != null && _bots > 0 && _phase != Phase.Over,
       "join" or "leave" => TournamentOn && !TourRunning,
       "team" => TournamentOn && !TourRunning && TeamSize > 1 && _tour?.RandomTeams != true,
       "bracket" => TournamentOn,
@@ -122,8 +120,8 @@ public partial class CaptureThrowsPlugin
     new[] { "train wall", "adjust", "walls", "shots" },
     new[] { "train jumps", "train boosts", "jumps", "boosts", "boost", "waypoint", "w" },
     new[] { "map", "round" },
-    new[] { "ready", "ready win", "map", "c" },
-    new[] { "join", "team", "leave", "bracket", "start", "ready win", "ready skip", "c" },
+    new[] { "ready", "skip", "map", "c" },
+    new[] { "join", "team", "leave", "bracket", "start", "skip", "c" },
     new[] { "bomb", "explode", "god" },
     new[] { "rec", "round" },
   };
@@ -132,6 +130,7 @@ public partial class CaptureThrowsPlugin
   private IEnumerable<HelpCmd> HelpFor(CCSPlayerController p) => HelpCmds.Where(c =>
     (c.Group == "Admin" ? IsRoot(p) : CanUse(p, c.Name))
     && (c.Name is not ("flashbot" or "undo" or "adjust") || MaySave(p))
+    && (c.Name != "skip" || IsAdmin(p))
     && (c.Name != "rethrow" || ConVar.Find("sv_cheats")?.GetPrimitiveValue<bool>() == true));
 
   /// <summary>Admin parts of a command (the -f force) are left out for everyone else.</summary>
@@ -199,6 +198,7 @@ public partial class CaptureThrowsPlugin
       say(Tag + $"{ChatColors.Green}/{cmd.Name}{ChatColors.Default} is not available here"
         + (cmd.Name == "rethrow" && CanUse(p, cmd.Name) ? " (needs cheats on)."
           : cmd.Name is "flashbot" or "undo" or "adjust" && CanUse(p, cmd.Name) ? ": for admins who record."
+          : cmd.Name == "skip" ? ": for admins."
           : CmdLevel(cmd.Name) == 2 ? ": for admins in this gamemode." : ": switched off in this gamemode."));
       return;
     }
