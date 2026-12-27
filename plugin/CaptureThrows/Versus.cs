@@ -115,6 +115,7 @@ public partial class CaptureThrowsPlugin
       _joined.Clear();
       _watching.Clear();
       _roams.Clear();
+      _viewSaid.Clear();
       _fill.Clear();
       if (_series == null) _told.Clear();   // a new gamemode, or the warmup: said again
       _ready.Clear();
@@ -199,28 +200,41 @@ public partial class CaptureThrowsPlugin
     foreach (var q in Humans().Where(q => !InSeries(q) && q.Team != CsTeam.Spectator && In(q.SteamID) != null).ToList()) q.ChangeTeam(CsTeam.Spectator);
   }
 
-  private readonly HashSet<ulong> _watching = new();   // spectators who have had a player on their screen since the last (re)start of a round
+  private readonly Dictionary<ulong, uint> _watching = new();   // spectators who have had a player on their screen since the last (re)start of a round, and whom (his pawn)
   private readonly HashSet<ulong> _roams = new();      // and who left that view to fly around
+  private readonly Dictionary<ulong, string> _viewSaid = new();
+  private long _viewsSettle;   // flying around before this is not a choice: a round just (re)started
+  private bool _newViews;      // a match starts: everyone gets a player's view, whatever the server believes they see
 
   /// <summary>A round that (re)starts may leave spectators at a fixed spot or in the air: they are looked at again.</summary>
   private void RoundViews()
   {
     if (!DraftOn) return;
     _watching.Clear();
-    AddTimer(0.2f, () => { if (DraftOn) ShowSomeone(Humans()); }, TimerFlags.STOP_ON_MAPCHANGE);
+    _viewsSettle = Ms + 4000;
+    AddTimer(0.2f, () =>
+    {
+      if (!DraftOn) return;
+      ShowSomeone(Humans(), _newViews);
+      if (_phase == Phase.Live) _newViews = false;
+    }, TimerFlags.STOP_ON_MAPCHANGE);
   }
 
   /// <summary>A new spectator stands at a fixed spot of the map until they press a key. They get a player's view to begin
-  /// with, the match's players first. Who then chooses to fly around does so until they take a player's view again.</summary>
-  private void ShowSomeone(IEnumerable<CCSPlayerController> all)
+  /// with, the match's players first. Who then chooses to fly around does so until they take a player's view again; CS2 also puts
+  /// them in the air when the player they watch goes (the bots are kicked and join again as a match starts): that is no choice.</summary>
+  private void ShowSomeone(IEnumerable<CCSPlayerController> all, bool anew = false)
   {
     foreach (var q in all)
     {
       if (q.Team != CsTeam.Spectator) { _watching.Remove(q.SteamID); _roams.Remove(q.SteamID); continue; }
       if (q.Pawn.Value is not { IsValid: true, ObserverServices: { } eyes } pawn) continue;
-      if (eyes.ObserverMode is (byte)ObserverMode_t.OBS_MODE_IN_EYE or (byte)ObserverMode_t.OBS_MODE_CHASE && eyes.ObserverTarget.Value is { IsValid: true }) { _watching.Add(q.SteamID); _roams.Remove(q.SteamID); continue; }
-      if (_watching.Contains(q.SteamID) && eyes.ObserverMode == (byte)ObserverMode_t.OBS_MODE_ROAMING) _roams.Add(q.SteamID);
-      if (_roams.Contains(q.SteamID)) continue;
+      var sees = $"mode {eyes.ObserverMode}, {(eyes.ObserverTarget.Value is { IsValid: true } ? "a target" : "no target")}";
+      if (_viewSaid.GetValueOrDefault(q.SteamID) != sees) Console.WriteLine($"[CaptureThrows] spectator in slot {q.Slot}: {_viewSaid[q.SteamID] = sees}");
+      if (!anew && eyes.ObserverMode is (byte)ObserverMode_t.OBS_MODE_IN_EYE or (byte)ObserverMode_t.OBS_MODE_CHASE && eyes.ObserverTarget.Value is { IsValid: true }) { _watching[q.SteamID] = eyes.ObserverTarget.Raw; _roams.Remove(q.SteamID); continue; }
+      if (eyes.ObserverMode == (byte)ObserverMode_t.OBS_MODE_ROAMING && _watching.Remove(q.SteamID, out var had) && Ms > _viewsSettle
+          && Utilities.GetPlayers().Any(x => x is { IsValid: true, PawnIsAlive: true } && x.PlayerPawn.Raw == had)) _roams.Add(q.SteamID);
+      if (!anew && _roams.Contains(q.SteamID)) continue;
       var alive = Utilities.GetPlayers().Where(x => x is { IsValid: true, IsHLTV: false, PawnIsAlive: true } && OnASide(x) && x.PlayerPawn.IsValid).OrderBy(x => x.IsBot).ThenByDescending(InSeries).ToList();
       if (alive.Count == 0) continue;   // looked at again in a second
       Console.WriteLine($"[CaptureThrows] spectator in slot {q.Slot} without a view (mode {eyes.ObserverMode}, target {(eyes.ObserverTarget.Value is { IsValid: true } ? "set" : "none")}): shown slot {alive[0].Slot}");
@@ -807,6 +821,8 @@ public partial class CaptureThrowsPlugin
   private void StartMatch(Series s)
   {
     _phase = Phase.Live;
+    _newViews = true;
+    _roams.Clear();
     ForgetGone();
     RunSettings();
     Server.ExecuteCommand("mp_timelimit 0");
@@ -1227,7 +1243,11 @@ public partial class CaptureThrowsPlugin
       }, TimerFlags.REPEAT | TimerFlags.STOP_ON_MAPCHANGE);
       AddTimer(20f, () => trace.Kill(), TimerFlags.STOP_ON_MAPCHANGE);
       void Look(string when) { if (b.IsValid && b.Pawn.Value?.ObserverServices is { } e) Console.WriteLine($"[CaptureThrows] watch, {when}: mode {e.ObserverMode}, target {e.ObserverTarget.Value?.DesignerName ?? "-"} #{e.ObserverTarget.Value?.Index}"); }
-      AddTimer(1f, () => { Look("before"); ShowSomeone(new[] { b }); Look("set"); AddTimer(2f, () => { Look("2 s later"); ShowSomeone(new[] { b }); Console.WriteLine($"[CaptureThrows] watch: done {_watching.Count}"); }); });
+      AddTimer(1f, () => { Look("before"); ShowSomeone(new[] { b }); Look("set"); AddTimer(2f, () => { Look("2 s later"); ShowSomeone(new[] { b }); Console.WriteLine($"[CaptureThrows] watch: done {_watching.Count}");
+        // In the air because the one watched is gone: shown someone. By choice: left alone.
+        void Fly(uint had) { if (b.Pawn.Value?.ObserverServices is { } e) { e.ObserverMode = (byte)ObserverMode_t.OBS_MODE_ROAMING; e.ObserverTarget.Raw = uint.MaxValue; _watching[b.SteamID] = had; _roams.Clear(); _viewsSettle = 0; } }
+        Fly(12345); ShowSomeone(new[] { b }); Look("after his player left");
+        if (Bots().FirstOrDefault(x => x.PawnIsAlive) is { } other) { Fly(other.PlayerPawn.Raw); ShowSomeone(new[] { b }); Look("by choice"); ShowSomeone(new[] { b }, true); Look("as a match starts"); } }); });
     }
     else if (arg is "gone" or "here" && n > 0) _acting[(ulong)n] = arg == "here";
     else if (arg == "real") _acting.Clear();
@@ -1242,7 +1262,7 @@ public partial class CaptureThrowsPlugin
       else if (arg == "stop") EndSeries("Test: stopped.");
     }
     foreach (var q in Utilities.GetPlayers().Where(q => q is { IsValid: true, IsHLTV: false, Team: CsTeam.Spectator } && q.Pawn.Value?.ObserverServices != null))
-      Console.WriteLine($"[CaptureThrows] watching: slot {q.Slot}, bot {q.IsBot}, mode {q.Pawn.Value!.ObserverServices!.ObserverMode}, target {q.Pawn.Value.ObserverServices.ObserverTarget.Value?.DesignerName ?? "-"}, {(_watching.Contains(q.SteamID) ? "had a view" : "none yet")}");
+      Console.WriteLine($"[CaptureThrows] watching: slot {q.Slot}, bot {q.IsBot}, mode {q.Pawn.Value!.ObserverServices!.ObserverMode}, target {q.Pawn.Value.ObserverServices.ObserverTarget.Value?.DesignerName ?? "-"}, {(_roams.Contains(q.SteamID) ? "flies around" : _watching.ContainsKey(q.SteamID) ? "had a view" : "none yet")}");
     foreach (var q in Utilities.GetPlayers().Where(q => q is { IsValid: true, IsBot: true, IsHLTV: false }))
       Console.WriteLine($"[CaptureThrows] versus: slot {q.Slot} {q.Team}, alive {q.PawnIsAlive}: {string.Join(" ", q.PlayerPawn.Value?.WeaponServices?.MyWeapons.Select(w => w.Value?.DesignerName.Replace("weapon_", "")) ?? Array.Empty<string>())}");
     Console.WriteLine($"[CaptureThrows] versus: draft {DraftOn}, ready {_ready.Count}, " + (_series is not { } x ? "no series" :
