@@ -38,7 +38,7 @@ public partial class CaptureThrowsPlugin
   private const long FillMs = 10_000;      // before bots take free places by themselves, while others are on who could play
   private const long GuardMs = 15_000;     // after a start (and 5 s into each round): put back what the map changes
 
-  public FakeConVar<string> DraftCvar = new("cs2m_draft", "Versus: two teams pick their maps (1/0; CS2 Manager sets it from the map list)", "0");
+  public FakeConVar<string> DraftCvar = new("cs2m_draft", "Versus: two teams pick their maps (1/0; CS2//MGR sets it from the map list)", "0");
   public FakeConVar<string> BestOfCvar = new("cs2m_best_of", "Versus: best of 1, 3 or 5 maps (from the next series on)", "3");
   private int BestOf => CvarInt(BestOfCvar, 3) is var n && n is 1 or 5 ? n : 3;
   public FakeConVar<string> TeamSizeCvar = new("cs2m_team_size", "Versus: players per team, 1 to 5 (from the next series on)", "1");
@@ -95,7 +95,7 @@ public partial class CaptureThrowsPlugin
     AddCommand("css_ready", "Versus: ready for a series (again: not ready); while one runs: the score", (p, i) => Cmd(p, i, () => Ready(p!, Arg(i).ToLowerInvariant())));
     AddCommand("css_fill", "Versus: bots in the free places of your team (again: without)", (p, i) => Cmd(p, i, () => Fill(p!)));
     AddCommand("css_skip", "Versus: skip a map or match with bots in it (admins)", (p, i) => Cmd(p, i, () => Skip(p!, Arg(i).ToLowerInvariant())));
-    AddCommand("css_cs2m_series", "CS2 Manager: the versus series, for testing (server console only): bots [vote] | fill | vote <player 1-10> <n> | pick <n> | win 1|2|0 | stop | gone <n> | here <n> | real | watch | wait <s> | answer <n> <1-3> (bots as players who left or stay) | crowd (a watcher still loads) | html \"<centre text>\"", SeriesTest);
+    AddCommand("css_cs2m_series", "CS2//MGR: the versus series, for testing (server console only): bots [vote] | fill | vote <player 1-10> <n> | pick <n> | win 1|2|0 | stop | gone <n> | here <n> | real | watch | wait <s> | answer <n> <1-3> (bots as players who left or stay) | crowd (a watcher still loads) | html \"<centre text>\"", SeriesTest);
     AddCommandListener("jointeam", OnJoinTeam, HookMode.Pre);
     RegisterEventHandler<EventPlayerConnectFull>((e, _) => { if (e.Userid is { IsValid: true, IsBot: false } p) _joined[p.SteamID] = Ms; return HookResult.Continue; });
     RegisterEventHandler<EventPlayerDisconnect>((e, _) =>
@@ -412,7 +412,7 @@ public partial class CaptureThrowsPlugin
       var bestOf = match?.BestOf ?? BestOf;
       if (pool.Count < Series.MapsFor(bestOf))
       {
-        Refuse((body == null ? "Could not reach CS2 Manager for the maps." : $"A best of {bestOf} needs at least {Series.MapsFor(bestOf)} maps in the gamemode's list, there are {pool.Count}{(noBots.Count > 0 ? $" bots can play on (not {string.Join(", ", noBots)})" : "")}."));
+        Refuse((body == null ? "Could not reach CS2//MGR for the maps." : $"A best of {bestOf} needs at least {Series.MapsFor(bestOf)} maps in the gamemode's list, there are {pool.Count}{(noBots.Count > 0 ? $" bots can play on (not {string.Join(", ", noBots)})" : "")}."));
         return;
       }
       if (teams.Sum(t => t.Length) > Server.MaxPlayers)
@@ -602,7 +602,7 @@ public partial class CaptureThrowsPlugin
     Server.PrintToChatAll(Tag + $"Loading {MapNo(s)}: \u0004{now.Map.Title}\u0001...");
     Post("/api/server/map", JsonSerializer.Serialize(new { map = now.Map.Map }), status => Server.NextFrame(() =>
     {
-      if (_series == s && status is < 200 or >= 300) EndSeries("CS2 Manager could not change the map, the series stops here.");
+      if (_series == s && status is < 200 or >= 300) EndSeries("CS2//MGR could not change the map, the series stops here.");
     }));
   }
 

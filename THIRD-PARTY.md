@@ -1,6 +1,6 @@
 # Third-party work
 
-CS2 Manager is MIT licensed (see LICENSE). It contains or downloads work by others:
+CS2//MGR is MIT licensed (see LICENSE). It contains or downloads work by others:
 
 ## In this repository
 

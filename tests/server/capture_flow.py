@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Lineup capture install (Metamod, CounterStrikeSharp, CaptureThrows) against fake downloads. Run from the repo root:
-   python3 tests/server/capture_flow.py target/debug/cs2-manager
+   python3 tests/server/capture_flow.py target/debug/cs2-mgr
 Nothing here touches the network: archives are served from a local HTTP server and the plugin is a dummy file."""
 import io, json, os, subprocess, sys, time, urllib.request, urllib.error, tempfile, shutil, tarfile, threading, http.server, functools, zipfile
 BIN = os.path.abspath(sys.argv[1]); HERE = os.path.dirname(os.path.abspath(__file__)); FAKE = os.path.join(HERE, "fake-steamcmd.sh")
@@ -121,7 +121,7 @@ try:
     ok(open(os.path.join(plugins, "disabled/SharpTimer/SharpTimer.dll"), "rb").read() == b"st" and os.path.isfile(os.path.join(plugins, "disabled/cs2-tags/cs2-tags.dll"))
        and not os.path.exists(os.path.join(plugins, "SharpTimer")) and os.path.isfile(os.path.join(csgo, "addons/counterstrikesharp/shared/TagsApi/TagsApi.dll")),
        "SharpTimer and cs2-tags installed, switched off (plugins/disabled)")
-    ok("Emptied by CS2 Manager" in open(os.path.join(csgo, "cfg/SharpTimer/MapData/MapExecs/surf_.cfg")).read() and cap["sharptimer"] == "v0.4.3",
+    ok("Emptied by CS2//MGR" in open(os.path.join(csgo, "cfg/SharpTimer/MapData/MapExecs/surf_.cfg")).read() and cap["sharptimer"] == "v0.4.3",
        "SharpTimer's surf map cfg emptied (the preset sets the physics); version shown")
     txt = log_text(base, "sekret")
     ok("Downloading Metamod:Source test" in txt and "In-game plugin install finished." in txt, "progress is in the log")

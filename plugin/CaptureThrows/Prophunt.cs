@@ -11,7 +11,7 @@ namespace CaptureThrows;
 
 /// <summary>
 /// Prophunt (Angel's cs_script Workshop maps). The game is the map's script; its settings can only be changed from
-/// the server console with "say !config name value" and go back to its defaults on every map load. CS2 Manager's
+/// the server console with "say !config name value" and go back to its defaults on every map load. CS2//MGR's
 /// Prophunt rules set the cs2m_ph_* cvars; this sends the ones that differ from the script's defaults a few seconds
 /// after each map start, and any change at once. Round time and radar are cvars the map's cfg sets at load, so they
 /// are sent after it. The script hands the seekers a knife with their M4A1-S when it releases them; without the knife

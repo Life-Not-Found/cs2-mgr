@@ -411,7 +411,7 @@ mod tests {
     #[test]
     fn inferno_from_the_server_install() {
         let Some(home) = std::env::var_os("HOME") else { return };
-        let vpk = Path::new(&home).join(".local/share/cs2-manager/servers/default/game/csgo/maps/de_inferno.vpk");
+        let vpk = Path::new(&home).join(".local/share/cs2-mgr/servers/default/game/csgo/maps/de_inferno.vpk");
         if !vpk.is_file() {
             return;
         }

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Game files from the CS2 on this PC (gamefiles.rs) end to end, with a fake CS2 client, fake SteamCMD and fake server.
-Run from the repo root:  python3 tests/server/gamefiles_flow.py target/debug/cs2-manager
+Run from the repo root:  python3 tests/server/gamefiles_flow.py target/debug/cs2-mgr
 Checks: setup links .vpk files and copies the rest; the client never changes (path, inode, links, size, times, content);
 a start follows a CS2 update; Steam still updating refuses a start; a switch to a separate copy and back; moving the
 server to another drive (a copy, links kept) and on the same drive (a rename); a switch or move is refused until it is

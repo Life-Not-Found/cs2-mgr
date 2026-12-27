@@ -7,7 +7,7 @@ using CounterStrikeSharp.API.Modules.Cvars;
 namespace CaptureThrows;
 
 /// <summary>
-/// Map vote in chat, for gamemodes whose playlist says so (CS2 Manager: Maps, "players vote"). When the match ends, or
+/// Map vote in chat, for gamemodes whose playlist says so (CS2//MGR: Maps, "players vote"). When the match ends, or
 /// the manager says the time per map is up (css_cs2m_vote on the console), the next five maps in the queue (after the current one, in queue order, so maps just played come back
 /// last) are offered; !1 to !5 votes (again to change it). Once everyone on the server has voted, or after cs2m_vote_seconds, the most voted map wins (a tie or no
 /// votes: one of the tied, at random) and the manager changes to it, so its rotation stays right. The manager keeps
@@ -40,7 +40,7 @@ public partial class CaptureThrowsPlugin
     }
     AddCommand("css_0", "A random map, for a versus pick", (p, _) => { if (p is { IsValid: true }) PickNumber(p, 0); });
     RegisterEventHandler<EventCsWinPanelMatch>((_, _) => { Get("/api/server/playlist", b => StartVote(b, false)); return HookResult.Continue; });
-    AddCommand("css_cs2m_vote", "CS2 Manager: the time on this map is up, vote for the next (server console only)", (p, _) => { if (p == null) Get("/api/server/playlist", b => StartVote(b, true)); });
+    AddCommand("css_cs2m_vote", "CS2//MGR: the time on this map is up, vote for the next (server console only)", (p, _) => { if (p == null) Get("/api/server/playlist", b => StartVote(b, true)); });
     RegisterListener<Listeners.OnMapStart>(_ => { _voteMaps = null; _votes.Clear(); });
   }
 

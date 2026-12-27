@@ -9,10 +9,10 @@ using CounterStrikeSharp.API.Modules.Utils;
 namespace CaptureThrows;
 
 /// <summary>
-/// "Go to in CS2" in CS2 Manager: the manager starts the server or changes map, and keeps the lineup or jump waiting at
+/// "Go to in CS2" in CS2//MGR: the manager starts the server or changes map, and keeps the lineup or jump waiting at
 /// GET /api/server/goto. The plugin puts the player there when an admin spawns on that map, or at once when the manager
 /// says `css_cs2m_goto` on the console (the admin is already in), then tells the manager it is done (DELETE).
-/// Without any admins in CS2 Manager, any player counts.
+/// Without any admins in CS2//MGR, any player counts.
 /// </summary>
 public partial class CaptureThrowsPlugin
 {
@@ -25,7 +25,7 @@ public partial class CaptureThrowsPlugin
 
     private void LoadGoto()
     {
-        AddCommand("css_cs2m_goto", "CS2 Manager: put the admin on the lineup picked in the manager (server console only)", (p, _) => { if (p == null) ClaimGoto(null); });
+        AddCommand("css_cs2m_goto", "CS2//MGR: put the admin on the lineup picked in the manager (server console only)", (p, _) => { if (p == null) ClaimGoto(null); });
         RegisterEventHandler<EventPlayerSpawn>((e, _) =>
         {
             if (e.Userid is { IsValid: true } p && GotoTarget(p)) AddTimer(0.5f, () => { if (p.IsValid) ClaimGoto(p); });

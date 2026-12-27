@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """End to end test of the server module with a fake SteamCMD and a fake server. Run from the repo root:
-   python3 tests/server/server_flow.py target/debug/cs2-manager"""
+   python3 tests/server/server_flow.py target/debug/cs2-mgr"""
 import re, json, os, subprocess, sys, time, urllib.request, urllib.error, tempfile, shutil, tarfile, threading, http.server, functools
 BIN = os.path.abspath(sys.argv[1]); HERE = os.path.dirname(os.path.abspath(__file__)); FAKE = os.path.join(HERE, "fake-steamcmd.sh")
 fails = 0

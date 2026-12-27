@@ -17,7 +17,7 @@ namespace CaptureThrows;
 /// </summary>
 public partial class CaptureThrowsPlugin
 {
-  public FakeConVar<string> TournamentCvar = new("cs2m_tournament", "Versus: a tournament with a losers' bracket (1/0; CS2 Manager sets it from the map list)", "0");
+  public FakeConVar<string> TournamentCvar = new("cs2m_tournament", "Versus: a tournament with a losers' bracket (1/0; CS2//MGR sets it from the map list)", "0");
   private bool TournamentOn => DraftOn && CvarInt(TournamentCvar, 0) == 1;
 
   private sealed record TourTeam(string Name, (ulong Id, string Name)[] Players, int Losses);
@@ -61,7 +61,7 @@ public partial class CaptureThrowsPlugin
     AddCommand("css_leave", "Tournament: take your sign-up back", (p, i) => Cmd(p, i, () => Leave(p!)));
     AddCommand("css_bracket", "Tournament: how it stands", (p, i) => Cmd(p, i, () => SayBracket(p!.PrintToChat)));
     AddCommand("css_start", "Tournament: start without waiting for the rest (admins)", (p, i) => Cmd(p, i, () => StartTour(p!, Arg(i).ToLowerInvariant())));
-    AddCommand("css_cs2m_tournament", "CS2 Manager: the tournament changed (server console only); start | bots [n] [play], for testing", (p, i) =>
+    AddCommand("css_cs2m_tournament", "CS2//MGR: the tournament changed (server console only); start | bots [n] [play], for testing", (p, i) =>
     {
       if (p != null) return;
       if (i.GetArg(1) == "start") ForceStart(Server.PrintToChatAll);
@@ -150,7 +150,7 @@ public partial class CaptureThrowsPlugin
     if (_tourMatch != null && _series != null && _phase != Phase.Over && t.Now?.Id != _tourMatch.Id && _tourOut.Count == 0)
     {
       _tourMatch = null;
-      EndSeries("This match was decided in CS2 Manager.");
+      EndSeries("This match was decided in CS2//MGR.");
     }
     if (t.State != "running") { _tourPaused = false; _tourAway.Clear(); }
     if (_tour is { State: "running" } && t.State == "done" && t.Champion >= 0) Server.PrintToChatAll(Tag + $"\u0004{t.Teams[t.Champion].Name}\u0001 wins the tournament!");
@@ -173,7 +173,7 @@ public partial class CaptureThrowsPlugin
     what["game"] = true;
     Post("/api/tournament", JsonSerializer.Serialize(what), (status, body) => Server.NextFrame(() =>
     {
-      var (ok, message) = (status is >= 200 and < 300, status == 0 ? "Could not reach CS2 Manager." : "That did not work.");
+      var (ok, message) = (status is >= 200 and < 300, status == 0 ? "Could not reach CS2//MGR." : "That did not work.");
       try
       {
         var j = JsonDocument.Parse(body).RootElement;
@@ -425,7 +425,7 @@ public partial class CaptureThrowsPlugin
   private void SayBracket(Action<string> say)
   {
     if (!TournamentOn) { say(Tag + "No tournament in this gamemode."); return; }
-    if (_tour is not { } t) { say(Tag + "Asking CS2 Manager, try again in a moment."); FetchTour(); return; }
+    if (_tour is not { } t) { say(Tag + "Asking CS2//MGR, try again in a moment."); FetchTour(); return; }
     if (t.State == "signup")
     {
       say(Tag + $"Sign-ups are open, {t.Size}v{t.Size}. {SoFar()} It starts once everyone on the server is in.");

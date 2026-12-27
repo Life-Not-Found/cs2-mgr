@@ -2,7 +2,7 @@
 """The server host keeps the server when the manager closes; a manager started later picks it up; with no manager the
 host stops the server once nobody is on it (Steam's server query, faked here). Fake SteamCMD and fake server. Run from
 the repo root:
-   python3 tests/server/shutdown_flow.py target/debug/cs2-manager"""
+   python3 tests/server/shutdown_flow.py target/debug/cs2-mgr"""
 import json, os, signal, socket, subprocess, sys, threading, time, urllib.request, urllib.error, tempfile
 BIN = os.path.abspath(sys.argv[1]); HERE = os.path.dirname(os.path.abspath(__file__)); FAKE = os.path.join(HERE, "fake-steamcmd.sh")
 fails = 0

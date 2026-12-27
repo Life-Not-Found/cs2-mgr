@@ -16,7 +16,7 @@ namespace CaptureThrows;
 /// Practice helpers, all bindable (`bind n css_noclip`): /noclip without sv_cheats, /bot puts a frozen enemy bot with
 /// your weapon, which it cannot fire, where you stand (players can walk out of it), /crouch crouches or stands the placed bot you aim at (all: every one), /boost puts a bot
 /// to stand on where you look (Boost.cs), /kickbot [all] kicks the one you aim at (or all you placed),
-/// /clear removes smokes and fires, /rec records a lineup, a route or both and sends it to CS2 Manager's Captures.
+/// /clear removes smokes and fires, /rec records a lineup, a route or both and sends it to CS2//MGR's Captures.
 /// </summary>
 public partial class CaptureThrowsPlugin
 {
@@ -765,7 +765,7 @@ public partial class CaptureThrowsPlugin
             throws = throws.Where((f, i) => !throws.Skip(i + 1).Any(g => RunUp.Dist(g.Pos, f.Pos) <= RecMovedUnits)).ToList();
             r.Path.Clear();
         }
-        if (!moved && throws.Count == 1 && jump == null && bangs.Count == 0) { SendThrow(p, throws[^1], r.Name, ok => Said(p, head + (ok ? LineupSaved(throws[^1]) : "could not reach CS2 Manager: the lineup was not saved."))); return; }
+        if (!moved && throws.Count == 1 && jump == null && bangs.Count == 0) { SendThrow(p, throws[^1], r.Name, ok => Said(p, head + (ok ? LineupSaved(throws[^1]) : "could not reach CS2//MGR: the lineup was not saved."))); return; }
         TrimIdleEnd(r.Path);   // empty when only the throws count
         var route = r.Path.Count >= 3 ? RouteBody(p, r) : null;
         var asJump = could == null ? null : JumpBody(p, could, r.Name, boost && r.Pose.Crouched(Server.CurrentTime));
@@ -787,12 +787,12 @@ public partial class CaptureThrowsPlugin
             if (lineupsOk > 0) what.Add(lineupsOk == 1 ? "lineup" : $"{lineupsOk} lineups");
             if (bangsOk > 0) what.Add((bangsOk == 1 ? "wallbang" : $"{bangsOk} wallbangs") + (main == null && throws.Count == 0 && r.Name != null ? $" \u0004{r.Name}\u0001" : ""));
             var failed = parts - (mainOk ? 1 : 0) - lineupsOk - bangsOk;
-            Said(p, head + (what.Count == 0 ? "could not reach CS2 Manager: nothing was saved."
-                : char.ToUpperInvariant(string.Join(" and ", what)[0]) + string.Join(" and ", what)[1..] + " recorded to CS2 Manager's Captures"
+            Said(p, head + (what.Count == 0 ? "could not reach CS2//MGR: nothing was saved."
+                : char.ToUpperInvariant(string.Join(" and ", what)[0]) + string.Join(" and ", what)[1..] + " recorded to CS2//MGR's Captures"
                   + (failed > 0 ? $" ({failed} could not be sent)." : ".")
                   + ((mainOk || bangsOk > 0) && r.Name == null ? " Name it: \u0004/name Window jump" : "")));
             if (mainOk && jump != null && jump.Bases.Any(b => b.Speed > 20)) p.PrintToChat(Tag + "Your teammate was moving. The trainer's bot stands where they were when you jumped, so this one may not work there.");
-            if (mainOk && jump != null && boost && r.Pose.Crouched(ended)) p.PrintToChat(Tag + "It ends crouched. If not: untick \u0004Ends crouched\u0001 in CS2 Manager after the import.");
+            if (mainOk && jump != null && boost && r.Pose.Crouched(ended)) p.PrintToChat(Tag + "It ends crouched. If not: untick \u0004Ends crouched\u0001 in CS2//MGR after the import.");
             if (!mainOk || !swap) return;
             s.CanSwap = true;
             p.PrintToChat(Tag + (jump != null ? "Was it a route? \u0004/s route\u0001 changes it." : $"Was it a {(boost ? "boost" : "skill jump")}? \u0004/s jump\u0001 changes it."));
@@ -812,7 +812,7 @@ public partial class CaptureThrowsPlugin
     private static string Named(Flight f) => f.Name == null ? $"\u0004{Labels[f.Type]}\u0001" : $"{Labels[f.Type]} \u0004{f.Name}\u0001";
 
     private static string LineupSaved(Flight f) =>
-        $"lineup {Named(f)} recorded to CS2 Manager ({f.How})." + (f.Name == null ? " Name it: \u0004/name A site smoke" : "");
+        $"lineup {Named(f)} recorded to CS2//MGR ({f.How})." + (f.Name == null ? " Name it: \u0004/name A site smoke" : "");
 
     /// <summary>Sends a throw; <paramref name="done"/> runs on the game thread with whether it arrived, if the player is still here.</summary>
     private void SendThrow(CCSPlayerController p, Flight f, string? name, Action<bool> done)

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Go to a lineup, friends over the Steam relay, and an empty map with a playlist. Fake SteamCMD and fake server.
-Run from the repo root:  python3 tests/server/goto_flow.py target/debug/cs2-manager"""
+Run from the repo root:  python3 tests/server/goto_flow.py target/debug/cs2-mgr"""
 import json, os, subprocess, sys, time, urllib.request, urllib.error, urllib.parse, tempfile, shutil, http.server, threading
 BIN = os.path.abspath(sys.argv[1]); HERE = os.path.dirname(os.path.abspath(__file__)); FAKE = os.path.join(HERE, "fake-steamcmd.sh")
 BASE_PATH = ":".join(dict.fromkeys([os.path.dirname(shutil.which(c)) for c in ("bash", "mkdir")] + ["/usr/bin", "/bin"]))  # NixOS has no /bin/bash

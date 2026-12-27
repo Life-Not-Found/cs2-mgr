@@ -6,7 +6,7 @@
 # Checks that no file of the source changed (path, inode, size, mtime, ctime).
 set -u
 export LC_ALL=C
-SRC=$(realpath "$1"); RUN=${2:-60}; W=${W:-$HOME/.cache/cs2m-research}; T=$W/symsrv; export STEAMHOME=${STEAMHOME:-$HOME/.local/share/cs2-manager/steam-home}
+SRC=$(realpath "$1"); RUN=${2:-60}; W=${W:-$HOME/.cache/cs2m-research}; T=$W/symsrv; export STEAMHOME=${STEAMHOME:-$HOME/.local/share/cs2-mgr/steam-home}
 snap() { (cd "$SRC" && find . -printf '%p %i %s %T@ %C@\n' | sort); }
 snap > "$W/src.before"
 rm -rf "$T"; mkdir -p "$T"

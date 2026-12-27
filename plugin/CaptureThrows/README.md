@@ -1,6 +1,6 @@
 # CaptureThrows (CounterStrikeSharp plugin)
 
-Records lineups for CS2 Manager. Each throw by a player who may record is kept in the plugin; `/s` after it lands
+Records lineups for CS2//MGR. Each throw by a player who may record is kept in the plugin; `/s` after it lands
 posts where they stood, eye position and view angles, the technique, the real projectile path (sampled each couple of
 ticks, with bounces) and the detonation point to `POST /api/throw`. A missed throw is simply not saved. It also reports
 who is connected (`POST /api/server/players`).
@@ -54,8 +54,8 @@ who is connected (`POST /api/server/players`).
 | (display) | BombView.cs: GET /api/bombdamage/{map} (the manager reads maps/<map>/baked_bomb_damage.vdata_c out of the map's vpk, bombdamage.rs: the game's own formula on the grid of points 10 units apart, with the wave's direction per point). The damage is the game's: the baked value, then under 100 crouched x0.45 and facing (0.53 - 0.06 t, t from the wave's direction against the view) through the server's scale function; armor plays no part. The game takes the grid point nearest to the body's middle (36 over the feet, 27 crouched) at any distance, in the air too (11 of 11 exact, jumping heights up to 400 units; noclip takes no blast damage). The centre text also gives the blast's way (an arrow relative to your view) and the damage turned away and crouched. BombArrows.cs: one of CS2's ground arrows (the map guides' ping particle) every 20 units on each floor, pointing the way the wave goes there, coloured red 100+, orange 75-99, yellow 50-74, green 25-49, blue 1-24, none at 0 (de_dust2 A: ~9200). The floor under each cell is traced; planned off the game thread, made 24 a tick, each player sent those within 2000 units. Moving arrows were tried and dropped. Maps without the file (most Workshop maps) show none. |
 | `/explode` | sets the /bomb bomb off (C4Blow = now; the game's own explosion, so the damage is CS2's baked per-site damage). The god mode of whoever typed it is off for 5 s (Rules.cs GodFor: BlastingFor), then back as it was, with full health; everyone else keeps theirs (from the console: nobody's). Each player it hurt gets "The bomb did N damage to you". Only listed while a bomb is planted. Switch `rethrow`. Needs a running (not hibernating) server, which it is with a player on. Verified with bots; untested with a player |
 | `/rcon <command>` | run a server console command (full admins, `@css/root`) |
-| `css_cs2m_reload_admins` | server console only: reload the admins CS2 Manager wrote |
-| `css_cs2m_goto` | server console only: CS2 Manager's "Go to in CS2" (puts admins in the game on the waiting lineup) |
+| `css_cs2m_reload_admins` | server console only: reload the admins CS2//MGR wrote |
+| `css_cs2m_goto` | server console only: CS2//MGR's "Go to in CS2" (puts admins in the game on the waiting lineup) |
 
 Not `/goto`: SharpTimer (always loaded) owns `css_goto`. Its `css_help` is taken out when the plugin loads.
 
@@ -115,7 +115,7 @@ the center menu keep the middle of the screen.
 
 The manager's **Go to in CS2** button on a lineup (or a skill jump or boost: its start, with a boost bot in your teammate's place; a wallbang or a flash with a bot to blind: a /bot-style bot on its spot, unless one stands there already) keeps it waiting at `GET /api/server/goto` and starts the
 server on its map (or changes to it). When an admin spawns on that map (or is already in: `css_cs2m_goto`), the plugin
-teleports them there with the grenade in hand and clears it (`DELETE`). With no admins in CS2 Manager, anyone counts.
+teleports them there with the grenade in hand and clears it (`DELETE`). With no admins in CS2//MGR, anyone counts.
 
 The manager writes `ManagerUrl` and `Token` on install and on every server start; other settings are kept.
 

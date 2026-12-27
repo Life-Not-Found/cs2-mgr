@@ -144,13 +144,13 @@ const api = async (method, path, body) => { const r = await fetch(BASE + path, {
   const imp = await preset("Headshot DM (imported)");
   ok(imp && imp.maxPlayers === 20 && imp.overrides.sv_gravity === 350 && $("ptitle").textContent === imp.name, "Import makes it again under a new name");
   // A file from the version with rules of one's own
-  const toml = 'id = "old"\nname = "Old rules"\nmade_with = "cs2-manager"\n[settings.max_players]\ntype = "int"\ndefault = 12\n[settings.sv_gravity]\ntype = "float"\ndefault = 400.0\napply = "live"\n[cvars]\nsv_gravity = "{sv_gravity}"\n[launch]\ngame_alias = "casual"\nmap = "de_dust2"\nmax_players = "{max_players}"\n';
+  const toml = 'id = "old"\nname = "Old rules"\nmade_with = "cs2-mgr"\n[settings.max_players]\ntype = "int"\ndefault = 12\n[settings.sv_gravity]\ntype = "float"\ndefault = 400.0\napply = "live"\n[cvars]\nsv_gravity = "{sv_gravity}"\n[launch]\ngame_alias = "casual"\nmap = "de_dust2"\nmax_players = "{max_players}"\n';
   await w.eval(`importGamemode(${JSON.stringify({ kind: "cs2m-gamemode", name: "Old", rules: { id: "old", name: "Old rules", toml }, values: { sv_gravity: 300, max_players: 12 }, overrides: { hostname: "X", mp_roundtime_defuse: 3 } })})`);
   p = await preset("Old");
   ok(p && p.mode === "old" && p.overrides.sv_gravity === 300 && p.overrides.mp_roundtime === 3 && !p.maxPlayers && !p.overrides.hostname && [...$("prules").options].some(o => o.value === "old"), "an older file with its own rules still imports, in today's form: " + JSON.stringify(p && p.overrides));
   await w.eval(`importGamemode(${JSON.stringify({ kind: "cs2m-gamemode", name: "Old 2", rules: { toml: toml.replace("400.0", "200.0") }, values: {} })})`);
   ok($("pmsg").textContent.includes("were already here") && (await preset("Old 2")).mode !== "old", "different rules under a taken id get a new id: " + $("pmsg").textContent);
-  ok((await api("POST", "/api/presets/import", { kind: "x" })).error.includes("not a CS2 Manager gamemode file") && (await api("POST", "/api/presets/import", { kind: "cs2m-gamemode", rules: { toml: "id = 1" } })).error.includes("rules in this file"), "bad files are refused");
+  ok((await api("POST", "/api/presets/import", { kind: "x" })).error.includes("not a CS2//MGR gamemode file") && (await api("POST", "/api/presets/import", { kind: "cs2m-gamemode", rules: { toml: "id = 1" } })).error.includes("rules in this file"), "bad files are refused");
 
   // Delete asks first
   row("Old 2").click(); $("pdel").click();

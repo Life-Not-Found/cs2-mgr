@@ -21,7 +21,7 @@ public class CaptureThrowsConfig : BasePluginConfig
     [JsonPropertyName("ManagerUrl")] public string ManagerUrl { get; set; } = "http://127.0.0.1:7878";
     [JsonPropertyName("Token")] public string Token { get; set; } = "";
     [JsonPropertyName("Enabled")] public bool Enabled { get; set; } = true;
-    /// <summary>Only admins (CS2 Manager's admin list) may record lineups. The manager writes this from its settings.</summary>
+    /// <summary>Only admins (CS2//MGR's admin list) may record lineups. The manager writes this from its settings.</summary>
     [JsonPropertyName("RequireAdmin")] public bool RequireAdmin { get; set; } = true;
     [JsonPropertyName("IncludeBots")] public bool IncludeBots { get; set; } = false;
     /// <summary>Sample the projectile every N ticks (2 gives about 32 points per second at 64 tick).</summary>
@@ -31,19 +31,19 @@ public class CaptureThrowsConfig : BasePluginConfig
 }
 
 /// <summary>
-/// Records grenades for CS2 Manager's playbook. Each throw by a player who may record is kept in the plugin (where they
+/// Records grenades for CS2//MGR's playbook. Each throw by a player who may record is kept in the plugin (where they
 /// stood, where they aimed, how they threw, the real path with bounces, the detonation point) and only sent to
 /// POST /api/throw when they type /save after it landed, so a missed throw never reaches the playbook. /rec asks for
 /// /save after each throw until one is kept. Also reports connected players (POST /api/server/players) and
-/// reloads CS2 Manager's admins on `css_cs2m_reload_admins` from the server console.
+/// reloads CS2//MGR's admins on `css_cs2m_reload_admins` from the server console.
 /// </summary>
 [MinimumApiVersion(200)]
 public partial class CaptureThrowsPlugin : BasePlugin, IPluginConfig<CaptureThrowsConfig>
 {
     public override string ModuleName => "CaptureThrows";
     public override string ModuleVersion => "0.98.0";
-    public override string ModuleAuthor => "cs2-manager";
-    public override string ModuleDescription => "Records lineups for CS2 Manager";
+    public override string ModuleAuthor => "cs2-mgr";
+    public override string ModuleDescription => "Records lineups for CS2//MGR";
 
     public CaptureThrowsConfig Config { get; set; } = new();
     public void OnConfigParsed(CaptureThrowsConfig config) => Config = config;
@@ -211,7 +211,7 @@ public partial class CaptureThrowsPlugin : BasePlugin, IPluginConfig<CaptureThro
             p!.PrintToChat(Tag + "Rethrowing your last grenade.");
         }));
         AddCommand("css_rcon", "Run a server command (full admins)", OnRcon);
-        AddCommand("css_cs2m_reload_admins", "Reload CS2 Manager's admins (server console only)", OnReloadAdmins);
+        AddCommand("css_cs2m_reload_admins", "Reload CS2//MGR's admins (server console only)", OnReloadAdmins);
 
         LoadTrainer();
         LoadLeftovers();
@@ -301,8 +301,8 @@ public partial class CaptureThrowsPlugin : BasePlugin, IPluginConfig<CaptureThro
             var pl = Utilities.GetPlayerFromSteamId(steamId);
             if (pl is not { IsValid: true }) return;
             pl.PrintToChat(Tag + (status is >= 200 and < 300
-                ? $"Saved {label} to CS2 Manager ({f.How}). " + (f.Name == null ? "Name it: \u0004/name A site smoke" : "Rename: \u0004/name <new name>")
-                : "Could not reach CS2 Manager: the throw was not saved."));
+                ? $"Saved {label} to CS2//MGR ({f.How}). " + (f.Name == null ? "Name it: \u0004/name A site smoke" : "Rename: \u0004/name <new name>")
+                : "Could not reach CS2//MGR: the throw was not saved."));
             if (f.Changed.Length > 0) pl.PrintToChat(Tag + $"It was thrown with {f.Changed}, so it may not land there in a match. \u0004/rec\u0001 first records with CS2's own settings.");
         }));
         if (wasArmed) PostPlayers();
@@ -356,7 +356,7 @@ public partial class CaptureThrowsPlugin : BasePlugin, IPluginConfig<CaptureThro
 
     private static string AdminsFile => Path.Combine(Server.GameDirectory, "csgo", "addons", "counterstrikesharp", "configs", "admins.json");
 
-    /// <summary>SteamIDs of the entries CS2 Manager writes into admins.json (their keys start with "cs2m:").</summary>
+    /// <summary>SteamIDs of the entries CS2//MGR writes into admins.json (their keys start with "cs2m:").</summary>
     private static HashSet<ulong> ReadManagedAdmins()
     {
         var ids = new HashSet<ulong>();
@@ -378,7 +378,7 @@ public partial class CaptureThrowsPlugin : BasePlugin, IPluginConfig<CaptureThro
         AdminManager.LoadAdminData(AdminsFile);
         AdminManager.MergeGroupPermsIntoAdmins();
         _managedAdmins = ReadManagedAdmins();
-        Console.WriteLine($"[CaptureThrows] admins reloaded: {_managedAdmins.Count} from CS2 Manager");
+        Console.WriteLine($"[CaptureThrows] admins reloaded: {_managedAdmins.Count} from CS2//MGR");
         PostPlayers();
     }
 
@@ -680,7 +680,7 @@ public partial class CaptureThrowsPlugin : BasePlugin, IPluginConfig<CaptureThro
             if (pl is not { IsValid: true }) return;
             pl.PrintToChat(Tag + (status is >= 200 and < 300 ? $"Named it \u0004{name}\u0001." : status == 404
                 ? "No lineup of yours is waiting in Captures (already imported or discarded)."
-                : "Could not reach CS2 Manager to rename it."));
+                : "Could not reach CS2//MGR to rename it."));
         }));
     }
 

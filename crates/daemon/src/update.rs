@@ -72,7 +72,7 @@ fn ask() -> Result<Option<Release>, String> {
     let repo = std::env::var("CS2M_UPDATE_REPO").unwrap_or_else(|_| REPO.into());
     let Some(s) = slug(&repo) else { return Ok(None) };
     let base = std::env::var("CS2M_RELEASES_URL").unwrap_or_else(|_| "https://api.github.com/repos".into());
-    match crate::http::get(&format!("{base}/{s}/releases/latest")).set("User-Agent", "cs2-manager").timeout(Duration::from_secs(10)).call() {
+    match crate::http::get(&format!("{base}/{s}/releases/latest")).set("User-Agent", "cs2-mgr").timeout(Duration::from_secs(10)).call() {
         Ok(r) => serde_json::from_reader::<_, Value>(std::io::Read::take(r.into_reader(), 1024 * 1024)).map(|v| parse(&v, &repo, asset().as_deref())).map_err(|e| e.to_string()),
         Err(ureq::Error::Status(404, _)) => Ok(None), // no release yet
         Err(e) => Err(e.to_string()),
@@ -86,7 +86,7 @@ fn beside(exe: &Path) -> (PathBuf, PathBuf) {
     (exe.with_file_name(format!("{stem}.new{ext}")), exe.with_file_name(format!("{stem}.old{ext}")))
 }
 
-/// What `<program> --version` prints ("cs2-manager 0.3.1" -> "0.3.1"), waiting at most 20 s.
+/// What `<program> --version` prints ("cs2-mgr 0.3.1" -> "0.3.1"), waiting at most 20 s.
 fn version_of(program: &Path) -> Result<String, String> {
     let mut c = std::process::Command::new(program);
     #[cfg(windows)]
@@ -104,7 +104,7 @@ fn version_of(program: &Path) -> Result<String, String> {
     }
     let out = child.wait_with_output().map_err(|e| e.to_string())?;
     let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
-    text.strip_prefix("cs2-manager ").map(str::to_string).ok_or_else(|| format!("it exited with {}", out.status))
+    text.strip_prefix("cs2-mgr ").map(str::to_string).ok_or_else(|| format!("it exited with {}", out.status))
 }
 
 /// Removes the program an update replaced (a moment later: it may still be closing).
@@ -246,7 +246,7 @@ mod tests {
     #[test]
     fn names_and_arguments() {
         assert_eq!(beside(Path::new("/a/cs2-mgr.exe")), ("/a/cs2-mgr.new.exe".into(), "/a/cs2-mgr.old.exe".into()));
-        assert_eq!(beside(Path::new("/a/cs2-manager")).1, PathBuf::from("/a/cs2-manager.old"));
+        assert_eq!(beside(Path::new("/a/cs2-mgr")).1, PathBuf::from("/a/cs2-mgr.old"));
         assert_eq!(["--bind=1", "C:\\My games\\", "a\"b", ""].map(quote), ["--bind=1", "\"C:\\My games\\\\\"", "\"a\\\"b\"", "\"\""]);
     }
 }

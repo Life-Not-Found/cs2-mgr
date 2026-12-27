@@ -32,7 +32,7 @@ mod host;
 use std::{net::SocketAddr, sync::Arc};
 
 fn main() {
-    // The server host (host.rs) is this binary run as `cs2-manager __host <run dir> -- <server command>`.
+    // The server host (host.rs) is this binary run as `cs2-mgr __host <run dir> -- <server command>`.
     let args: Vec<String> = std::env::args().skip(1).collect();
     #[cfg(unix)]
     if args.first().map(String::as_str) == Some("__host") {
@@ -79,7 +79,7 @@ async fn run(cfg: config::Config, up: impl FnOnce(&Arc<api::AppState>)) -> Resul
     }
     let state = Arc::new(api::AppState::new(cfg.clone()).map_err(|e| format!("data dir {}: {e}", cfg.data_dir.display()))?);
     let listener = tokio::net::TcpListener::bind(addr).await.map_err(|e| format!("cannot listen on {addr}: {e}"))?;
-    println!("CS2 Manager {} on http://{addr}", env!("CARGO_PKG_VERSION"));
+    println!("CS2//MGR {} on http://{addr}", env!("CARGO_PKG_VERSION"));
     println!("data: {}", cfg.data_dir.display());
     if cfg.token.is_some() {
         println!("access token required. Open http://{addr}/?token=YOUR_TOKEN");

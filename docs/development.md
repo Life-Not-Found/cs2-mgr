@@ -20,7 +20,7 @@
 ## Tests
 
     cargo test
-    cargo build && for t in server nixos capture preset playlist goto shutdown open update; do python3 tests/server/${t}_flow.py target/debug/cs2-manager; done
+    cargo build && for t in server nixos capture preset playlist goto shutdown open update; do python3 tests/server/${t}_flow.py target/debug/cs2-mgr; done
 
 Run the server tests one after another, or `server_flow.py` on its own: it checks that no server process is left. The page
 tests need jsdom (`npm i jsdom`); the usage line is at the top of each file in `tests/ui`.

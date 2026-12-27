@@ -5,7 +5,7 @@ using CounterStrikeSharp.API.Modules.Cvars;
 namespace CaptureThrows;
 
 /// <summary>
-/// Gamemode settings CS2 has no cvar for, set by CS2 Manager's gamemode maker (catalog ids cs2m_*): god mode for
+/// Gamemode settings CS2 has no cvar for, set by CS2//MGR's gamemode maker (catalog ids cs2m_*): god mode for
 /// everyone and health at spawn. /god turns god mode on for one player. String cvars like the trainer's (an int FakeConVar refused the cfg's quoted "1").
 /// </summary>
 public partial class CaptureThrowsPlugin

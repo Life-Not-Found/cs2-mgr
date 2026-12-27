@@ -51,8 +51,8 @@ pub fn main() {
         if Path::new("/proc/driver/nvidia/version").exists() && std::env::var_os("__NV_DISABLE_EXPLICIT_SYNC").is_none() {
             std::env::set_var("__NV_DISABLE_EXPLICIT_SYNC", "1");
         }
-        // The desktop finds the window's name and icon by this (cs2-manager.desktop).
-        gtk::glib::set_prgname(Some("cs2-manager"));
+        // The desktop finds the window's name and icon by this (cs2-mgr.desktop).
+        gtk::glib::set_prgname(Some("cs2-mgr"));
         if gtk::init().is_err() {
             return;
         }
@@ -392,7 +392,7 @@ fn show_error(events: tao::event_loop::EventLoop<Say>, error: &str) -> Result<()
     );
     let window = new_window(&events, &Size { width: 720.0, height: 480.0, ..Size::default() })?;
     // Its own folder: the data folder may be what is wrong.
-    let mut context = WebContext::new(Some(std::env::temp_dir().join("cs2-manager-window")));
+    let mut context = WebContext::new(Some(std::env::temp_dir().join("cs2-mgr-window")));
     let view = match build(WebViewBuilder::new_with_web_context(&mut context).with_html(html), &window) {
         Ok(v) => v,
         Err(_) => {
@@ -545,25 +545,25 @@ impl Size {
 /// in the start menu (NoDisplay), and goes away again once a package has brought the real one.
 #[cfg(target_os = "linux")]
 fn desktop_entry(data_dir: &Path) {
-    const MARK: &str = "X-CS2-Manager-Generated=true";
+    const MARK: &str = "X-CS2-MGR-Generated=true";
     let set = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty());
     let Some(own) = set("XDG_DATA_HOME").map(PathBuf::from).or_else(|| set("HOME").map(|h| Path::new(&h).join(".local/share"))) else { return };
-    let own = own.join("applications/cs2-manager.desktop");
+    let own = own.join("applications/cs2-mgr.desktop");
     let old = std::fs::read_to_string(&own).ok();
     if old.as_ref().is_some_and(|t| !t.contains(MARK)) {
         return; // the user's own
     }
     let dirs = set("XDG_DATA_DIRS").unwrap_or_else(|| "/usr/local/share:/usr/share".into());
     // The Nix package puts its own store folder in the list, for this program only: the desktop does not see that one.
-    if std::env::split_paths(&dirs).any(|d| !d.starts_with("/nix/store") && d.join("applications/cs2-manager.desktop").exists()) {
+    if std::env::split_paths(&dirs).any(|d| !d.starts_with("/nix/store") && d.join("applications/cs2-mgr.desktop").exists()) {
         if old.is_some() {
             let _ = std::fs::remove_file(&own);
         }
         return;
     }
     let Ok(exe) = std::env::current_exe() else { return };
-    let exe = match exe.with_file_name("cs2-manager") {
-        started_by if exe.ends_with(".cs2-manager-wrapped") && started_by.exists() => started_by,
+    let exe = match exe.with_file_name("cs2-mgr") {
+        started_by if exe.ends_with(".cs2-mgr-wrapped") && started_by.exists() => started_by,
         _ => exe,
     };
     let icon = data_dir.join("window/icon.svg");
@@ -594,7 +594,7 @@ fn entry_text(exe: &Path, icon: &Path, mark: &str) -> String {
         }
     }
     let icon = icon.to_string_lossy().replace('\\', "\\\\");
-    format!("[Desktop Entry]\nType=Application\nName=CS2//MGR\nExec=\"{cmd}\" --open\nIcon={icon}\nStartupWMClass=cs2-manager\nNoDisplay=true\n{mark}\n")
+    format!("[Desktop Entry]\nType=Application\nName=CS2//MGR\nExec=\"{cmd}\" --open\nIcon={icon}\nStartupWMClass=cs2-mgr\nNoDisplay=true\n{mark}\n")
 }
 
 /// ui/icon.svg as pixels: a frame with four ticks and a dot, on a 32 x 32 grid.
@@ -616,8 +616,8 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn the_desktop_entry_quotes_its_program() {
-        let t = entry_text(Path::new("/opt/my games/50%$x/cs2-manager"), Path::new("/d/icon.svg"), "X-Mark=true");
-        assert!(t.contains("\nExec=\"/opt/my games/50%%\\\\$x/cs2-manager\" --open\n"), "{t}");
+        let t = entry_text(Path::new("/opt/my games/50%$x/cs2-mgr"), Path::new("/d/icon.svg"), "X-Mark=true");
+        assert!(t.contains("\nExec=\"/opt/my games/50%%\\\\$x/cs2-mgr\" --open\n"), "{t}");
         assert!(t.contains("\nIcon=/d/icon.svg\n") && t.contains("\nX-Mark=true\n"), "{t}");
     }
 

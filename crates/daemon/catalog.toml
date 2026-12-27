@@ -115,7 +115,7 @@ type = "bool"
 default = false
 apply = "live"
 group = "Match"
-help = "Ends every warmup at once. Needs the CS2 Manager plugin."
+help = "Ends every warmup at once. Needs the CS2//MGR plugin."
 
 [settings.mp_warmuptime]
 label = "Warmup, seconds"
@@ -737,7 +737,7 @@ type = "bool"
 default = false
 apply = "live"
 group = "Health and damage"
-help = "No player takes damage. Needs the CS2 Manager plugin (Server, In-game plugin)."
+help = "No player takes damage. Needs the CS2//MGR plugin (Server, In-game plugin)."
 
 [settings.cs2m_spawn_health]
 label = "Health at spawn"
@@ -747,7 +747,7 @@ max = 10000
 default = 100
 apply = "live"
 group = "Health and damage"
-help = "Needs the CS2 Manager plugin."
+help = "Needs the CS2//MGR plugin."
 
 [settings.mp_damage_headshot_only]
 label = "Headshots only"
@@ -1374,7 +1374,7 @@ type = "bool"
 default = false
 apply = "live"
 group = "Practice"
-help = "Bots placed with /bot or /boost take damage, also with god mode on, and come back on the same spot. Off: they cannot die. The trainer's bots never die. Needs the CS2 Manager plugin."
+help = "Bots placed with /bot or /boost take damage, also with god mode on, and come back on the same spot. Off: they cannot die. The trainer's bots never die. Needs the CS2//MGR plugin."
 
 [settings.cs2m_bot_respawn]
 label = "/bot and /boost respawn time, seconds"
@@ -1384,10 +1384,10 @@ max = 120
 default = 1
 apply = "live"
 group = "Practice"
-help = "How long after a kill a /bot or /boost bot is back on its spot. 0 = at once. Needs the CS2 Manager plugin."
+help = "How long after a kill a /bot or /boost bot is back on its spot. 0 = at once. Needs the CS2//MGR plugin."
 
 # ---- Player commands
-# Player commands of the CS2 Manager plugin (cs2m_cmd_*): who may use them in this gamemode.
+# Player commands of the CS2//MGR plugin (cs2m_cmd_*): who may use them in this gamemode.
 # 0 = nobody (admins too), 1 = everyone, 2 = admins only (the admin list's lineups or full level). Older saves with
 # true/false read as 1/0.
 
@@ -1398,7 +1398,7 @@ default = 1
 apply = "live"
 group = "Player commands"
 options = [ { label = "Off (nobody)", value = 0 }, { label = "Everyone", value = 1 }, { label = "Admins only", value = 2 } ]
-help = "Who may use it in this gamemode. Admins: players on the admin list (Server, Players) with lineups or full rights. Needs the CS2 Manager plugin."
+help = "Who may use it in this gamemode. Admins: players on the admin list (Server, Players) with lineups or full rights. Needs the CS2//MGR plugin."
 
 [settings.cs2m_cmd_god]
 label = "/god (no damage for you)"
@@ -1407,7 +1407,7 @@ default = 1
 apply = "live"
 group = "Player commands"
 options = [ { label = "Off (nobody)", value = 0 }, { label = "Everyone", value = 1 }, { label = "Admins only", value = 2 } ]
-help = "Who may use it in this gamemode. Admins: players on the admin list (Server, Players) with lineups or full rights. The gamemode's God mode for everyone is a separate setting. Needs the CS2 Manager plugin."
+help = "Who may use it in this gamemode. Admins: players on the admin list (Server, Players) with lineups or full rights. The gamemode's God mode for everyone is a separate setting. Needs the CS2//MGR plugin."
 
 [settings.cs2m_cmd_bots]
 label = "/bot, /kickbot, /crouch, /boost, /flashbot"
@@ -1416,7 +1416,7 @@ default = 1
 apply = "live"
 group = "Player commands"
 options = [ { label = "Off (nobody)", value = 0 }, { label = "Everyone", value = 1 }, { label = "Admins only", value = 2 } ]
-help = "Who may use it in this gamemode. Admins: players on the admin list (Server, Players) with lineups or full rights. Needs the CS2 Manager plugin."
+help = "Who may use it in this gamemode. Admins: players on the admin list (Server, Players) with lineups or full rights. Needs the CS2//MGR plugin."
 
 [settings.cs2m_cmd_clear]
 label = "/clear (remove smokes and fires)"
@@ -1425,7 +1425,7 @@ default = 1
 apply = "live"
 group = "Player commands"
 options = [ { label = "Off (nobody)", value = 0 }, { label = "Everyone", value = 1 }, { label = "Admins only", value = 2 } ]
-help = "Who may use it in this gamemode. Admins: players on the admin list (Server, Players) with lineups or full rights. Needs the CS2 Manager plugin."
+help = "Who may use it in this gamemode. Admins: players on the admin list (Server, Players) with lineups or full rights. Needs the CS2//MGR plugin."
 
 [settings.cs2m_cmd_rethrow]
 label = "/rethrow, /last, /shots, /bomb, /explode"
@@ -1434,7 +1434,7 @@ default = 1
 apply = "live"
 group = "Player commands"
 options = [ { label = "Off (nobody)", value = 0 }, { label = "Everyone", value = 1 }, { label = "Admins only", value = 2 } ]
-help = "Who may use it in this gamemode. Admins: players on the admin list (Server, Players) with lineups or full rights. /rethrow also needs cheats on. Needs the CS2 Manager plugin."
+help = "Who may use it in this gamemode. Admins: players on the admin list (Server, Players) with lineups or full rights. /rethrow also needs cheats on. Needs the CS2//MGR plugin."
 
 [settings.cs2m_cmd_lineups]
 label = "/lineups and /l (teleport to a lineup)"
@@ -1443,7 +1443,7 @@ default = 1
 apply = "live"
 group = "Player commands"
 options = [ { label = "Off (nobody)", value = 0 }, { label = "Everyone", value = 1 }, { label = "Admins only", value = 2 } ]
-help = "Who may use it in this gamemode. Admins: players on the admin list (Server, Players) with lineups or full rights. Needs the CS2 Manager plugin."
+help = "Who may use it in this gamemode. Admins: players on the admin list (Server, Players) with lineups or full rights. Needs the CS2//MGR plugin."
 
 [settings.cs2m_cmd_trainer]
 label = "/train, /next, /hint, /jumps, /boosts (the trainer)"
@@ -1452,7 +1452,7 @@ default = 1
 apply = "live"
 group = "Player commands"
 options = [ { label = "Off (nobody)", value = 0 }, { label = "Everyone", value = 1 }, { label = "Admins only", value = 2 } ]
-help = "Who may use it in this gamemode. Admins: players on the admin list (Server, Players) with lineups or full rights. Needs the CS2 Manager plugin."
+help = "Who may use it in this gamemode. Admins: players on the admin list (Server, Players) with lineups or full rights. Needs the CS2//MGR plugin."
 
 [settings.cs2m_cmd_record]
 label = "/rec, /s, /name, /undo, /adjust (record lineups and routes)"
@@ -1461,7 +1461,7 @@ default = 1
 apply = "live"
 group = "Player commands"
 options = [ { label = "Off (nobody)", value = 0 }, { label = "Everyone", value = 1 }, { label = "Admins only", value = 2 } ]
-help = "Who may use it in this gamemode. Admins: players on the admin list (Server, Players) with lineups or full rights. Server tab, \"Who can record lineups: Only admins\" makes Everyone admins only here. Needs the CS2 Manager plugin."
+help = "Who may use it in this gamemode. Admins: players on the admin list (Server, Players) with lineups or full rights. Server tab, \"Who can record lineups: Only admins\" makes Everyone admins only here. Needs the CS2//MGR plugin."
 
 [settings.cs2m_cmd_maps]
 label = "/map (players vote to change the map), /round (a round with normal times)"
@@ -1470,7 +1470,7 @@ default = 1
 apply = "live"
 group = "Player commands"
 options = [ { label = "Off (nobody)", value = 0 }, { label = "Everyone", value = 1 }, { label = "Admins only", value = 2 } ]
-help = "Who may use it in this gamemode. Admins: players on the admin list (Server, Players) with lineups or full rights. Admins can always add -f to change at once. Needs the CS2 Manager plugin."
+help = "Who may use it in this gamemode. Admins: players on the admin list (Server, Players) with lineups or full rights. Admins can always add -f to change at once. Needs the CS2//MGR plugin."
 
 # ---- Trainer
 

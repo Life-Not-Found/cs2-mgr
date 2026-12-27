@@ -9,7 +9,7 @@ using CounterStrikeSharp.API.Modules.Utils;
 
 namespace CaptureThrows;
 
-/// <summary>A lineup from CS2 Manager's playbook (GET /api/trainer).</summary>
+/// <summary>A lineup from CS2//MGR's playbook (GET /api/trainer).</summary>
 public sealed class Lineup
 {
     [JsonPropertyName("id")] public string Id { get; set; } = "";
@@ -49,7 +49,7 @@ public sealed class TrainerData
 /// </summary>
 public partial class CaptureThrowsPlugin
 {
-    // Set by CS2 Manager's Practice preset (cfg/cs2m/active.cfg); these are the defaults without it.
+    // Set by CS2//MGR's Practice preset (cfg/cs2m/active.cfg); these are the defaults without it.
     // Strings on purpose: CounterStrikeSharp strips the quotes around a value only for string cvars, and the cfg quotes
     // every value (an int cvar refused "5" on a real server).
     public FakeConVar<string> TrainHitsCvar = new("cs2m_train_hits", "Lineup trainer: hits needed per lineup", "5");
@@ -281,7 +281,7 @@ public partial class CaptureThrowsPlugin
     private void ListLineups(CCSPlayerController p, string arg)
     {
         var here = LineupsHere();
-        if (here.Count == 0) { p.PrintToChat(Tag + "No lineups for this map yet: throw one, \u0004/rec\u0001 it and import it in CS2 Manager, Captures."); return; }
+        if (here.Count == 0) { p.PrintToChat(Tag + "No lineups for this map yet: throw one, \u0004/rec\u0001 it and import it in CS2//MGR, Captures."); return; }
         var pages = (here.Count + ListPage - 1) / ListPage;
         var page = int.TryParse(arg, out var n) ? Math.Clamp(n, 1, pages) : 1;
         p.PrintToChat(Tag + $"Lineups on {Server.MapName}" + (pages > 1 ? $" (page {page} of {pages})" : "") + ": \u0004/l <number>\u0001 or \u0004/l3\u0001");
@@ -365,7 +365,7 @@ public partial class CaptureThrowsPlugin
             var whats = bangs ? "wallbangs" : NadeName(only, true);
             if (!_data.Maps.Any(m => m.Lineups.Any(l => Trains(bangs, only, l))))
             {
-                p.PrintToChat(Tag + $"No {whats} recorded in game yet. Record one with /rec and import it in CS2 Manager first.");
+                p.PrintToChat(Tag + $"No {whats} recorded in game yet. Record one with /rec and import it in CS2//MGR first.");
                 return;
             }
             s.Jump = null;   // one trainer at a time

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Reproduces the NixOS start failure and checks the fixes. Run from the repo root:
-   python3 tests/server/nixos_flow.py target/debug/cs2-manager
+   python3 tests/server/nixos_flow.py target/debug/cs2-mgr
 
 On NixOS /bin/bash does not exist, so starting game/cs2.sh (#!/bin/bash) fails with "No such file or directory".
 Here the script's interpreter is pointed at a path that does not exist, which gives the same error on any Linux."""

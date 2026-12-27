@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """--open (start and show the page, or only show it when a manager runs) and --stop, as the .desktop file uses them.
 The browser is a fake xdg-open that notes the address. Linux only. Run from the repo root:
-   python3 tests/server/open_flow.py target/debug/cs2-manager"""
+   python3 tests/server/open_flow.py target/debug/cs2-mgr"""
 import os, subprocess, sys, tempfile, time, urllib.error, urllib.request
 BIN = os.path.abspath(sys.argv[1]); BASE = "http://127.0.0.1:7993"; fails = 0
 def ok(c, m):

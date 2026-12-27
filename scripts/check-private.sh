@@ -62,7 +62,7 @@ add() { local min=$1 v; while IFS= read -r v; do v=${v//\\E/}; [ ${#v} -lt "$min
 if [ $ci = 0 ]; then
   grep -q '[^[:space:]]' "$words" 2>/dev/null || die "$words is missing or empty, so names cannot be checked. One Perl regex a line."
   while IFS= read -r w; do [ -z "$w" ] || find+="|(?:$w)"; done < "$words"
-  user=$(id -un) data=${CS2M_DATA_DIR:-$HOME/.local/share/cs2-manager}
+  user=$(id -un) data=${CS2M_DATA_DIR:-$HOME/.local/share/cs2-mgr}
   add 4 <<< "$HOME"
   add 3 <<< "$user@"
   add 5 < <({ getent passwd "$user" 2>/dev/null | cut -d: -f5 | cut -d, -f1; git config --global user.name; git config --global user.email; } 2>/dev/null)

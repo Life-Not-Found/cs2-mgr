@@ -500,7 +500,7 @@ const THEME = (() => {
     </details>
   </section>
   <section class="card" id="scap" data-fold>
-    <h3>In-game plugin <button type="button" class="q" data-tip="The CS2 Manager plugin: chat commands (/menu lists them), Go to in CS2, the lineup trainer, map playlists and recording lineups. Nothing is recorded on its own: a throw reaches Captures only after /rec or /s. Each gamemode says who may use which commands (Gamemodes, Player commands). Installing adds Metamod and CounterStrikeSharp to the server.">?</button></h3>
+    <h3>In-game plugin <button type="button" class="q" data-tip="The CS2//MGR plugin: chat commands (/menu lists them), Go to in CS2, the lineup trainer, map playlists and recording lineups. Nothing is recorded on its own: a throw reaches Captures only after /rec or /s. Each gamemode says who may use which commands (Gamemodes, Player commands). Installing adds Metamod and CounterStrikeSharp to the server.">?</button></h3>
     <div id="scapst" class="mute small"></div>
     <div class="row"><button id="scapinst">Install the plugin</button><label class="chk"><input id="scapon" type="checkbox"> Use it</label><button type="button" class="q" data-tip="Off starts the server without Metamod and CounterStrikeSharp: no commands, Go to, trainer, playlist commands or surf timer. Useful if a game update breaks them. Applies at the next server start.">?</button></div>
     <div class="row"><label class="inl">Who can record lineups <select id="scapwho"><option value="admins">Only admins</option><option value="all">Everyone</option></select></label></div>
@@ -525,7 +525,7 @@ const THEME = (() => {
 <main class="page" id="toolp" hidden aria-label="Tools">
  <div class="dash tools">
   <section class="card wide" id="xhcard" data-fold>
-    <h3>Crosshair <button type="button" class="q" data-tip="Make a crosshair, then copy its share code (CS2: Settings, Game, Crosshair, Share or import) or its console line (paste into the console, ~). Saved crosshairs are kept with your playbook in CS2 Manager. The preview is drawn here, not by CS2: circle, quad and square styles are approximate.">?</button></h3>
+    <h3>Crosshair <button type="button" class="q" data-tip="Make a crosshair, then copy its share code (CS2: Settings, Game, Crosshair, Share or import) or its console line (paste into the console, ~). Saved crosshairs are kept with your playbook in CS2//MGR. The preview is drawn here, not by CS2: circle, quad and square styles are approximate.">?</button></h3>
     <div class="xh">
       <div class="col">
         <canvas id="xhcv" width="420" height="300" aria-label="Crosshair preview"></canvas>
@@ -590,7 +590,7 @@ const THEME = (() => {
   </section>
 
   <section class="card" id="sbinds" data-fold>
-    <h3>Key binds <button type="button" class="q" data-tip="Put a key on any in-game command: type the keys, copy the line and paste it once into the CS2 console (~). CS2 keeps binds. The keys only do something on a server with the CS2 Manager plugin.">?</button></h3>
+    <h3>Key binds <button type="button" class="q" data-tip="Put a key on any in-game command: type the keys, copy the line and paste it once into the CS2 console (~). CS2 keeps binds. The keys only do something on a server with the CS2//MGR plugin.">?</button></h3>
     <div id="bdlist"></div>
     <div class="row"><input id="bdline" readonly class="mono" style="flex:1" aria-label="Bind line"><button id="bdcopy">Copy</button><button id="bdclear" title="The same line with unbind for each of these keys first, so whatever was on them before is gone">Clear conflicting binds</button></div>
   </section>
@@ -738,7 +738,7 @@ const inPlay = l => !cur() || visSteps().some(s => s.lineups.includes(l.id));
 const shown = l => inPlay(l) || (ui.others && !!cur());
 const TOKEN = new URLSearchParams(location.search).get("token") || "";
 const api = (path, o = {}) => fetch(path, { ...o, headers: { ...(o.headers || {}), ...(TOKEN ? { Authorization: "Bearer " + TOKEN } : {}) } });
-let srv = null, pushT = 0;   // srv is set when the CS2 Manager daemon is serving this page
+let srv = null, pushT = 0;   // srv is set when the CS2//MGR daemon is serving this page
 const save = () => {
   if (srv) { clearTimeout(pushT); pushT = setTimeout(pushDb, 600); return; }   // the manager is the store
   try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { /* storage blocked or full */ }
@@ -1846,7 +1846,7 @@ async function addMedia(files, kind) {
       if (!(srv && await putMedia(id, f))) { await mdb("readwrite", s => s.put(f, id)); local++; }   // no manager: kept in this browser for now
       med(n).push({ id, kind, name: f.name || kind });
     }
-    save(); ui_(); say(local ? "Added. Kept in this browser until CS2 Manager is reachable." : "Added.");
+    save(); ui_(); say(local ? "Added. Kept in this browser until CS2//MGR is reachable." : "Added.");
   } catch (e) { say("Could not store that file. Browser storage may be full or blocked."); }
 }
 const usedMedia = () => new Set(Object.values(db.maps).flatMap(m => (m.lineups || []).flatMap(l => (l.media || []).map(q => q.id))));
@@ -1861,7 +1861,7 @@ async function moveMediaToManager() {
     await mdb("readwrite", s => { s.delete(k); return {}; }).catch(() => {});
     if (b) { moved++; if (urls[k]) { URL.revokeObjectURL(urls[k]); delete urls[k]; } }
   }
-  if (moved) say(`Moved ${moved} lineup picture${moved > 1 ? "s/videos" : "/video"} from this browser to CS2 Manager.`);
+  if (moved) say(`Moved ${moved} lineup picture${moved > 1 ? "s/videos" : "/video"} from this browser to CS2//MGR.`);
   const list = await api("/api/media").then(r => r.ok ? r.json() : []).catch(() => []);
   for (const m of list) if (!used.has(m.id) && m.age > 3600) api("/api/media/" + encodeURIComponent(m.id), { method: "DELETE" }).catch(() => {});
 }
@@ -1891,7 +1891,7 @@ async function openViewer(i) {
   vt.z = 1; vt.x = 0; vt.y = 0;
   $("vthumbs").replaceChildren(...med(n).map((q, j) => thumb(q, () => openViewer(j))));
   const u = await urlOf(m.id), st = $("vstage"); st.replaceChildren();
-  const gone = "This file is missing: it is not in CS2 Manager or in this browser.";
+  const gone = "This file is missing: it is not in CS2//MGR or in this browser.";
   if (!u) { st.textContent = gone; return; }
   const el = document.createElement(m.kind === "img" ? "img" : "video"); el.src = u; el.onerror = () => { st.textContent = gone; };
   if (m.kind === "img") { el.alt = m.name; el.draggable = false; el.id = "vimg"; } else el.controls = true;
@@ -1998,11 +1998,11 @@ fetch(REPO).then(r => r.json()).then(d => {
   preloadRadars();
 }).catch(() => say("Could not load the maps from GitHub. Reload the page when you are online."));
 
-/* CS2 Manager daemon (optional): when it serves this page, data is stored on disk and captures arrive live */
+/* CS2//MGR daemon (optional): when it serves this page, data is stored on disk and captures arrive live */
 let inbox = [];
 /* the plugin numbers skill jumps and boosts on their own */
 const trainCmd = (js, j) => `/train ${isBoost(j) ? "boosts" : "jumps"} ${js.filter(x => isBoost(x) === isBoost(j)).indexOf(j) + 1}`;
-function pushDb() { clearTimeout(pushT); pushT = 0; return api("/api/db", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(db) }).catch(() => say("Could not reach CS2 Manager. Changes are kept in this browser.")); }
+function pushDb() { clearTimeout(pushT); pushT = 0; return api("/api/db", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(db) }).catch(() => say("Could not reach CS2//MGR. Changes are kept in this browser.")); }
 function renderInbox() {
   renderRails();
   const box = $("inbox");
@@ -2243,7 +2243,7 @@ async function connectServer() {
     if (!h.ok || !(h.headers.get("content-type") || "").includes("json")) return;
     const info = await h.json(); if (!info.ok) return;
     const r = await api("/api/db");
-    if (r.status === 401) return say("CS2 Manager needs an access token. Open this page with ?token=YOUR_TOKEN");
+    if (r.status === 401) return say("CS2//MGR needs an access token. Open this page with ?token=YOUR_TOKEN");
     srv = info;
     const remote = r.ok ? await r.json() : null;
     db = remote && remote.maps ? remote : { maps: {} }; migrate(); ensureMap(ui.map); Object.keys(catalog).length ? useMap(ui.map) : pick(null);
@@ -2280,7 +2280,7 @@ async function goToInGame(b, item, kind) {
     const what = { start: `Starting the server on ${j.map}`, changelevel: `Changing the server to ${j.map}`, now: "Putting you on the spot" }[j.action] || "Going there";
     say(what + (j.players ? "." : `. CS2 opens and joins when the server is ready; pick a team and you spawn ${kind === "lineup" ? "on the lineup" : `where the ${kind} starts`}.`) + (j.warning ? " " + j.warning : ""));
     if (!j.players) gotoConnect(j.connect);
-  } catch { say("Could not reach CS2 Manager."); } finally { b.disabled = false; }
+  } catch { say("Could not reach CS2//MGR."); } finally { b.disabled = false; }
 }
 async function gotoConnect(url) {
   for (let i = 0; i < 90; i++) {
@@ -2727,7 +2727,7 @@ function cleanLog(t, names) {
 $("scopylog").onclick = async () => {
   try {
     const st = await srvCall("GET", "/api/server"), lg = await srvCall("GET", "/api/server/log?since=0");
-    const head = [`CS2 Manager server log (${new Date().toISOString()})`, `platform: ${st.platform.os}${st.platform.distro ? " / " + st.platform.distro : ""}`,
+    const head = [`CS2//MGR server log (${new Date().toISOString()})`, `platform: ${st.platform.os}${st.platform.distro ? " / " + st.platform.distro : ""}`,
       `status: ${st.installing ? "installing" : st.running ? (st.listening ? "running, listening" : "running, not listening") : st.installed ? "installed, stopped" : "not installed"}`,
       `steamcmd: ${st.steamcmd.found || "-"}  wrapper: ${st.config.wrapper || "(automatic)"}  port: ${st.config.port}`,
       st.lastExit ? `last exit: code ${st.lastExit.code}${st.lastExit.hint ? ", " + st.lastExit.hint : ""}` : "", st.diagnosis || "", ...st.warnings.map(w => "warning: " + w), "----"].filter(Boolean);

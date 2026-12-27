@@ -6,7 +6,7 @@ namespace CaptureThrows;
 
 /// <summary>
 /// Who may use each group of player commands, per gamemode (catalog.toml "Player commands"):
-/// cs2m_cmd_&lt;group&gt; 0 = nobody (admins too), 1 = everyone on the server, 2 = admins only (anyone on CS2 Manager's
+/// cs2m_cmd_&lt;group&gt; 0 = nobody (admins too), 1 = everyone on the server, 2 = admins only (anyone on CS2//MGR's
 /// admin list with lineups or full rights). /menu lists only what the player may use. /menu, /s and /c have no switch.
 /// Recording also follows the manager's "only admins record" setting (Config.RequireAdmin).
 /// </summary>

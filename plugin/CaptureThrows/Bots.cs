@@ -18,7 +18,7 @@ public partial class CaptureThrowsPlugin
   public FakeConVar<string> BotKillableCvar = new("cs2m_bot_killable", "1 = /bot and /boost bots take damage and come back on their spot, 0 = they cannot die", "0");
   public FakeConVar<string> BotRespawnCvar = new("cs2m_bot_respawn", "Seconds until a killed /bot or /boost bot is back on its spot", "1");
 
-  public FakeConVar<string> BotSkillCvar = new("cs2m_bot_skill", "Bots better than CS2's Expert ones: 1 or 2 (0 = CS2's own; CS2 Manager sets it from the bot difficulty)", "0");
+  public FakeConVar<string> BotSkillCvar = new("cs2m_bot_skill", "Bots better than CS2's Expert ones: 1 or 2 (0 = CS2's own; CS2//MGR sets it from the bot difficulty)", "0");
 
   private bool BotsKillable => CvarInt(BotKillableCvar, 0) != 0;
   /// <summary>/bot and /boost bots: the gamemode says. The wallbang trainer's target: yes, except while its trainee adjusts. Other trainer bots: never.</summary>

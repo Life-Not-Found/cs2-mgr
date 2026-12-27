@@ -321,7 +321,7 @@ public partial class CaptureThrowsPlugin
     Post("/api/trainer/lineup", JsonSerializer.Serialize(new Dictionary<string, object?> { ["id"] = id, ["game"] = game }), status => Server.NextFrame(() =>
     {
       if (Utilities.GetPlayerFromSteamId(steamId) is not { IsValid: true } who) return;
-      if (status is < 200 or >= 300) { who.PrintToChat(Tag + (status == 404 ? $"{title} is not in the playbook any more." : "Could not reach CS2 Manager: the recording was not replaced.")); return; }
+      if (status is < 200 or >= 300) { who.PrintToChat(Tag + (status == 404 ? $"{title} is not in the playbook any more." : "Could not reach CS2//MGR: the recording was not replaced.")); return; }
       State(who).Replaced = (id, title);
       State(who).ReplacedBang = true;
       who.PrintToChat(Tag + $"\u0004{title}\u0001 now uses that spray ({sp.Through.Count} through the wall into the bot). \u0004/undo\u0001 brings the old recording back.");

@@ -8,9 +8,9 @@ PT=$(nix build --no-link --print-out-paths nixpkgs#pkgsCross.mingwW64.windows.pt
 nix shell nixpkgs#rustup nixpkgs#gcc nixpkgs#pkgsCross.mingwW64.buildPackages.gcc -c bash -c "
   rustup toolchain install stable --profile minimal -t x86_64-pc-windows-gnu >/dev/null
   CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc CC_x86_64_pc_windows_gnu=x86_64-w64-mingw32-gcc \
-    RUSTFLAGS='-L $PT/lib --remap-path-prefix=$HOME/.cargo=/cargo --remap-path-prefix=$PWD=/src' rustup run stable cargo build --release --target x86_64-pc-windows-gnu --target-dir target/windows -p cs2-manager --features window
+    RUSTFLAGS='-L $PT/lib --remap-path-prefix=$HOME/.cargo=/cargo --remap-path-prefix=$PWD=/src' rustup run stable cargo build --release --target x86_64-pc-windows-gnu --target-dir target/windows -p cs2-mgr --features window
 "
 mkdir -p dist
-cp target/windows/x86_64-pc-windows-gnu/release/cs2-manager.exe dist/cs2-mgr.exe
+cp target/windows/x86_64-pc-windows-gnu/release/cs2-mgr.exe dist/cs2-mgr.exe
 cp "$(find target/windows/x86_64-pc-windows-gnu/release/build -path "*webview2-com-sys*/x64/WebView2Loader.dll" -printf "%T@ %p\n" | sort -n | tail -1 | cut -d" " -f2-)" dist/
 echo "dist/cs2-mgr.exe dist/WebView2Loader.dll"

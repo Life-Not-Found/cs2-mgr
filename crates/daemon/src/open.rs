@@ -20,7 +20,7 @@ pub fn running(cfg: &Config) -> bool {
         .call()
         .ok()
         .and_then(|r| serde_json::from_str::<serde_json::Value>(&r.into_string().ok()?).ok())
-        .is_some_and(|v| v["name"] == "cs2-manager")
+        .is_some_and(|v| v["name"] == "cs2-mgr")
 }
 
 /// The page's address, with the token when there is one.
@@ -93,10 +93,10 @@ fn post(cfg: &Config, path: &str, body: &str) -> Result<ureq::Response, String> 
 /// Asks the running manager to close, like Ctrl-C in its terminal.
 pub fn stop(cfg: &Config) -> Result<(), String> {
     if !running(cfg) {
-        println!("CS2 Manager is not running on {}", base(cfg));
+        println!("CS2//MGR is not running on {}", base(cfg));
         return Ok(());
     }
     post(cfg, "/api/quit", "{}").map_err(|e| format!("could not stop the manager: {e}"))?;
-    println!("CS2 Manager stopped");
+    println!("CS2//MGR stopped");
     Ok(())
 }

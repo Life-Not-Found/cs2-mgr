@@ -7,7 +7,7 @@ using CounterStrikeSharp.API.Modules.Utils;
 
 namespace CaptureThrows;
 
-/// <summary>A skill jump from CS2 Manager's playbook (GET /api/trainer, "jumps").</summary>
+/// <summary>A skill jump from CS2//MGR's playbook (GET /api/trainer, "jumps").</summary>
 public sealed class SkillJump
 {
   [JsonPropertyName("id")] public string Id { get; set; } = "";
@@ -19,7 +19,7 @@ public sealed class SkillJump
   [JsonPropertyName("hops")] public List<SkillHop> Hops { get; set; } = new();
   /// <summary>A boost: the teammates to stand on. Bots take their place in the trainer.</summary>
   [JsonPropertyName("bases")] public List<SkillBase> Bases { get; set; } = new();
-  /// <summary>x, y of a start put on CS2 Manager's map: another one than recorded, or for a boost recorded from the head up.</summary>
+  /// <summary>x, y of a start put on CS2//MGR's map: another one than recorded, or for a boost recorded from the head up.</summary>
   [JsonPropertyName("from")] public float[]? From { get; set; }
   /// <summary>It ends crouched: only then it counts.</summary>
   [JsonPropertyName("crouch")] public bool Crouch { get; set; }
@@ -50,7 +50,7 @@ public sealed class MapJumps
 }
 
 /// <summary>
-/// Skill jumps. /rec [name], do the jump, /s: it goes to CS2 Manager's Captures like a lineup. /train jumps trains the
+/// Skill jumps. /rec [name], do the jump, /s: it goes to CS2//MGR's Captures like a lineup. /train jumps trains the
 /// map's imported jumps, /train boosts its boosts: on the start spot, back there after every try, until
 /// each one worked cs2m_train_hits times (cs2m_train_miss_resets counts here too). Boosts are recorded and trained the
 /// same way: standing on a teammate (or the /boost bot) while recording saves where they stood; the trainer puts a bot there.
@@ -118,7 +118,7 @@ public partial class CaptureThrowsPlugin
     var others = JumpsHere(!boosts).Count;
     if (here.Count == 0)
     {
-      p.PrintToChat(Tag + $"No {Things(boosts)} for this map yet: \u0004/rec [name]\u0001, do one, \u0004/s\u0001, then import it in CS2 Manager, Captures."
+      p.PrintToChat(Tag + $"No {Things(boosts)} for this map yet: \u0004/rec [name]\u0001, do one, \u0004/s\u0001, then import it in CS2//MGR, Captures."
         + (others > 0 ? $" It has {others} {Things(!boosts, others)}: \u0004{TrainCmd(!boosts)}" : ""));
       return;
     }
@@ -245,7 +245,7 @@ public partial class CaptureThrowsPlugin
     Post("/api/trainer/jump", JsonSerializer.Serialize(new Dictionary<string, object?> { ["id"] = j.Id, ["game"] = game }), status => Server.NextFrame(() =>
     {
       if (Utilities.GetPlayerFromSteamId(steamId) is not { IsValid: true } who) return;
-      if (status is < 200 or >= 300) { if (status != 404) State(who).Made ??= last; who.PrintToChat(Tag + (status == 404 ? $"{title} is not in the playbook any more." : "Could not reach CS2 Manager: the recording was not replaced.")); return; }
+      if (status is < 200 or >= 300) { if (status != 404) State(who).Made ??= last; who.PrintToChat(Tag + (status == 404 ? $"{title} is not in the playbook any more." : "Could not reach CS2//MGR: the recording was not replaced.")); return; }
       State(who).Replaced = (j.Id, title);
       State(who).ReplacedBang = false;
       who.PrintToChat(Tag + $"\u0004{title}\u0001 now uses your last try. \u0004/undo\u0001 brings the old recording back.");
@@ -273,7 +273,7 @@ public partial class CaptureThrowsPlugin
         {
           409 => $"\u0004{title}\u0001 has no earlier recording to go back to.",
           404 => $"{title} is not in the playbook any more.",
-          _ => "Could not reach CS2 Manager: nothing changed.",
+          _ => "Could not reach CS2//MGR: nothing changed.",
         });
         return;
       }

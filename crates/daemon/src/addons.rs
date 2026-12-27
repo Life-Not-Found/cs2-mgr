@@ -268,7 +268,7 @@ pub fn install(install_dir: &Path, data_dir: &Path, say: &dyn Fn(String)) -> Res
     let execs = csgo.join("cfg/SharpTimer/MapData/MapExecs");
     std::fs::create_dir_all(&execs).map_err(|e| e.to_string())?;
     for f in SHARPTIMER_EXECS {
-        std::fs::write(execs.join(f), "// Emptied by CS2 Manager: the Surf preset sets the server settings.\n").map_err(|e| e.to_string())?;
+        std::fs::write(execs.join(f), "// Emptied by CS2//MGR: the Surf preset sets the server settings.\n").map_err(|e| e.to_string())?;
     }
     remove_stock_map_zones(&csgo);
     say(format!("Installed SharpTimer {} (surf timer and HUD) and cs2-tags {}; they stay loaded and stay out of the way in presets that do not use SharpTimer", SHARPTIMER.version, TAGS.version));
@@ -570,7 +570,7 @@ pub fn sync_gameinfo(csgo: &Path, enabled: bool) -> Result<Option<String>, Strin
 
 // ------------------------------------------------------------------ Steam relay (friends without port forwarding)
 
-const RELAY_TAG: &str = "// CS2 Manager: Steam relay";
+const RELAY_TAG: &str = "// CS2//MGR: Steam relay";
 
 /// gameinfo_branchspecific.gi with the Steam Datagram Relay listen settings added (`on`) or removed. None = no change.
 /// The two settings are the ones 5Stack documents for SDR on dedicated servers; lines are tagged so they can be removed.
@@ -650,7 +650,7 @@ mod tests {
         let gi = "\"GameInfo\"\n{\n\tConVars\n\t{\n\t\t\"cl_usesocketsforloopback\" \"0\"\n\t}\n\n}\n";
         let on = patch_relay(gi, true).unwrap();
         assert!(on.contains("\tConVars\n\t{\n\t\t\"net_p2p_listen_dedicated\" \"1\""), "{on}");
-        assert!(on.ends_with("\t}\n\n\tNetworkSystem // CS2 Manager: Steam relay\n\t{\n\t\t\"CreateListenSocketP2P\" \"2\"\n\t}\n}\n"), "{on}");
+        assert!(on.ends_with("\t}\n\n\tNetworkSystem // CS2//MGR: Steam relay\n\t{\n\t\t\"CreateListenSocketP2P\" \"2\"\n\t}\n}\n"), "{on}");
         assert_eq!(patch_relay(&on, true), None);
         assert_eq!(patch_relay(&on, false).unwrap(), gi);
         assert_eq!(patch_relay(gi, false), None);

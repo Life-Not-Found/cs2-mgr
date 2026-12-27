@@ -62,7 +62,7 @@ public partial class CaptureThrowsPlugin
       var (now, other) = kind == "jump" ? ("jump", "route") : ("route", "jump");
       pl.PrintToChat(Tag + (status is >= 200 and < 300 ? $"Changed: it is a {(kind == "jump" ? "skill jump or boost" : "route")} now. \u0004/s {other}\u0001 changes it back."
         : status == 404 ? $"Nothing of yours in Captures can become a {now} (already imported or discarded)."
-        : "Could not reach CS2 Manager to change it."));
+        : "Could not reach CS2//MGR to change it."));
     }));
   }
 

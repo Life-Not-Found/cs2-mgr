@@ -6,7 +6,7 @@ using CounterStrikeSharp.API.Core;
 namespace CaptureThrows;
 
 /// <summary>
-/// The gamemode's map playlist, run by CS2 Manager. /map lists it; /map N, /map <name> (mirage, kitsune) or /map next starts a vote (!yes / !no,
+/// The gamemode's map playlist, run by CS2//MGR. /map lists it; /map N, /map <name> (mirage, kitsune) or /map next starts a vote (!yes / !no,
 /// 20 s; it passes with more yes than no, at once when more than half the players said yes); alone on the server the
 /// map just changes. /map N -f (full admins) changes at once. The proposer or an admin cancels with /c. Map changes go
 /// through the manager so its rotation stays right. The end of a match is reported to the manager, which changes map
@@ -61,7 +61,7 @@ public partial class CaptureThrowsPlugin
                 if (!p.IsValid) return;
                 JsonElement r = default;
                 try { if (body != null) r = JsonDocument.Parse(body).RootElement; } catch { /* below */ }
-                if (r.ValueKind != JsonValueKind.Object) { p.PrintToChat(Tag + "Could not reach CS2 Manager."); return; }
+                if (r.ValueKind != JsonValueKind.Object) { p.PrintToChat(Tag + "Could not reach CS2//MGR."); return; }
                 if (r.TryGetProperty("index", out var ix) && ix.TryGetInt32(out var at)) { ChangeOrVote(p, $"{{\"index\":{at}}}", Title(r), force); return; }
                 var found = r.TryGetProperty("matches", out var ms) ? ms.EnumerateArray().Select(m => $"\u0004{m.GetProperty("index").GetInt32() + 1}\u0001 {Title(m)}").ToList() : new();
                 p.PrintToChat(Tag + (found.Count == 0
@@ -78,7 +78,7 @@ public partial class CaptureThrowsPlugin
             try { if (body != null) pl = JsonDocument.Parse(body).RootElement; } catch { /* below */ }
             if (pl.ValueKind != JsonValueKind.Object || !pl.TryGetProperty("maps", out var maps) || maps.GetArrayLength() == 0)
             {
-                p.PrintToChat(Tag + (body == null ? "Could not reach CS2 Manager." : "This gamemode has no map playlist."));
+                p.PrintToChat(Tag + (body == null ? "Could not reach CS2//MGR." : "This gamemode has no map playlist."));
                 return;
             }
             var count = maps.GetArrayLength();
@@ -161,7 +161,7 @@ public partial class CaptureThrowsPlugin
         try { if (body != null) pl = JsonDocument.Parse(body).RootElement; } catch { /* shown as empty */ }
         if (pl.ValueKind != JsonValueKind.Object || !pl.TryGetProperty("maps", out var maps) || maps.GetArrayLength() == 0)
         {
-            p.PrintToChat(Tag + (body == null ? "Could not reach CS2 Manager." : "This gamemode has no map playlist."));
+            p.PrintToChat(Tag + (body == null ? "Could not reach CS2//MGR." : "This gamemode has no map playlist."));
             return;
         }
         var index = pl.TryGetProperty("index", out var ix) && ix.TryGetInt32(out var n) ? n : -1;

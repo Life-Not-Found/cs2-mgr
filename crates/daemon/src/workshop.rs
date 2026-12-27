@@ -190,7 +190,7 @@ pub fn search(text: &str, page: u32, sort: &str, days: i32, tag: &str) -> Result
     let text: String = text.trim().chars().take(100).collect();
     let mut req = crate::http::get(&format!("{base}/workshop/browse/"))
         .timeout(Duration::from_secs(20))
-        .set("User-Agent", "Mozilla/5.0 (cs2-manager)")
+        .set("User-Agent", "Mozilla/5.0 (cs2-mgr)")
         .query("appid", "730")
         .query("requiredtags[]", "Cs2")
         .query("requiredtags[]", "Map")

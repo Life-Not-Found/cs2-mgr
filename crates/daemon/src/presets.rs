@@ -36,8 +36,8 @@ pub fn game_type_mode(alias: &str) -> (u8, u8) {
 }
 const TYPES: [&str; 6] = ["bool", "int", "float", "enum", "string", "map"];
 const APPLY: [&str; 3] = ["live", "map", "restart"];
-const BLOCK_BEGIN: &str = "// >>> CS2 Manager: managed block, edits between these lines are replaced";
-const BLOCK_END: &str = "// <<< CS2 Manager";
+const BLOCK_BEGIN: &str = "// >>> CS2//MGR: managed block, edits between these lines are replaced";
+const BLOCK_END: &str = "// <<< CS2//MGR";
 
 #[derive(Clone, Debug, Serialize)]
 pub struct Opt {
@@ -472,7 +472,7 @@ pub struct Plan {
 impl Plan {
     pub fn cfg(&self) -> String {
         let mut s = format!(
-            "// Written by CS2 Manager for preset \"{}\" (gamemode {}). Change the preset in CS2 Manager; this file is replaced.\n",
+            "// Written by CS2//MGR for preset \"{}\" (gamemode {}). Change the preset in CS2//MGR; this file is replaced.\n",
             self.preset_name.replace(['\n', '\r'], " "),
             self.mode_id
         );
@@ -506,7 +506,7 @@ impl Plan {
 
     /// cs2m/resets.cfg: an earlier preset's cvars back to CS2's defaults (runs before the game mode's cfg).
     pub fn resets_cfg(&self) -> String {
-        let mut s = String::from("// Written by CS2 Manager: settings an earlier gamemode of this run changed, back to CS2's defaults. Runs from\n// server.cfg, before the game mode's own cfg. This file is replaced.\n");
+        let mut s = String::from("// Written by CS2//MGR: settings an earlier gamemode of this run changed, back to CS2's defaults. Runs from\n// server.cfg, before the game mode's own cfg. This file is replaced.\n");
         let mut cv: Vec<&(String, String)> = self.resets.iter().collect();
         cv.sort_by_key(|(k, _)| k != "sv_cheats");
         for (k, v) in cv {
@@ -1370,10 +1370,10 @@ pub fn write_server_files(install_dir: &Path, game_alias: &str, plan: Option<&Pl
     let cfg = install_dir.join("game/csgo/cfg");
     let body = match plan {
         Some(p) => p.cfg(),
-        None => "// Written by CS2 Manager: no preset is active, so nothing is set here.\n".into(),
+        None => "// Written by CS2//MGR: no preset is active, so nothing is set here.\n".into(),
     };
     write_atomic(&cfg.join("cs2m/active.cfg"), &body)?;
-    write_atomic(&cfg.join("cs2m/resets.cfg"), &plan.map_or_else(|| "// Written by CS2 Manager: nothing to reset.\n".to_string(), Plan::resets_cfg))?;
+    write_atomic(&cfg.join("cs2m/resets.cfg"), &plan.map_or_else(|| "// Written by CS2//MGR: nothing to reset.\n".to_string(), Plan::resets_cfg))?;
     let st = match plan {
         Some(p) => crate::addons::sharptimer_values(p.sharptimer, &p.cvars),
         None => crate::addons::sharptimer_values(false, &[]),
@@ -1466,7 +1466,7 @@ mod tests {
     #[test]
     fn rules_made_before_server_settings_still_load() {
         // What the old rules editor wrote: every server setting a setting of its own, launch options as {settings}.
-        let text = "id = \"dm\"\nname = \"Headshot DM\"\nmade_with = \"cs2-manager\"\n\
+        let text = "id = \"dm\"\nname = \"Headshot DM\"\nmade_with = \"cs2-mgr\"\n\
 [settings.map]\ntype = \"map\"\ndefault = \"de_nuke\"\n[settings.max_players]\ntype = \"int\"\nmin = 1\nmax = 64\ndefault = 12\n\
 [settings.sv_gravity]\ntype = \"float\"\ndefault = 400.0\napply = \"live\"\n[settings.mp_roundtime_defuse]\ntype = \"float\"\ndefault = 3\n\
 [settings.knives]\ntype = \"bool\"\ndefault = true\napply = \"live\"\n\
@@ -1672,7 +1672,7 @@ mod tests {
     fn golden_practice_cfg() {
         let p = plan(&mode("practice"), &game("practice", &["de_mirage"], json!({"bot_quota": 2, "sv_grenade_trajectory_prac_trailtime": 5}))).unwrap();
         assert_eq!((p.map.as_str(), p.game_alias.as_str(), p.max_players, p.cheats.as_deref()), ("de_mirage", "competitive", 10, Some("1")));
-        let want = "// Written by CS2 Manager for preset \"P\" (gamemode practice). Change the preset in CS2 Manager; this file is replaced.\n\
+        let want = "// Written by CS2//MGR for preset \"P\" (gamemode practice). Change the preset in CS2//MGR; this file is replaced.\n\
 sv_cheats \"1\"\nmp_team_intro_type \"none\"\nsv_infinite_ammo \"1\"\nammo_grenade_limit_total \"5\"\nsv_grenade_trajectory_prac_trailtime \"5\"\n\
 sv_grenade_trajectory_prac_pipreview \"1\"\nmp_buy_anywhere \"1\"\n\
 mp_buytime \"9999\"\nmp_maxmoney \"60000\"\nmp_startmoney \"60000\"\nmp_freezetime \"0\"\n\

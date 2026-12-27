@@ -219,7 +219,7 @@ async fn map_pictures() -> Response {
 }
 
 async fn health(State(s): State<Arc<AppState>>) -> Json<Value> {
-    Json(json!({ "ok": true, "name": "cs2-manager", "version": env!("CARGO_PKG_VERSION"), "auth": s.cfg.token.is_some() }))
+    Json(json!({ "ok": true, "name": "cs2-mgr", "version": env!("CARGO_PKG_VERSION"), "auth": s.cfg.token.is_some() }))
 }
 
 /// The newest release on GitHub, if there is a newer one than this.
@@ -251,7 +251,7 @@ async fn update_install(State(s): State<Arc<AppState>>, Json(_): Json<Value>) ->
     Ok(Json(json!({ "version": version })))
 }
 
-/// Closes the manager (`cs2-manager --stop`). The JSON body keeps other websites out: a browser asks first, and gets no.
+/// Closes the manager (`cs2-mgr --stop`). The JSON body keeps other websites out: a browser asks first, and gets no.
 async fn quit(State(s): State<Arc<AppState>>, Json(_): Json<Value>) -> StatusCode {
     s.quit.notify_one();
     StatusCode::NO_CONTENT
@@ -1012,7 +1012,7 @@ async fn export_preset(State(s): State<Arc<AppState>>, Path(id): Path<String>) -
 async fn import_preset(State(s): State<Arc<AppState>>, Json(b): Json<Value>) -> ApiResult {
     let bad = |m: String| fail(StatusCode::BAD_REQUEST, m);
     if b.get("kind").and_then(Value::as_str) != Some("cs2m-gamemode") {
-        return Err(bad("not a CS2 Manager gamemode file".into()));
+        return Err(bad("not a CS2//MGR gamemode file".into()));
     }
     let rules = b.get("rules").ok_or_else(|| bad("the file has no rules".into()))?;
     let (modes, _) = presets::load_modes(&s.cfg.data_dir);

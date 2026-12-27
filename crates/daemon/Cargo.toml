@@ -1,5 +1,5 @@
 [package]
-name = "cs2-manager"
+name = "cs2-mgr"
 description = "Local CS2 manager: playbook, server control and in-game capture"
 version.workspace = true
 edition.workspace = true

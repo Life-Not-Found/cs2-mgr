@@ -70,7 +70,7 @@ jobs:
         run: |
           cargo build --release --target "$TARGET" --features window
           mkdir -p dist
-          cp "target/$TARGET/release/cs2-manager.exe" dist/cs2-mgr.exe
+          cp "target/$TARGET/release/cs2-mgr.exe" dist/cs2-mgr.exe
       - name: Look for personal information in the exe
         env:
           PRIVATE_WORDS: ${{ secrets.PRIVATE_WORDS }}
@@ -78,7 +78,7 @@ jobs:
       - name: Start it once
         run: |
           got=$(dist/cs2-mgr.exe --version | tr -d '\r')
-          [ "$got" = "cs2-manager $VERSION" ] || { echo "::error::the exe says '$got'"; exit 1; }
+          [ "$got" = "cs2-mgr $VERSION" ] || { echo "::error::the exe says '$got'"; exit 1; }
           up() { curl -fsS --retry 20 --retry-delay 1 --retry-all-errors http://127.0.0.1:7878/api/health; }
           show() { curl -fsS -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:7878/api/show; }
           dist/cs2-mgr.exe --data-dir "$RUNNER_TEMP/data" --headless & pid=$!

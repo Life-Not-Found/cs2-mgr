@@ -66,8 +66,8 @@ clients could not connect by the relay address.
   (good, bad, libav). Tested on X11 and Wayland with AMD graphics.
 - NVIDIA: the driver and WebKitGTK can disagree on Wayland (a blank window, or it closes at once). The manager sets
   `__NV_DISABLE_EXPLICIT_SYNC=1` for itself when it finds the driver; untested. If the window stays blank, try
-  `WEBKIT_DISABLE_DMABUF_RENDERER=1 cs2-manager --open` (slow on a large screen), or use `cs2-manager --browser`.
-- The desktop takes the window's icon from `cs2-manager.desktop`. A package installs it; otherwise the window writes a hidden one to
+  `WEBKIT_DISABLE_DMABUF_RENDERER=1 cs2-mgr --open` (slow on a large screen), or use `cs2-mgr --browser`.
+- The desktop takes the window's icon from `cs2-mgr.desktop`. A package installs it; otherwise the window writes a hidden one to
   `~/.local/share/applications` at each start, and takes it away once a package has brought its own.
 - Its size and what the page remembers (key binds, folded cards) are in `window.json` and `window/` in the data folder.
 
@@ -87,7 +87,7 @@ clients could not connect by the relay address.
 - **Automatic:** on NixOS the manager runs the server (and any SteamCMD it downloaded itself) through `steam-run`
   whenever `steam-run` is on PATH. Nix-built programs such as the nixpkgs `steamcmd` are run directly.
   The log says so ("NixOS: starting the server through steam-run"). A **Launch wrapper** you set always wins.
-- The flake has a NixOS module (`programs.cs2-manager.enable`) and a package with a menu entry; see the README.
+- The flake has a NixOS module (`programs.cs2-mgr.enable`) and a package with a menu entry; see the README.
 - `nix develop` in the repo puts `steam-run` and `steamcmd` on PATH, and so does `nix run` (the package wraps the binary).
 - Without the repo flake, add them to your system:
 

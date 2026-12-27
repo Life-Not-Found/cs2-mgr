@@ -1,5 +1,5 @@
 //! The server host (Linux and macOS): a small process, this same binary run as
-//! `cs2-manager __host <run dir> -- <program> <args…>`, that owns the CS2 server so the manager can exit and start
+//! `cs2-mgr __host <run dir> -- <program> <args…>`, that owns the CS2 server so the manager can exit and start
 //! again without stopping it.
 //!
 //! In `<data>/run/`:
@@ -51,7 +51,7 @@ fn manager_age(run: &Path) -> Option<u64> {
 
 pub fn main(args: &[String]) -> i32 {
     let (Some(run), Some("--"), Some(prog)) = (args.first(), args.get(1).map(String::as_str), args.get(2)) else {
-        eprintln!("usage: cs2-manager __host <run dir> -- <program> [args…]");
+        eprintln!("usage: cs2-mgr __host <run dir> -- <program> [args…]");
         return 2;
     };
     let run = PathBuf::from(run);

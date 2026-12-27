@@ -114,7 +114,7 @@ public partial class CaptureThrowsPlugin
     Post("/api/trainer/lineup/bot", JsonSerializer.Serialize(new Dictionary<string, object?> { ["id"] = id, ["bot"] = bot }), status => Server.NextFrame(() =>
     {
       if (Utilities.GetPlayerFromSteamId(steamId) is not { IsValid: true } who) return;
-      if (status is < 200 or >= 300) { who.PrintToChat(Tag + (status == 404 ? $"{title} is not in the playbook any more." : "Could not reach CS2 Manager: nothing changed.")); return; }
+      if (status is < 200 or >= 300) { who.PrintToChat(Tag + (status == 404 ? $"{title} is not in the playbook any more." : "Could not reach CS2//MGR: nothing changed.")); return; }
       who.PrintToChat(Tag + (bot == null ? $"\u0004{title}\u0001 has no bot now: it counts by where it lands again."
         : $"\u0004{title}\u0001 counts when it blinds the bot for {FlashBlindNeed:0.#} s, wherever it pops. \u0004/flashbot off\u0001 takes it away."));
       Fetch(null);   // the bot moves there (BangTick)

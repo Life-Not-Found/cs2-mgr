@@ -1,5 +1,5 @@
 {
-  description = "CS2 Manager: playbook, game server install and in-game capture";
+  description = "CS2//MGR: playbook, game server install and in-game capture";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
@@ -20,50 +20,50 @@
     {
       packages = forAll (system: pkgs: {
         default = pkgs.rustPlatform.buildRustPackage {
-          pname = "cs2-manager";
+          pname = "cs2-mgr";
           version = (builtins.fromTOML (builtins.readFile ./Cargo.toml)).workspace.package.version;
           src = ./.;
           cargoLock.lockFile = ./Cargo.lock;
-          cargoBuildFlags = [ "--package" "cs2-manager" "--features" "window" ];
+          cargoBuildFlags = [ "--package" "cs2-mgr" "--features" "window" ];
           doCheck = false;
           nativeBuildInputs = [ pkgs.pkg-config pkgs.wrapGAppsHook3 pkgs.copyDesktopItems ];
           buildInputs = windowLibs pkgs;
           desktopItems = [
             (pkgs.makeDesktopItem {
-              name = "cs2-manager";
+              name = "cs2-mgr";
               desktopName = "CS2//MGR";
-              genericName = "CS2 Manager";
+              genericName = "CS2 server manager and playbook";
               comment = "Counter-Strike 2 playbook and practice server";
-              exec = "cs2-manager --open";
-              icon = "cs2-manager";
+              exec = "cs2-mgr --open";
+              icon = "cs2-mgr";
               categories = [ "Game" "Utility" ];
               keywords = [ "cs2" "manager" "counter-strike" "lineup" "server" ];
               startupNotify = true;
-              actions.stop = { name = "Stop CS2//MGR"; exec = "cs2-manager --stop"; };
+              actions.stop = { name = "Stop CS2//MGR"; exec = "cs2-mgr --stop"; };
             })
           ];
           # On NixOS the CS2 server (game/cs2.sh) can only run inside steam-run. The manager uses steam-run automatically
           # when it is on PATH, so put it (and steamcmd) there for `nix run` too.
           postInstall = ''
-            install -Dm644 crates/daemon/ui/icon.svg $out/share/icons/hicolor/scalable/apps/cs2-manager.svg
+            install -Dm644 crates/daemon/ui/icon.svg $out/share/icons/hicolor/scalable/apps/cs2-mgr.svg
           '';
           preFixup = ''
             gappsWrapperArgs+=(--suffix PATH : ${pkgs.lib.makeBinPath [ pkgs.steam-run pkgs.steamcmd pkgs.xdg-utils ]})
           '';
-          meta.mainProgram = "cs2-manager";
+          meta.mainProgram = "cs2-mgr";
         };
       });
 
-      # NixOS: imports = [ cs2-mgr.nixosModules.default ]; programs.cs2-manager.enable = true;
+      # NixOS: imports = [ cs2-mgr.nixosModules.default ]; programs.cs2-mgr.enable = true;
       nixosModules.default = { config, lib, pkgs, ... }:
-        let cfg = config.programs.cs2-manager; in {
-          options.programs.cs2-manager = {
-            enable = lib.mkEnableOption "CS2 Manager, with an entry in the application menu";
+        let cfg = config.programs.cs2-mgr; in {
+          options.programs.cs2-mgr = {
+            enable = lib.mkEnableOption "CS2//MGR, with an entry in the application menu";
             package = lib.mkOption {
               type = lib.types.package;
               default = self.packages.${pkgs.stdenv.hostPlatform.system}.default;
               defaultText = lib.literalExpression "the package of this flake";
-              description = "The CS2 Manager package to install.";
+              description = "The CS2//MGR package to install.";
             };
             openFirewall = lib.mkOption {
               type = lib.types.bool;
@@ -78,7 +78,7 @@
         };
 
       apps = forAll (system: pkgs: {
-        default = { type = "app"; program = "${self.packages.${system}.default}/bin/cs2-manager"; };
+        default = { type = "app"; program = "${self.packages.${system}.default}/bin/cs2-mgr"; };
       });
 
       devShells = forAll (system: pkgs: {
@@ -98,10 +98,10 @@
           # GTK's file chooser ends the program when it cannot find its settings.
           XDG_DATA_DIRS = "${pkgs.gtk3}/share/gsettings-schemas/${pkgs.gtk3.name}:${pkgs.gsettings-desktop-schemas}/share/gsettings-schemas/${pkgs.gsettings-desktop-schemas.name}";
           shellHook = ''
-            echo "CS2 Manager dev shell"
+            echo "CS2//MGR dev shell"
             echo "  cargo run                 start the manager on http://127.0.0.1:7878"
             echo "  cargo run --features window -- --open   the same in its own window"
-            echo "  cargo build && python3 tests/server/server_flow.py target/debug/cs2-manager"
+            echo "  cargo build && python3 tests/server/server_flow.py target/debug/cs2-mgr"
             echo "  steam-run and steamcmd are on PATH; the manager starts the CS2 server through steam-run automatically"
             echo "  nix develop .#plugin      adds the .NET SDK for plugin/CaptureThrows"
           '';

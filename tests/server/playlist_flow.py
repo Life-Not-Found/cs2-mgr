@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Preset builder end to end: Workshop lookup (against a fake Steam API), playlists and rotation, server settings and
 commands on a running server. Fake SteamCMD and fake server. Run from the repo root:
-   python3 tests/server/playlist_flow.py target/debug/cs2-manager"""
+   python3 tests/server/playlist_flow.py target/debug/cs2-mgr"""
 import json, os, subprocess, sys, time, urllib.request, urllib.error, urllib.parse, tempfile, shutil, threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 BIN = os.path.abspath(sys.argv[1]); HERE = os.path.dirname(os.path.abspath(__file__)); FAKE = os.path.join(HERE, "fake-steamcmd.sh")

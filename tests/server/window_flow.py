@@ -3,7 +3,7 @@
 browser, saves files, asks before it closes and takes the manager with it. Needs Xvfb, openbox and xdotool. The page is the real
 one plus a few lines that run what this test sends. Run from the repo root, in `nix develop`:
    cargo build --features window --target-dir target/window
-   nix shell nixpkgs#xvfb nixpkgs#openbox nixpkgs#xdotool -c python3 tests/server/window_flow.py target/window/debug/cs2-manager"""
+   nix shell nixpkgs#xvfb nixpkgs#openbox nixpkgs#xdotool -c python3 tests/server/window_flow.py target/window/debug/cs2-mgr"""
 import json, os, queue, signal, subprocess, sys, tempfile, threading, time, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 BIN = os.path.abspath(sys.argv[1]); PORT = 7994; BASE = f"http://127.0.0.1:{PORT}"; fails = 0
@@ -80,7 +80,7 @@ with tempfile.TemporaryDirectory() as tmp:
         ok(wait(windows, 20), "--open opens a window"); ok(page("srv = srv, JSON.stringify(cs2mWin)", 25) == '{"mine":true,"stopsServer":false}', "the page knows it is in the window that owns the manager")
         ok(not opened(), "and no browser")
         ok(wait(lambda: page("!!srv") is True), "the page reaches the manager (with its token)")
-        entry = home + "/.local/share/applications/cs2-manager.desktop"; t = open(entry).read() if os.path.exists(entry) else ""
+        entry = home + "/.local/share/applications/cs2-mgr.desktop"; t = open(entry).read() if os.path.exists(entry) else ""
         ok(f'Exec="{BIN}" --open' in t and "NoDisplay=true" in t and open(t.split("Icon=")[1].split("\n")[0]).read().startswith("<svg"), "the desktop finds its icon")
         r = run("--open"); ok(r.returncode == 0 and m.poll() is None and len(windows()) == 1 and not opened(), "a second start only shows that window")
         click("<button onclick=open('https://example.com/a','_blank','noopener')>button</button>"); ok(wait(lambda: opened() == ["https://example.com/a"]), "a new tab goes to the browser")
@@ -108,7 +108,7 @@ with tempfile.TemporaryDirectory() as tmp:
         size = json.load(open(data + "/window.json")); ok(size == {"width": 1440.0, "height": 900.0, "maximized": False, "light": False, "bg": "#0b0d0f"}, f"its size is kept: {size}")
 
         # a page that hangs cannot keep the window open
-        pkg = os.path.join(tmp, "pkg"); os.makedirs(pkg + "/applications"); open(pkg + "/applications/cs2-manager.desktop", "w").close(); dirs = pkg + ":" + env.get("XDG_DATA_DIRS", "/usr/share")
+        pkg = os.path.join(tmp, "pkg"); os.makedirs(pkg + "/applications"); open(pkg + "/applications/cs2-mgr.desktop", "w").close(); dirs = pkg + ":" + env.get("XDG_DATA_DIRS", "/usr/share")
         json.dump({"width": 1000.0, "height": 700.0, "maximized": False}, open(data + "/window.json", "w"))
         m = start("--open", XDG_DATA_DIRS=dirs); procs.append(m); wait(windows, 20); ok(not os.path.exists(entry), "an installed package's icon replaces ours"); at = page("innerWidth + \"x\" + innerHeight", 25); ok(at == "1000x700", f"it opens at the size it had: {at}")
         todo.put("for (;;) {}"); time.sleep(1); t = time.time(); close(); ok(gone(m, 12), f"a page that hangs does not keep it open ({time.time() - t:.1f} s)")

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The manager replaces itself with a newer release (as on Windows; CS2M_UPDATE_ASSET turns it on here). GitHub and the new
 version are fakes: the new one is a script that says 99.1.0, notes that it was started and runs the real binary. Linux.
-   python3 tests/server/update_flow.py target/debug/cs2-manager"""
+   python3 tests/server/update_flow.py target/debug/cs2-mgr"""
 import hashlib, json, os, shutil, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 BIN = os.path.abspath(sys.argv[1]); BASE = "http://127.0.0.1:7992"; REPO = "https://github.com/someone/cs2-mgr"; fails = 0
@@ -24,11 +24,11 @@ def call(method, path, body=None, headers={"Content-Type": "application/json"}):
         except ValueError: return e.code, t.decode()
     except urllib.error.URLError: return 0, None
 
-work = tempfile.mkdtemp(prefix="cs2m-update-"); exe = os.path.join(work, "cs2-manager"); marker = os.path.join(work, "started")
+work = tempfile.mkdtemp(prefix="cs2m-update-"); exe = os.path.join(work, "cs2-mgr"); marker = os.path.join(work, "started")
 served = [b""]; sha = [""]
 def new_version(says, runs=True):
     real = os.path.join(work, "real"); shutil.copy(BIN, real)
-    served[0] = (f'#!/usr/bin/env bash\n[ "$1" = --version ] && {{ echo "cs2-manager {says}"; exit; }}\necho "$@" > "{marker}"\nexec "{real}" "$@"\n' if runs else "not a program").encode()
+    served[0] = (f'#!/usr/bin/env bash\n[ "$1" = --version ] && {{ echo "cs2-mgr {says}"; exit; }}\necho "$@" > "{marker}"\nexec "{real}" "$@"\n' if runs else "not a program").encode()
     sha[0] = hashlib.sha256(served[0]).hexdigest()
 class Hub(BaseHTTPRequestHandler):
     def log_message(self, *a): pass

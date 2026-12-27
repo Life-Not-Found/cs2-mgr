@@ -78,8 +78,8 @@ Add it to your system flake:
         ./configuration.nix
         cs2-mgr.nixosModules.default
         {
-          programs.cs2-manager.enable = true;
-          programs.cs2-manager.openFirewall = true;   # only when friends join your server
+          programs.cs2-mgr.enable = true;
+          programs.cs2-mgr.openFirewall = true;   # only when friends join your server
         }
       ];
     };
@@ -91,7 +91,7 @@ Or only for your user: `nix profile install github:Life-Not-Found/cs2-mgr`. To t
 `nix run github:Life-Not-Found/cs2-mgr`.
 
 **CS2//MGR** is then in your application menu. It opens in its own window, and closing the window closes the
-manager; a game server with players on it runs on until they leave. `cs2-manager` in a terminal starts it without a window.
+manager; a game server with players on it runs on until they leave. `cs2-mgr` in a terminal starts it without a window.
 SteamCMD and `steam-run` come with it. They are unfree, but you do not have to allow that in your own configuration.
 
 ### Playing with friends
@@ -125,7 +125,7 @@ Defaults, then `config.toml`, then environment variables, then flags.
 | Data folder | `--data-dir` | `CS2M_DATA_DIR` | your user data folder |
 | Access token | `--token` | `CS2M_TOKEN` | none |
 | Look for new versions | | `CS2M_UPDATE_CHECK` (`0` = off) | on |
-| Config file | `--config` | | `<config folder>/cs2-manager/config.toml` |
+| Config file | `--config` | | `<config folder>/cs2-mgr/config.toml` |
 
 How it shows up:
 
