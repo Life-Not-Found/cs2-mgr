@@ -594,8 +594,7 @@ public partial class CaptureThrowsPlugin
     {
       if (_series != s || _phase != Phase.Changing) return;
       string? on = null;
-      // (stale: it is on as another game type than the list has it now)
-      try { if (body != null && JsonDocument.Parse(body).RootElement is var r && !(r.TryGetProperty("stale", out var st) && st.GetBoolean())) on = r.GetProperty("map").GetString(); } catch (Exception) { /* load it */ }
+      try { if (body != null) on = JsonDocument.Parse(body).RootElement.GetProperty("map").GetString(); } catch (Exception) { /* load it */ }
       // A bot that is missing gets another chance with a load.
       if (on == now.Map.Map && Everyone.All(id => !IsBot(id) || Member(id) != null)) StayOnMap(s, now.Map.Title); else LoadMap(s, now);
     });
@@ -1086,7 +1085,7 @@ public partial class CaptureThrowsPlugin
     _look = 0;
     _lookAt.Clear();
     _pictures.Clear();
-    var ids = pool.Select(m => m.Map).Where(m => m.All(char.IsAsciiDigit)).ToList();
+    var ids = pool.Select(m => m.Map.Split('@')[0]).Distinct().Where(m => m.All(char.IsAsciiDigit)).ToList();
     if (ids.Count == 0) return;
     Get("/api/workshop/details?ids=" + string.Join(",", ids), body =>
     {
@@ -1104,7 +1103,7 @@ public partial class CaptureThrowsPlugin
   /// <summary>The picture as centre text: that draws it at its own size, so Steam is asked for the size it should have.
   /// CS2 gives it about 28 less height than it has, whatever its size, so the text below would be behind it: an empty line of normal text makes up for that.</summary>
   private string Picture(string map, int w, int h) =>
-    _pictures.TryGetValue(map, out var url) ? $"<img src='{url}?imw={w}&imh={h}&ima=fit&impolicy=Letterbox&letterbox=true'><br>&nbsp;<br>" : "";
+    _pictures.TryGetValue(map.Split('@')[0], out var url) ? $"<img src='{url}?imw={w}&imh={h}&ima=fit&impolicy=Letterbox&letterbox=true'><br>&nbsp;<br>" : "";
 
   /// <summary>The next map nobody picked yet, forwards or back.</summary>
   private static int Next(Series s, int from, int step)

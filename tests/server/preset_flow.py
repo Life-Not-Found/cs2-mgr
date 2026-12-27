@@ -174,17 +174,15 @@ try:
     ok("got: game_alias rush" not in t and t.index("got: game_mode 6") < t.index("got: changelevel rush_001") and "game_mode 6\n" in open(os.path.join(cfgdir, "server.cfg")).read(), "Rush: set by type and mode")
     ok("exec cs2m/active.cfg" in open(os.path.join(cfgdir, "gamemode_rush_server.cfg")).read(), "with the settings in them")
     # A map with a game type of its own, in a gamemode of another
-    ok(call("PUT", f"/api/presets/{gid}", {"gameAlias": "competitive", "playlist": {"maps": [{"map": "de_nuke", "gameAlias": "zombies"}]}})[0] == 400, "an unknown type of a map is refused")
-    call("PUT", f"/api/presets/{gid}", {"gameAlias": "competitive", "playlist": {"maps": [{"map": "de_nuke"}, {"map": "de_inferno", "gameAlias": "wingman"}, {"map": "rush_001"}]}})
+    ok(call("PUT", f"/api/presets/{gid}", {"gameAlias": "competitive", "playlist": {"maps": [{"map": "de_nuke@zombies"}]}})[0] == 400, "an unknown version of a map is refused")
+    call("PUT", f"/api/presets/{gid}", {"gameAlias": "competitive", "playlist": {"maps": [{"map": "de_nuke"}, {"map": "de_inferno"}, {"map": "de_inferno@wingman"}, {"map": "rush_001"}]}})
     def after(m, cfg):
         was = len(log_text()); call("POST", "/api/server/map", {"map": m}); wait(lambda: f"execing {cfg}.cfg" in log_text()[was:], 5, m); time.sleep(1.5)
-        t = log_text()[was:]; return t.count("got: changelevel") == 1 and f"exec {cfg}_server.cfg" in open(os.path.join(cfgdir, "server.cfg")).read()
+        t = log_text()[was:]; return t.count("got: changelevel " + m.split("@")[0] + "\n") == 1 and t.count("got: changelevel") == 1 and f"exec {cfg}_server.cfg" in open(os.path.join(cfgdir, "server.cfg")).read() and call("GET", "/api/server/playlist")[1]["map"] == m
     ok(after("de_nuke", "gamemode_competitive"), "the gamemode's type")
-    ok(after("de_inferno", "gamemode_competitive2v2"), "Inferno as a Wingman map, in one load")
-    ok(call("GET", "/api/server/playlist")[1]["stale"] is False and call("GET", "/api/server/playlist")[1]["maps"][1]["gameAlias"] == "wingman", "the plugin can tell")
-    call("PUT", f"/api/presets/{gid}", {"playlist": {"maps": [{"map": "de_nuke"}, {"map": "de_inferno"}, {"map": "rush_001"}]}})
-    ok(call("GET", "/api/server/playlist")[1]["stale"] is True, "as the full map in the list now: it has to load again")
-    ok(after("de_inferno", "gamemode_competitive"), "and does as the full map")
+    ok(after("de_inferno@wingman", "gamemode_competitive2v2"), "Inferno (Wingman) loads de_inferno as Wingman, once, and is what is on")
+    j = call("GET", "/api/server/playlist")[1]; ok(j["index"] == 2 and [m["label"] for m in j["maps"]][1:3] == ["de_inferno", "de_inferno (Wingman)"] and call("GET", "/api/server")[1]["session"]["mapTitle"] == "de_inferno (Wingman)", "named apart, for players too: " + str([m["label"] for m in j["maps"]]))
+    ok(after("de_inferno", "gamemode_competitive"), "the full Inferno is another map")
     ok(after("rush_001", "gamemode_rush") and after("de_nuke", "gamemode_competitive"), "Complex is Rush by itself, and the next map is not")
     call("PUT", f"/api/presets/{gid}", {"gameAlias": "rush"})
     call("POST", "/api/server/stop"); wait(lambda: not call("GET", "/api/server")[1]["running"], 8, "stopped")

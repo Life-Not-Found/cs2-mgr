@@ -154,7 +154,7 @@ button:disabled,select:disabled{opacity:.45;cursor:default}
 .mq{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;max-height:420px;overflow:auto}.mq li{display:flex;align-items:center;gap:8px;border-left:3px solid transparent;padding-left:6px}#squeuesum{margin-left:8px}.mq li .mt{flex:1;min-width:0;display:flex;flex-direction:column}.mq li .mt b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mq li .mt small{color:var(--mute)}.mq li.now{border-left-color:var(--acc);background:var(--floor);padding:6px 10px 6px 8px}.mqh{display:flex;align-items:center;gap:8px;margin:14px 0 8px;font:600 12px var(--head);letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}.mqh[hidden]{display:none}.mqh small{font:12px var(--font);letter-spacing:0;text-transform:none}.mqh::after{content:"";flex:1;border-top:1px solid var(--line)}.mq li.now .mt b{color:var(--acc)}.mq .handle{width:12px;color:var(--mute);cursor:grab;user-select:none}.mq li[draggable=true]{cursor:grab}.mq li.drag{opacity:.4}.mq li.over{box-shadow:0 -2px 0 var(--acc)}.mq li.over.below{box-shadow:0 2px 0 var(--acc)}
 .mpicks{overflow:auto;min-height:0}.mpicks h4{margin:12px 0 6px;font:600 12px var(--head);letter-spacing:.06em;color:var(--mute)}.mpicks h4:first-child{margin-top:4px}
 .mtiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}.mtiles button{padding:0;display:flex;flex-direction:column;text-align:left;overflow:hidden}
-.mtiles .mthumb{width:100%;height:64px;border:0}.mtiles b{display:flex;justify-content:space-between;gap:6px;width:100%;box-sizing:border-box;padding:6px 9px;font:500 13px var(--font)}.mtiles b span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mtiles b i{font-style:normal;font-weight:700;color:var(--acc)}.mtiles button[aria-pressed=true] :is(i,small){color:inherit}.mtiles small{padding:0 9px 6px;margin-top:-4px;color:var(--mute);max-width:100%;box-sizing:border-box;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mtiles .mthumb{width:100%;height:64px;border:0}.mtiles b{display:flex;justify-content:space-between;gap:6px;width:100%;box-sizing:border-box;padding:6px 9px;font:500 13px var(--font)}.mtiles b span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mtiles b span.w{white-space:normal}.mtiles b i{font-style:normal;font-weight:700;color:var(--acc)}.mtiles button[aria-pressed=true] :is(i,small){color:inherit}.mtiles small{padding:0 9px 6px;margin-top:-4px;color:var(--mute);max-width:100%;box-sizing:border-box;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mrows{list-style:none;margin:10px 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(440px,100%),1fr));gap:8px}.mrows li{display:flex;align-items:center;gap:12px;background:var(--floor);border:1px solid var(--line);padding:7px 10px 7px 7px}.mrows li.now{border-color:var(--acc)}
 .mrows .mthumb{width:112px;height:63px;border:0}.mrows .n{width:18px;color:var(--mute);font:500 13px var(--mono)}.mrows .t{flex:1;min-width:0;font:600 17px var(--head);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mrows .pn{color:var(--acc);font-weight:600;font-size:13px;white-space:nowrap}.mrows button{height:30px;min-width:30px;padding:0 8px;white-space:nowrap}
 @media(max-width:700px){.mrows .mthumb{width:64px;height:36px}.mrows li{flex-wrap:wrap}}
@@ -3238,7 +3238,9 @@ $("pdup").onclick = () => {
 
 /* map playlist */
 const stockName = k => { const n = catalog[k] && catalog[k].display_name; return n && /_night$/.test(k) && !/night/i.test(n) ? n + " (Night)" : n; };
-const mapName = e => e.title || stockName(e.map) || e.map;
+/* The Wingman version of a map is a map of its own: "de_inferno@wingman" (the manager loads de_inferno in Wingman's game mode). */
+const isWing = m => m.endsWith("@wingman"), gameMap = m => isWing(m) ? m.slice(0, -8) : m;
+const mapName = e => mapTitle(e);
 /* The Maps part of the editor: a window to tick maps in (CS2's own, and Workshop maps the
    gamemodes use), the list in play order, and when the map changes. Ids start with `pre`. */
 const MAPUI = {};
@@ -3267,7 +3269,7 @@ function mapUi(pre, listId, wsId, list, changed, label) {
   inp.oninput = () => drawPick(ui);
   inp.onkeydown = e => {   // Enter ticks the first match that is not ticked yet; text that matches nothing is looked up
     if (e.key !== "Enter" || !inp.value.trim()) return;
-    e.preventDefault(); const all = $(pre + "pick").querySelectorAll("button"), have = new Set(list().maps.map(e => e.map)), t = [...all].find(b => !have.has(b.dataset.map));
+    e.preventDefault(); const all = $(pre + "pick").querySelectorAll("button"), have = new Set(list().maps.map(e => e.map)), shown = new Set([...all].map(b => b.dataset.map)), t = [...all].find(({ dataset: { map: m } }) => !have.has(m) && !(isWing(m) && shown.has(gameMap(m))));   // "inferno" is the full map
     if (!all.length) return $(pre + "addb").click();
     if (t) t.click(); else $(pre + "notes").textContent = "Already in the list.";
     inp.value = ""; drawPick(ui); inp.focus();
@@ -3301,40 +3303,35 @@ function workshopMaps(ui) {
   for (const p of presetsSt.presets) if (p.id !== selPreset) ((p.playlist && p.playlist.maps) || []).forEach(e => put(e, p.name));
   return [...ui.seen.values()];
 }
-/* What a map plays as: a game type of its own (gameAlias), or the gamemode's. */
-const isWing = e => (e.gameAlias || $("ptype").value) === "wingman";
-const typeName = e => /^rush_/.test(e.map) ? "Rush" : e.gameAlias === "wingman" ? "Wingman" : "";
 /* CS2's own maps by game type; maps Valve took out again, which their makers have on the Workshop; and CS:GO's Wingman
    maps, which players brought over. */
-const MAP_KINDS = [["Defusal", m => /^de_/.test(m) && !WINGMAN_ONLY.includes(m)], ["Wingman", m => WINGMAN.includes(m)], ["Hostage", m => /^cs_/.test(m)], ["Arms Race", m => /^ar_/.test(m)], ["Rush", m => /^rush_/.test(m)]];
+const MAP_KINDS = [["Defusal", m => /^de_/.test(m) && !isWing(m) && !WINGMAN_ONLY.includes(m)], ["Wingman", m => WINGMAN.includes(gameMap(m)) && isWing(m)], ["Hostage", m => /^cs_/.test(m)], ["Arms Race", m => /^ar_/.test(m)], ["Rush", m => /^rush_/.test(m)]];
 const WINGMAN_ONLY = ["de_debris", "de_eldorado", "de_poseidon"], WINGMAN = [...WINGMAN_ONLY, "de_cbble", "de_inferno", "de_nuke", "de_overpass", "de_vertigo"];   // gamemodes.txt
 const LEFT_CS2 = [
   ["Wingman, no longer in CS2", { Assembly: "3071005299", Brewery: "3070290240", Dogtown: "3414036782", Memento: "3165559377", Palais: "3257582863", Rooftop: "3536622725", Sanctum: "3643331442", Transit: "3542662073", Whistle: "3308613773" }],
   ["Defusal, no longer in CS2", { Basalt: "3329258290", Boulder: "3663186989", Edin: "3328169568", Fachwerk: "3442040035", Golden: "3286163323", Grail: "3246527710", Jura: "3261289969", Mills: "3152430710", Palacio: "3249860053", Stronghold: "3477094554", Thera: "3121217565", Warden: "3256988376" }],
   ["Hostage, no longer in CS2", { Agency: "3339983232", Alpine: "3221491619", Shelter: "3737179295" }],
   ["Wingman, from CS:GO (made for CS2 by players)", { "Short Dust": "3483894219", Bank: "3070581293", Lake: "3219506727", Rialto: "3085490518", Safehouse: "3070550406", "St. Marc": "3070562370", Sugarcane: "3070579459" }],
-].map(([kind, l]) => [kind, Object.entries(l).map(([title, map]) => ({ map, title }))]);
+].map(([kind, l]) => [kind, Object.entries(l).map(([title, map]) => ({ map: map + (kind.startsWith("Wingman") ? "@wingman" : ""), title }))]);
 const LEFT_IDS = new Set(LEFT_CS2.flatMap(([, l]) => l.map(e => e.map)));
 function drawPick(ui) {
   const text = $(ui.pre + "add").value.trim(), q = text.toLowerCase(), box = $(ui.pre + "pick"), n = ui.list().maps.length;
   const match = (l, kind) => l.filter(e => (mapTitle(e) + " " + e.map + " " + (e.title || "") + " " + (kind || "") + " " + (e.from || []).join(" ")).toLowerCase().includes(q));
-  const tile = (e, wing) => {   // wing: under Wingman (true: it plays as Wingman), or the full map of one that is there too (false)
+  const tile = e => {
     const b = btn("", false, () => {
-      const maps = ui.list().maps, at = maps.findIndex(x => x.map === e.map), out = at >= 0 && b.getAttribute("aria-pressed") === "true";
-      const as = wing ? { gameAlias: "wingman" } : wing === false && $("ptype").value === "wingman" ? { gameAlias: "competitive" } : {};
-      out ? maps.splice(at, 1) : maps.splice(at < 0 ? maps.length : at, 1, { map: e.map, title: e.from || e.title ? mapTitle(e) : "", ...as });
-      $(ui.pre + "notes").textContent = out ? `Took out ${mapTitle(e)}.` : at < 0 ? `Added ${mapTitle(e)}${wing ? " (Wingman)" : ""}.` : `${mapTitle(e)} is ${wing ? "the Wingman version" : "the full map"} now.`; ui.changed();
+      const maps = ui.list().maps, at = maps.findIndex(x => x.map === e.map);
+      at < 0 ? maps.push({ map: e.map, title: e.from || e.title ? plainTitle(e) : "" }) : maps.splice(at, 1);
+      $(ui.pre + "notes").textContent = `${at < 0 ? "Added" : "Took out"} ${mapTitle(e)}.`; ui.changed();
     });
-    if (wing !== undefined) b.dataset.wing = wing ? "1" : "0";
-    const t = document.createElement("b"); t.append(Object.assign(document.createElement("span"), { textContent: mapTitle(e) }), document.createElement("i"));
+    const t = document.createElement("b"); t.append(Object.assign(document.createElement("span"), { textContent: mapTitle(e), className: isWing(e.map) ? "w" : "" }), document.createElement("i"));
     b.dataset.map = e.map; b.append(mapThumb(e), t);
     if (e.from) b.append(Object.assign(document.createElement("small"), { textContent: e.from.join(", ") || "only here" }));
     return b;
   };
-  const part = ([name, l]) => { const h = document.createElement("h4"), g = document.createElement("div"); h.textContent = name; g.className = "mtiles"; g.append(...l.map(e => tile(e, name.startsWith("Wingman") || (WINGMAN.includes(e.map) ? false : undefined))));
-    const note = name === "Wingman" ? [Object.assign(document.createElement("div"), { className: "mute small", textContent: "Played as Wingman, with one bomb site, in any gamemode." })] : [];
+  const part = ([name, l]) => { const h = document.createElement("h4"), g = document.createElement("div"); h.textContent = name; g.className = "mtiles"; g.append(...l.map(tile));
+    const note = name === "Wingman" ? [Object.assign(document.createElement("div"), { className: "mute small", textContent: "Maps with one bomb site, for up to 4 against 4. They play as Wingman in any gamemode." })] : [];
     return [h, ...note, g]; };
-  const stock = modesInfo.stockMaps || [], full = l => l.filter(([, m]) => m.length);
+  const stock = (modesInfo.stockMaps || []).flatMap(m => WINGMAN.includes(m) ? [m, m + "@wingman"] : [m]), full = l => l.filter(([, m]) => m.length);
   const own = full(MAP_KINDS.map(([kind, is]) => [kind, match(stock.filter(is).map(map => ({ map })), kind)]));
   const ws = full([["Workshop maps in your gamemodes", match(workshopMaps(ui).filter(e => !LEFT_IDS.has(e.map)))]]);
   const left = full(LEFT_CS2.map(([kind, l]) => [kind, match(l, kind)])), none = !own.length && !ws.length && !left.length;
@@ -3343,10 +3340,10 @@ function drawPick(ui) {
     ui.key = key; box.replaceChildren(...[...own, ...ws].flatMap(part));
     if (left.length) box.append(Object.assign(document.createElement("div"), { className: "mute small", textContent: "The maps below are not part of CS2 now. They come from the Workshop, up to 2.8 GB each, which the server and every player download the first time." }), ...left.flatMap(part));
   }
-  const have = new Map(ui.list().maps.map(e => [e.map, e]));
+  const have = new Set(ui.list().maps.map(e => e.map));
   box.querySelectorAll("button").forEach(b => {   // ticks change in place, so nothing moves or reloads
-    const e = have.get(b.dataset.map), on = !!e && (!WINGMAN.includes(e.map) || WINGMAN_ONLY.includes(e.map) || isWing(e) === (b.dataset.wing === "1")); b.setAttribute("aria-pressed", on); b.querySelector("i").textContent = on ? "✓" : "+";
-    b.title = (on ? "In the list. Click to take it out: " : "Add ") + b.dataset.map;
+    const on = have.has(b.dataset.map); b.setAttribute("aria-pressed", on); b.querySelector("i").textContent = on ? "✓" : "+";
+    b.title = (on ? "In the list. Click to take it out: " : "Add ") + b.dataset.map.replace("@wingman", " (Wingman)");
   });
   $(ui.pre + "count").textContent = `${n} map${n === 1 ? "" : "s"} in the list`;
   const b = $(ui.pre + "addb"); b.hidden = !text || !none; b.textContent = `Add “${text.length > 40 ? text.slice(0, 40) + "…" : text}”`;
@@ -3356,20 +3353,16 @@ function drawMaps(pre, now) {
   $(ui.listId).replaceChildren(...pl.maps.map((e, i) => {
     const li = document.createElement("li"), sp = (c, t) => Object.assign(document.createElement("span"), { className: c, textContent: t }), playing = now !== null && e.map === now;
     if (playing) li.className = "now";
-    const t = sp("t", mapTitle(e)); t.title = (/^\d+$/.test(e.map) ? "Workshop map " : "Map ") + e.map;
+    const t = sp("t", mapTitle(e)); t.title = (/^\d+$/.test(gameMap(e.map)) ? "Workshop map " : "Map ") + gameMap(e.map);
     li.append(mapThumb(e), sp("n", i + 1), t);
-    if (WINGMAN.includes(e.map) && !WINGMAN_ONLY.includes(e.map)) {
-      const s = document.createElement("select"); s.setAttribute("aria-label", "Version of " + mapTitle(e)); s.append(new Option("Full map", ""), new Option("Wingman", "1")); s.value = isWing(e) ? "1" : "";
-      s.onchange = () => { if (s.value) e.gameAlias = "wingman"; else if ($("ptype").value === "wingman") e.gameAlias = "competitive"; else delete e.gameAlias; ui.changed(); };
-      li.append(s);
-    } else if (typeName(e)) li.append(sp("pn", typeName(e)));
+    if (/^rush_/.test(e.map)) li.append(sp("pn", "Rush"));
     if (playing) li.append(sp("pn", "Playing now"));
     else if (now !== null) li.append(btn("Play now", false, () => srvCall("POST", "/api/server/map", { map: e.map }).then(j => { say("Changing map to " + j.map + "…"); srvRefresh(); }).catch(x => say(x.message)), "play"));
     const mv = (label, text, d) => { const b = btn(text, false, () => { d ? ([pl.maps[i], pl.maps[i + d]] = [pl.maps[i + d], pl.maps[i]]) : pl.maps.splice(i, 1); ui.changed(); }); b.setAttribute("aria-label", label + " " + mapTitle(e)); b.disabled = !!d && !pl.maps[i + d]; return b; };
     li.append(mv("Move up", "↑", -1), mv("Move down", "↓", 1), mv("Remove", "✕", 0));
     return li;
   }));
-  if (pl.maps.some(e => /^\d+$/.test(e.map) && !(e.map in wsInfo))) wsLoad(pl.maps).then(() => { if (ui.list() === pl) drawMaps(pre, now); });
+  if (pl.maps.some(e => /^\d+$/.test(gameMap(e.map)) && !(gameMap(e.map) in wsInfo))) wsLoad(pl.maps).then(() => { if (ui.list() === pl) drawMaps(pre, now); });
   $(pre + "shuf").value = pl.shuffle ? "1" : ""; $(pre + "when").value = pl.draft ? "draft" : !pl.matchEnd ? "" : pl.vote ? "vote" : "end";
   if (document.activeElement !== $(pre + "min")) $(pre + "min").value = pl.minutes || 0;
   if (document.activeElement !== $(pre + "vs")) $(pre + "vs").value = pl.voteSeconds || 25;
@@ -3378,7 +3371,7 @@ function drawMaps(pre, now) {
   $(pre + "vsw").textContent = `Versus is on, so ${pl.randomMaps ? "its maps are drawn at random from this list" : "the teams pick from these maps"}. Change it under Settings, Versus.`;
   $(pre + "when").title = pl.draft ? $(pre + "vsw").textContent : ""; $(pre + "vsw").hidden = !pl.draft; $(pre + "ordl").hidden = !!pl.draft;
   const need = pl.bestOf === 5 || pl.tournament && pl.finalBestOf === 5 ? 6 : 4;
-  $(pre + "need").textContent = pl.draft && pl.maps.length < need ? `Needs at least ${need} maps${need > 4 ? " for a best of 5" : ""} (${pl.maps.length} now).` : "";
+  $(pre + "need").textContent = pl.draft && pl.maps.length < need ? `Needs at least ${need} maps${need > 4 ? " for a best of 5" : ""} (${pl.maps.length} now).` : pl.draft && pl.teamSize > 4 && pl.maps.some(e => isWing(e.map)) ? "Wingman maps have room for 4 against 4 only." : "";
   const n = pl.maps.length;
   $(pre + "sum").textContent = n ? `(${n} map${n > 1 ? "s" : ""}, ${pl.shuffle ? "shuffled" : "starts on " + mapTitle(pl.maps[0])})` : "(empty)";
   if (!$(pre + "dlg").hidden) drawPick(ui);
@@ -3515,7 +3508,7 @@ $("saddp").onclick = async () => {
    gamemode editor is loading the same maps) waits for it instead of drawing placeholders. */
 const wsInfo = {}, wsWait = {};
 function wsLoad(maps) {
-  const all = [...new Set(maps.map(m => m.map).filter(m => /^\d+$/.test(m)))];
+  const all = [...new Set(maps.map(m => gameMap(m.map)).filter(m => /^\d+$/.test(m)))];
   const ids = all.filter(m => !(m in wsInfo) && !(m in wsWait));
   if (ids.length) {
     const p = srvCall("GET", "/api/workshop/details?ids=" + ids.join(",")).then(j => { for (const [k, v] of Object.entries(j || {})) wsInfo[k] = v; }).catch(() => {})
@@ -3526,15 +3519,16 @@ function wsLoad(maps) {
 }
 /* maps.jpg: small pictures of CS2's own maps, 7 x 3 (the catalog's are 2-3 MB each) */
 const STOCK_THUMBS = "de_dust2 de_inferno de_mirage de_nuke de_ancient de_anubis de_overpass de_train de_vertigo de_cache de_cbble de_debris de_eldorado de_poseidon de_ancient_night cs_italy cs_office ar_baggage ar_pool_day ar_shoots ar_shoots_night".split(" ");
-function mapThumb(e) {
-  const at = STOCK_THUMBS.indexOf(e.map);
+function mapThumb(o) {
+  const e = { ...o, map: gameMap(o.map) }, at = STOCK_THUMBS.indexOf(e.map);
   if (at >= 0) { const d = document.createElement("div"); d.className = "mthumb stock"; d.style.backgroundPosition = `${(at % 7) / 6 * 100}% ${Math.floor(at / 7) * 50}%`; return d; }
   const w = wsInfo[e.map], c = catalog[e.map];
   const src = w && w.preview ? w.preview : c && c.thumb_paths && c.thumb_paths.length ? (c.thumb_paths.find(u => u.endsWith("/" + e.map + "_png.png")) || c.thumb_paths[0]) : "";
   if (src) { const i = Object.assign(document.createElement("img"), { className: "mthumb", src, alt: "", loading: "lazy", referrerPolicy: "no-referrer" }); return i; }
   const d = document.createElement("div"); d.className = "mthumb"; d.textContent = (e.title || e.map).replace(/^(de|cs|surf|kz|aim)_/, "").slice(0, 3).toUpperCase(); return d;
 }
-const mapTitle = e => (wsInfo[e.map] && wsInfo[e.map].title) || e.title || stockName(e.map) || e.map;
+const plainTitle = e => { const m = gameMap(e.map); return (wsInfo[m] && wsInfo[m].title) || e.title || stockName(m) || m; };
+const mapTitle = e => plainTitle(e) + (isWing(e.map) ? " (Wingman)" : "");
 /* Server tab: the running gamemode's playlist in play order, the current map first. Refilled when the gamemode, the map or the queue changes. */
 function renderQueue(s) {
   $("squeue").hidden = !s;
@@ -3615,7 +3609,7 @@ function drawQueue(pl) {
       const e = i < 0 ? { map: pl.map, title: "" } : pl.maps[i], li = document.createElement("li"), t = document.createElement("div");
       t.className = "mt";
       const when = k === 0 ? (off ? "Playing now, not in the list" : "Playing now") : pl.draft ? "In the pool" : k === 1 ? (pl.vote ? `Next, unless the vote picks another${pl.nextAt ? ` (in ${Math.max(0, Math.round((pl.nextAt * 1000 - Date.now()) / 60000))} min)` : ""}` : pl.nextAt ? `Next, in ${Math.max(0, Math.round((pl.nextAt * 1000 - Date.now()) / 60000))} min` : pl.matchEnd ? "Next, at match end" : "Next") : ordinal(k) + " up";
-      t.append(Object.assign(document.createElement("b"), { textContent: mapTitle(e) }), Object.assign(document.createElement("small"), { textContent: when + (typeName(e) && " · " + typeName(e)) + (/^\d+$/.test(e.map) ? " · Workshop " + e.map : " · " + e.map) }));
+      t.append(Object.assign(document.createElement("b"), { textContent: mapTitle(e) }), Object.assign(document.createElement("small"), { textContent: when + (/^\d+$/.test(gameMap(e.map)) ? " · Workshop " : " · ") + gameMap(e.map) }));
       li.append(mapThumb(e), t);
       li.dataset.pos = k;
       if (k === 0) { li.className = "now"; return li; }   // on its own above the queue: nothing can be dragged there

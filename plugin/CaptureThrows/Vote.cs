@@ -52,7 +52,7 @@ public partial class CaptureThrowsPlugin
     if (pl.ValueKind != JsonValueKind.Object || !pl.TryGetProperty("vote", out var v) || v.ValueKind != JsonValueKind.True) return;
     var current = pl.TryGetProperty("index", out var ix) && ix.TryGetInt32(out var c) ? c : -1;
     var titles = pl.GetProperty("maps").EnumerateArray()
-      .Select(e => e.TryGetProperty("title", out var t) && t.GetString() is { Length: > 0 } s ? s : e.GetProperty("map").GetString() ?? "?")
+      .Select(Title)
       .ToList();
     // The next five in the queue after the current map, wrapping round; never the current one.
     var start = current < 0 ? 0 : current + 1;

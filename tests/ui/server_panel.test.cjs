@@ -96,12 +96,13 @@ class ES { constructor() {} addEventListener() {} close() {} }
   type("pladd", "de_inferno"); key1("Enter"); ok(ticked("de_inferno") && $("plnotes").textContent.includes("Already"), "Enter on a ticked map does not take it out");
   const groups = () => [...$("plpick").querySelectorAll("h4")].map(h => h.textContent).join("|");
   ok(groups() === "Defusal|Wingman|Hostage|Arms Race|Rush|Workshop maps in your gamemodes|Wingman, no longer in CS2|Defusal, no longer in CS2|Hostage, no longer in CS2|Wingman, from CS:GO (made for CS2 by players)", "CS2's maps are grouped by game type, then the Workshop's: " + groups());
-  type("pladd", "wingman"); ok(chip("de_debris") && chip("de_inferno") && chip("3071005299") && chip("3483894219") && !chip("de_dust2") && !chip("ar_shoots"), "a game type is a search word too");
-  chip("3071005299").click(); ok($("pllist").children.length === 3 && ticked("3071005299") && /Assembly/.test($("pllist").textContent) && groups().includes("Wingman, no longer in CS2"), "a map that left CS2 is added from the Workshop, by name, and stays where it was"); chip("3071005299").click();
-  type("pladd", ""); { const two = [...$("plpick").querySelectorAll('[data-map="de_nuke"]')]; const on = () => two.map(b => b.getAttribute("aria-pressed")).join(), n = $("pllist").children.length, row = () => [...$("pllist").children].find(l => /de_nuke/.test(l.querySelector(".t").title));
-    two[1].click(); ok(two.length === 2 && on() === "false,true" && row().querySelector("select").value === "1", "Nuke is a Defusal and a Wingman map: ticked under Wingman it is the Wingman version");
-    two[0].click(); ok(on() === "true,false" && $("pllist").children.length === n + 1 && row().querySelector("select").value === "", "ticking the other one swaps the version");
-    const s = row().querySelector("select"); s.value = "1"; s.dispatchEvent(new w.Event("change")); ok(on() === "false,true", "and so does the menu in the list"); two[1].click(); ok(on() === "false,false" && $("pllist").children.length === n, "another click takes it out"); }
+  type("pladd", "wingman"); ok(chip("de_debris@wingman") && chip("de_inferno@wingman") && !chip("de_inferno") && chip("3071005299@wingman") && chip("3483894219@wingman") && !chip("de_dust2") && !chip("ar_shoots"), "a game type is a search word too");
+  chip("3071005299@wingman").click(); ok($("pllist").children.length === 3 && ticked("3071005299@wingman") && /Assembly \(Wingman\)/.test($("pllist").textContent) && groups().includes("Wingman, no longer in CS2"), "a map that left CS2 is added from the Workshop, by name, and stays where it was"); chip("3071005299@wingman").click();
+  type("pladd", ""); { const n = $("pllist").children.length, names = () => [...$("pllist").children].map(l => l.querySelector(".t").textContent).join("|");
+    ok(/^(Nuke|de_nuke)$/.test(chip("de_nuke").querySelector("span").textContent) && /^(Nuke|de_nuke) \(Wingman\)$/.test(chip("de_nuke@wingman").querySelector("span").textContent), "Nuke and its Wingman version are two maps, by name");
+    chip("de_nuke@wingman").click(); ok(ticked("de_nuke@wingman") && !ticked("de_nuke") && $("pllist").children.length === n + 1 && /nuke \(Wingman\)$/i.test(names()) && !$("pllist").querySelector("select"), "the Wingman one is added as that, with nothing to switch: " + names());
+    chip("de_nuke").click(); ok(ticked("de_nuke") && ticked("de_nuke@wingman") && $("pllist").children.length === n + 2, "both fit in one list");
+    chip("de_nuke").click(); chip("de_nuke@wingman").click(); ok($("pllist").children.length === n, "each goes on its own"); }
   type("pladd", "rush_001"); chip("rush_001").click(); ok(/Rush/.test($("pllist").lastElementChild.querySelector(".pn").textContent), "Complex plays as Rush in any gamemode"); chip("rush_001").click();
   type("pladd", "");
   chip("de_dust2").click();

@@ -114,7 +114,7 @@ try:
     ok(pl["index"] == 0 and pl["next"]["map"] == "de_dust2" and pl["minutes"] == 1 and pl["matchEnd"] is True, "playlist status: " + json.dumps(pl)[:120])
     # ---- /map <name> in the plugin: the running playlist's entry by name, part of a name or title
     find = lambda q: call("GET", "/api/server/map/find?q=" + urllib.parse.quote(q))[1]
-    ok(find("dust2") == {"index": 1, "map": "de_dust2", "title": ""} and find("Dust 2")["index"] == 1, "/map dust2 finds de_dust2")
+    ok(find("dust2") == {"index": 1, "map": "de_dust2", "title": "de_dust2"} and find("Dust 2")["index"] == 1, "/map dust2 finds de_dust2")
     ok(find("one") == {"index": 0, "map": "111", "title": "surf_one"} and find("surf_one")["index"] == 0 and find("111")["index"] == 0, "/map one finds the Workshop map by its title")
     ok(find("mirage") == {"matches": []} and find("") == {"matches": []}, "a map not in the list: no match (other lists are not searched)")
 

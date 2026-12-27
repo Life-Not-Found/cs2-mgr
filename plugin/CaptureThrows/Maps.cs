@@ -90,7 +90,7 @@ public partial class CaptureThrowsPlugin
     }
 
     private static string Title(JsonElement e) =>
-        e.TryGetProperty("title", out var t) && t.GetString() is { Length: > 0 } tt ? tt : e.GetProperty("map").GetString() ?? "?";
+        (e.TryGetProperty("label", out var l) || e.TryGetProperty("title", out l)) && l.GetString() is { Length: > 0 } name ? name : e.GetProperty("map").GetString() ?? "?";
 
     /// Changes now (forced, or alone on the server) or starts the !yes / !no vote. <paramref name="req"/> is the body for
     /// POST /api/server/map.
@@ -170,7 +170,7 @@ public partial class CaptureThrowsPlugin
         var i = 0;
         foreach (var e in maps.EnumerateArray())
         {
-            var title = e.TryGetProperty("title", out var t) && t.GetString() is { Length: > 0 } s ? s : e.GetProperty("map").GetString() ?? "?";
+            var title = Title(e);
             p.PrintToChat($" \u0004{i + 1}\u0001 {title}" + (i == index ? "  (now)" : ""));
             i++;
         }

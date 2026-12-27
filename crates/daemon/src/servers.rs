@@ -30,7 +30,7 @@ const APP_ID: &str = "730";
 const LOG_LINES: usize = 3000;
 const STEAMCMD_URL_WINDOWS: &str = "https://steamcdn-a.akamaihd.net/client/installer/steamcmd.zip";
 const STEAMCMD_URL_LINUX: &str = "https://steamcdn-a.akamaihd.net/client/installer/steamcmd_linux.tar.gz";
-use crate::presets::{game_type_lines, mode_cfg, Changes, Plan, Playlist, PlaylistMap, Wait, GAME_ALIASES};
+use crate::presets::{game_map, game_type_lines, map_label, mode_cfg, Changes, Plan, Playlist, PlaylistMap, Wait, GAME_ALIASES};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -259,7 +259,7 @@ impl Rotation {
 
     /// Changes whenever the UI's queue card has something new to show.
     fn stamp(&self) -> String {
-        format!("{}|{}|{}{}|{:?}", self.maps.iter().map(|m| format!("{}{}", m.map, m.game_alias.as_deref().unwrap_or(""))).collect::<Vec<_>>().join(","), self.index, self.votes(), self.draft, self.next_at)
+        format!("{}|{}|{}{}|{:?}", self.maps.iter().map(|m| m.map.as_str()).collect::<Vec<_>>().join(","), self.index, self.votes(), self.draft, self.next_at)
     }
 
     fn votes(&self) -> bool {
@@ -289,16 +289,13 @@ fn minute() -> u64 {
 
 /// The console command that loads a map: Workshop IDs need host_workshop_map.
 pub fn changelevel(map: &str) -> String {
-    if crate::presets::is_workshop(map) { format!("host_workshop_map {map}") } else { format!("changelevel {map}") }
+    let name = crate::presets::game_map(map);
+    if crate::presets::is_workshop(map) { format!("host_workshop_map {name}") } else { format!("changelevel {name}") }
 }
 
 /// Workshop titles are other people's text: keep only what cannot end a console command or start another.
 fn say_safe(s: &str) -> String {
     s.chars().filter(|c| c.is_alphanumeric() || " -_.()[]!#&+,:".contains(*c)).take(60).collect()
-}
-
-fn map_label(m: &PlaylistMap) -> String {
-    if m.title.is_empty() { m.map.clone() } else { m.title.clone() }
 }
 
 #[derive(Clone)]
@@ -853,8 +850,8 @@ impl Inner {
                 r.map_loaded();
             }
         }
-        let Some(run) = self.run.as_mut().filter(|r| r.map != m) else { return };
-        let workshop = run.map.bytes().all(|b| b.is_ascii_digit());
+        let Some(run) = self.run.as_mut().filter(|r| game_map(&r.map) != m) else { return };
+        let workshop = crate::presets::is_workshop(&run.map);
         // Picking a server up reads old log lines again: a change from before the Workshop map says nothing.
         if workshop && now() < self.picked_up + 10 {
             return;
@@ -1087,7 +1084,7 @@ impl ServerHub {
             "lastExit": g.last_exit.as_ref().map(|e| json!({ "code": e.code, "at": e.at, "hint": e.hint })),
             "config": cfg,
             "session": g.run.as_ref().map(|r| match &r.plan {
-                Some(p) => json!({ "presetId": p.preset_id, "presetName": p.preset_name, "mode": p.mode_name, "map": r.map, "mapTitle": r.rotation.maps.iter().find(|m| m.map == r.map).map(|m| m.title.clone()).filter(|t| !t.is_empty()), "playlist": r.rotation.maps.len() > 1, "queue": r.rotation.stamp(), "waiting": waiting_json(r) }),
+                Some(p) => json!({ "presetId": p.preset_id, "presetName": p.preset_name, "mode": p.mode_name, "map": r.map, "mapTitle": r.rotation.maps.iter().find(|m| m.map == r.map).filter(|m| !m.title.is_empty() || m.map.contains('@')).map(map_label), "playlist": r.rotation.maps.len() > 1, "queue": r.rotation.stamp(), "waiting": waiting_json(r) }),
                 None => json!({ "presetId": null, "presetName": null, "mode": cfg.game_alias, "map": cfg.map }),
             }),
             "connect": { "url": format!("steam://connect/{}:{}", cfg.host, cfg.port), "console": format!("connect {}:{}", cfg.host, cfg.port) },
@@ -1760,7 +1757,7 @@ impl ServerHub {
             _ => Rotation::default(),
         };
         if let Some(p) = plan.as_mut() {
-            p.map_alias = crate::presets::map_alias(&p.map, &p.playlist.maps);
+            p.map_alias = crate::presets::map_alias(&p.map);
         }
         let (alias, map, max_players, cheats) = match &plan {
             Some(p) => (p.alias().to_string(), p.map.clone(), p.max_players, p.cheats.clone()),
@@ -1787,10 +1784,10 @@ impl ServerHub {
         // real server). Boot on a stock map and load the Workshop map once the server has logged on to Steam.
         let workshop = crate::presets::is_workshop(&map).then(|| map.clone());
         if workshop.is_some() {
-            let boot = if crate::presets::valid_map(&cfg.map) && !crate::presets::is_workshop(&cfg.map) { cfg.map.clone() } else { "de_dust2".into() };
+            let boot = if crate::presets::valid_map(&cfg.map) && !crate::presets::is_workshop(&cfg.map) { game_map(&cfg.map).to_string() } else { "de_dust2".into() };
             args.extend(["+map".into(), boot]);
         } else {
-            args.extend(["+map".into(), map]);
+            args.extend(["+map".into(), game_map(&map).to_string()]);
         }
         args.extend(["+sv_lan".into(), (cfg.lan as u8).to_string()]);
         if let Some(c) = cheats {
@@ -2302,7 +2299,7 @@ impl ServerHub {
     }
 
     pub fn current_map(&self) -> Option<String> {
-        self.inner.lock().unwrap().run.as_ref().map(|r| r.map.clone())
+        self.inner.lock().unwrap().run.as_ref().map(|r| game_map(&r.map).to_string())
     }
 
     /// `item`: `{lineup}` or `{jump}`.
@@ -2558,7 +2555,7 @@ impl ServerHub {
             }
             r
         };
-        plan.map_alias = crate::presets::map_alias(&plan.map, &plan.playlist.maps);
+        plan.map_alias = crate::presets::map_alias(&plan.map);
         // While players change level the server counts as empty: hibernating then resets the settings just sent
         // (seen on a real server). No sleeping until everyone is back in. Waking up also undoes cvars sent just before it
         // (seen on a real server: a reset of sv_airaccelerate came back as the old value), so the new files are written and
@@ -2814,7 +2811,7 @@ impl ServerHub {
                 let ro = &r.rotation;
                 json!({
                     "map": r.map,
-                    "maps": ro.maps,
+                    "maps": ro.maps.iter().map(|m| json!({ "map": m.map, "title": m.title, "label": map_label(m) })).collect::<Vec<_>>(),
                     "index": ro.index,
                     "next": ro.next().filter(|_| ro.maps.len() > 1),
                     "nextAt": ro.next_at.filter(|_| ro.maps.len() > 1),
@@ -2822,10 +2819,6 @@ impl ServerHub {
                     "matchEnd": ro.match_end,
                     "vote": ro.votes(),
                     "draft": ro.draft,
-                    // The map that is on plays as another game type than its entry says now: it has to load again.
-                    "stale": r.plan.as_ref().is_some_and(|p| {
-                        crate::presets::map_alias(&r.map, &ro.maps).as_deref().unwrap_or(r.next_alias.as_deref().unwrap_or(&p.game_alias)) != p.alias()
-                    }),
                 })
             }
         }
@@ -2897,7 +2890,7 @@ impl ServerHub {
             ro.vote_until = None;
             run.map = target.clone();
             run.map_loaded();
-            let own = crate::presets::map_alias(&target, &run.rotation.maps);
+            let own = crate::presets::map_alias(&target);
             let next = run.next_alias.take();
             let mode = run.plan.as_mut().and_then(|p| {
                 let was = p.alias().to_string();
@@ -3205,7 +3198,7 @@ mod tests {
 
     #[test]
     fn an_edited_playlist_merges_into_the_running_queue() {
-        let pl = |names: &[&str], shuffle: bool| Playlist { maps: names.iter().map(|n| PlaylistMap { map: n.to_string(), title: String::new(), game_alias: None }).collect(), shuffle, minutes: 10, ..Default::default() };
+        let pl = |names: &[&str], shuffle: bool| Playlist { maps: names.iter().map(|n| PlaylistMap { map: n.to_string(), title: String::new() }).collect(), shuffle, minutes: 10, ..Default::default() };
         // The maps in the order they come up, from the current one (or the next, when the current one is not listed).
         let coming = |r: &Rotation, cur: &str| {
             let n = r.maps.len();

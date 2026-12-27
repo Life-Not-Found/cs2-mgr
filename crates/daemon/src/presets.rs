@@ -127,13 +127,35 @@ fn safe_value(s: &str) -> bool {
     s.len() <= 200 && !s.chars().any(|c| c == ';' || c == '"' || c == '\'' || c == '\\' || c.is_control())
 }
 
-/// A stock map name (de_mirage) or a Workshop map ID (digits).
+/// The Wingman version of a map is a map of its own here: "de_inferno@wingman". It is the same file, loaded in Wingman's
+/// game mode (one bomb site), whatever the gamemode's game type.
+const WINGMAN: &str = "@wingman";
+
+/// The map CS2 knows: without the version.
+pub fn game_map(map: &str) -> &str {
+    map.strip_suffix(WINGMAN).unwrap_or(map)
+}
+
+/// The game type a map brings itself: Wingman for a Wingman version, Rush for the maps made for that.
+pub fn map_alias(map: &str) -> Option<String> {
+    if map.ends_with(WINGMAN) { Some("wingman".into()) } else { map.starts_with("rush_").then(|| "rush".into()) }
+}
+
+/// What people call a playlist's map: its title or name, and which version it is.
+pub fn map_label(m: &PlaylistMap) -> String {
+    let name = if m.title.is_empty() { game_map(&m.map) } else { &m.title };
+    if m.map.ends_with(WINGMAN) { format!("{name} (Wingman)") } else { name.to_string() }
+}
+
+/// A stock map name (de_mirage) or a Workshop map ID (digits), or the Wingman version of one.
 pub fn valid_map(s: &str) -> bool {
+    let s = game_map(s);
     (!s.is_empty() && s.len() <= 64 && s.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_'))
         && (s.chars().any(|c| !c.is_ascii_digit()) || s.len() <= 12)
 }
 
 pub fn is_workshop(map: &str) -> bool {
+    let map = game_map(map);
     !map.is_empty() && map.chars().all(|c| c.is_ascii_digit())
 }
 
@@ -542,7 +564,7 @@ impl Plan {
 
     /// Console command that changes to this plan's map.
     pub fn changelevel(&self) -> String {
-        if is_workshop(&self.map) { format!("host_workshop_map {}", self.map) } else { format!("changelevel {}", self.map) }
+        crate::servers::changelevel(&self.map)
     }
 }
 
@@ -950,19 +972,11 @@ pub struct Preset {
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct PlaylistMap {
-    /// Stock map name or Workshop ID.
+    /// Stock map name or Workshop ID, with "@wingman" for the Wingman version (game_map, map_alias).
     pub map: String,
     /// Workshop title, for display.
     #[serde(default)]
     pub title: String,
-    /// A game type of its own (Inferno as a Wingman map in a competitive gamemode); None = the gamemode's.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub game_alias: Option<String>,
-}
-
-/// The game type a map brings itself, out of a playlist: the one saved with it, and Rush for the maps made for that.
-pub fn map_alias(map: &str, maps: &[PlaylistMap]) -> Option<String> {
-    maps.iter().find(|m| m.map == map).and_then(|m| m.game_alias.clone()).or_else(|| map.starts_with("rush_").then(|| "rush".to_string()))
 }
 
 /// Maps the server goes through. With maps, the preset starts on the first (a random one with shuffle) instead of the
@@ -1197,10 +1211,7 @@ pub fn normalize_playlist(p: &Playlist) -> Result<Playlist, String> {
             return Err(format!("playlist: {map:?} is not a map name or Workshop ID"));
         }
         let title: String = m.title.chars().filter(|c| !c.is_control()).take(100).collect();
-        if m.game_alias.as_deref().is_some_and(|a| !GAME_ALIASES.contains(&a)) {
-            return Err(format!("playlist: {:?} is not a game type", m.game_alias));
-        }
-        maps.push(PlaylistMap { map, title: title.trim().to_string(), game_alias: m.game_alias.clone() });
+        maps.push(PlaylistMap { map, title: title.trim().to_string() });
     }
     let mut p = Playlist { maps, ..p.clone() };
     if p.draft {
@@ -1238,7 +1249,7 @@ pub fn new_id(name: &str, taken: &[String]) -> String {
 fn starts_on(pl: &mut Playlist, map: &str) {
     let e = match pl.maps.iter().position(|m| m.map == map) {
         Some(i) => pl.maps.remove(i),
-        None => PlaylistMap { map: map.to_string(), title: String::new(), game_alias: None },
+        None => PlaylistMap { map: map.to_string(), title: String::new() },
     };
     pl.maps.insert(0, e);
 }
@@ -1475,7 +1486,7 @@ pub fn find_map(query: &str, maps: &[PlaylistMap]) -> Result<usize, Vec<usize>> 
 mod find_map_tests {
     use super::*;
     fn m(map: &str, title: &str) -> PlaylistMap {
-        PlaylistMap { map: map.into(), title: title.into(), game_alias: None }
+        PlaylistMap { map: map.into(), title: title.into() }
     }
 
     #[test]
@@ -1541,7 +1552,7 @@ mod tests {
     }
     /// A gamemode on `mode` with maps and server settings.
     fn game(mode: &str, maps: &[&str], set: Value) -> Preset {
-        let maps = maps.iter().map(|m| PlaylistMap { map: m.to_string(), title: String::new(), game_alias: None }).collect();
+        let maps = maps.iter().map(|m| PlaylistMap { map: m.to_string(), title: String::new() }).collect();
         Preset { overrides: normalize_overrides(set.as_object().unwrap()).unwrap(), playlist: Playlist { maps, ..Default::default() }, ..preset(mode, json!({})) }
     }
 
@@ -1564,7 +1575,7 @@ mod tests {
         let modes: Vec<Mode> = BUILTIN.iter().map(|(_, t)| parse_mode(t, "builtin", None).unwrap()).collect();
         let mut list = vec![
             Preset { id: "ph".into(), name: "Prophunt".into(), mode: "prophunt".into(), ..Default::default() },
-            Preset { playlist: Playlist { maps: vec![PlaylistMap { map: "3070321829".into(), title: "surf_beginner".into(), game_alias: None }], ..Default::default() }, id: "surf".into(), name: "Surf".into(), mode: "surf".into(), ..Default::default() },
+            Preset { playlist: Playlist { maps: vec![PlaylistMap { map: "3070321829".into(), title: "surf_beginner".into() }], ..Default::default() }, id: "surf".into(), name: "Surf".into(), mode: "surf".into(), ..Default::default() },
         ];
         assert!(tidy_all(&mut list, &modes));
         assert_eq!(list[0].playlist.maps.len(), 5, "Prophunt's own list is the rules' five maps");
@@ -1573,13 +1584,23 @@ mod tests {
         // A map saved in the old map setting goes to the front of the list, once.
         let maps = |p: &Preset| p.playlist.maps.iter().map(|m| m.map.clone()).collect::<Vec<_>>();
         let mut old = vec![preset("practice", json!({ "map": "de_nuke" })), preset("practice", json!({ "map": "de_nuke" })), preset("competitive", json!({}))];
-        old[1].playlist.maps = ["de_mirage", "de_nuke"].map(|m| PlaylistMap { map: m.into(), title: "".into(), game_alias: None }).to_vec();
+        old[1].playlist.maps = ["de_mirage", "de_nuke"].map(|m| PlaylistMap { map: m.into(), title: "".into() }).to_vec();
         assert!(tidy_all(&mut old, &modes));
         assert_eq!((maps(&old[0]), maps(&old[1]), maps(&old[2])), (vec!["de_nuke".into()], vec!["de_nuke".into(), "de_mirage".into()], vec!["de_dust2".into()]));
         assert!(old[0].values.is_empty());
         assert_eq!(plan(&mode("practice"), &old[1]).unwrap().map, "de_nuke");
         assert!(!tidy_all(&mut old, &modes));
         assert!(!tidy_all(&mut list, &modes), "nothing to fill the second time");
+    }
+
+    #[test]
+    fn wingman_versions_are_maps_of_their_own() {
+        let w = PlaylistMap { map: "de_inferno@wingman".into(), title: "".into() };
+        assert!(valid_map(&w.map) && !valid_map("de_inferno@rush") && !valid_map("@wingman") && is_workshop("3483894219@wingman"));
+        assert_eq!((game_map(&w.map), map_alias(&w.map).as_deref(), map_label(&w).as_str()), ("de_inferno", Some("wingman"), "de_inferno (Wingman)"));
+        assert_eq!(crate::servers::changelevel("3483894219@wingman"), "host_workshop_map 3483894219");
+        let both = [w, PlaylistMap { map: "de_inferno".into(), title: "".into() }];
+        assert_eq!((find_map("inferno", &both), find_map("inferno wingman", &both)), (Ok(1), Ok(0)));
     }
 
     #[test]
@@ -1685,7 +1706,7 @@ mod tests {
         let c = plan_changes(&m, &was, &bigger);
         assert!(c.console.contains(&"cs2m_team_size \"2\"".to_string()) && c.live == ["playlist"], "{c:?}");
         // Three maps are too few; a draft sets the rest itself.
-        let maps = |n: usize| (0..n).map(|i| PlaylistMap { map: format!("aim_{i}"), title: String::new(), game_alias: None }).collect::<Vec<_>>();
+        let maps = |n: usize| (0..n).map(|i| PlaylistMap { map: format!("aim_{i}"), title: String::new() }).collect::<Vec<_>>();
         let pl = |n| normalize_playlist(&Playlist { maps: maps(n), draft: true, minutes: 30, ..Default::default() });
         assert!(pl(3).unwrap_err().contains("at least 4"));
         assert!(normalize_playlist(&Playlist { maps: maps(5), draft: true, best_of: 5, ..Default::default() }).unwrap_err().contains("at least 6"));
@@ -1922,17 +1943,17 @@ mp_ignore_round_win_conditions \"1\"\nmp_roundtime \"60\"\nmp_roundtime_defuse \
         let m = mode("surf");
         let mut p = preset("surf", json!({}));
         assert!(plan(&m, &p).is_err(), "surf needs a map");
-        p.playlist = Playlist { maps: vec![PlaylistMap { map: "3070321829".into(), title: "surf_beginner".into(), game_alias: None }, PlaylistMap { map: "de_dust2".into(), title: "".into(), game_alias: None }], minutes: 20, ..Default::default() };
+        p.playlist = Playlist { maps: vec![PlaylistMap { map: "3070321829".into(), title: "surf_beginner".into() }, PlaylistMap { map: "de_dust2".into(), title: "".into() }], minutes: 20, ..Default::default() };
         let pl = plan(&m, &p).unwrap();
         assert_eq!((pl.map.as_str(), pl.playlist.maps.len(), pl.playlist.minutes, pl.from_playlist), ("3070321829", 2, 20, true));
         assert_eq!(plan(&mode("practice"), &preset("practice", json!({}))).unwrap().map, "de_dust2", "no maps: the starting point's own");
-        assert!(normalize_playlist(&Playlist { maps: vec![PlaylistMap { map: "bad map".into(), title: "".into(), game_alias: None }], ..Default::default() }).is_err());
+        assert!(normalize_playlist(&Playlist { maps: vec![PlaylistMap { map: "bad map".into(), title: "".into() }], ..Default::default() }).is_err());
 
         let old = game("practice", &["de_dust2", "de_mirage"], json!({}));
         let mut new = old.clone();
         new.overrides.insert("sv_gravity".into(), json!(400));
         new.commands = vec!["bot_kick".into()];
-        new.playlist.maps.push(PlaylistMap { map: "de_nuke".into(), title: "".into(), game_alias: None });
+        new.playlist.maps.push(PlaylistMap { map: "de_nuke".into(), title: "".into() });
         let c = preset_changes(&mode("practice"), &old, &new);
         assert_eq!(c.live, ["sv_gravity", "commands", "playlist"]);
         assert_eq!(c.console, ["sv_gravity \"400\"", "bot_kick"]);

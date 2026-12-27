@@ -1276,7 +1276,7 @@ async fn server_playlist(State(s): State<Arc<AppState>>) -> Json<Value> {
     let (mut list, dir) = (s.server.playlist(), s.server.cfg().install_dir.clone());
     let list = tokio::task::spawn_blocking(move || {
         for m in list.get_mut("maps").and_then(Value::as_array_mut).into_iter().flatten() {
-            m["bots"] = json!(crate::bombdamage::bots_can_play(&dir, m["map"].as_str().unwrap_or("")));
+            m["bots"] = json!(crate::bombdamage::bots_can_play(&dir, presets::game_map(m["map"].as_str().unwrap_or(""))));
         }
         list
     });
@@ -1305,7 +1305,7 @@ async fn server_map(State(s): State<Arc<AppState>>, body: axum::body::Bytes) -> 
 async fn server_map_find(State(s): State<Arc<AppState>>, axum::extract::Query(q): axum::extract::Query<std::collections::HashMap<String, String>>) -> Json<Value> {
     let q = q.get("q").map(|s| s.chars().take(80).collect::<String>()).unwrap_or_default();
     let maps: Vec<presets::PlaylistMap> = s.server.playlist().get("maps").and_then(|m| serde_json::from_value(m.clone()).ok()).unwrap_or_default();
-    let entry = |i: usize| json!({ "index": i, "map": maps[i].map, "title": maps[i].title });
+    let entry = |i: usize| json!({ "index": i, "map": maps[i].map, "title": presets::map_label(&maps[i]) });
     match presets::find_map(&q, &maps) {
         Ok(i) => Json(entry(i)),
         Err(v) => Json(json!({ "matches": v.into_iter().take(6).map(entry).collect::<Vec<_>>() })),
