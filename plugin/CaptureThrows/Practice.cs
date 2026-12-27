@@ -646,6 +646,7 @@ public partial class CaptureThrowsPlugin
             if (!SomeoneInside(bp, gs.Crouch, -1)) SetGhost(id, bp, gs, false);
         }
         HoldGaze();
+        KeepFiring();
         if (++_practiceTicks % RouteEveryTicks != 0) return;
         foreach (var (steamId, s) in _players)
         {

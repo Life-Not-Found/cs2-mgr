@@ -1,0 +1,359 @@
+// Bot skills of CS2//MGR, in place of CS2's own: "Bot difficulty" picks the bots of that level.
+// Written into the server's game/csgo/addons/cs2m-bots (bots.rs) and read by the server as it starts.
+// Easy and Normal are about CS2's own, Hard is CS2's Expert, Expert aims faster than any of CS2's (and the plugin takes
+// away its pauses between shots, Bots.cs). Default needs every value: with the aim ones left out bots see players and do not shoot.
+
+Default
+	Skill = 50
+	Aggression = 50
+	ReactionTime = 0.3
+	AttackDelay = 0
+	Teamwork = 75
+	AimFocusInitial = 20
+	AimFocusDecay = 0.7
+	AimFocusOffsetScale = 0.30
+	AimfocusInterval = 0.8
+	WeaponPreference = none
+	Cost = 0
+	Difficulty = NORMAL
+	VoicePitch = 100
+	Skin = 0
+	LookAngleMaxAccelNormal = 2000.0
+	LookAngleStiffnessNormal = 100.0
+	LookAngleDampingNormal = 25.0
+	LookAngleMaxAccelAttacking = 3000.0
+	LookAngleStiffnessAttacking = 150.0
+	LookAngleDampingAttacking = 30.0
+End
+
+Template Rifle
+	WeaponPreference = ak47
+	WeaponPreference = m4a1
+	WeaponPreference = galilar
+	WeaponPreference = famas
+	WeaponPreference = mp7
+End
+
+Template Sniper
+	WeaponPreference = awp
+	WeaponPreference = ak47
+	WeaponPreference = m4a1
+	WeaponPreference = ssg08
+	WeaponPreference = mp7
+End
+
+Template Easy
+	Skill = 10
+	Aggression = 15
+	ReactionTime = 0.6
+	AttackDelay = 0.7
+	Difficulty = EASY
+	AimFocusInitial = 18
+	AimFocusDecay = 0.7
+	AimFocusOffsetScale = 0.55
+	AimfocusInterval = 0.7
+	LookAngleMaxAccelAttacking = 3000.0
+	LookAngleStiffnessAttacking = 150.0
+	LookAngleDampingAttacking = 30.0
+End
+
+Template Normal
+	Skill = 50
+	Aggression = 40
+	ReactionTime = 0.5
+	AttackDelay = 0.5
+	Difficulty = NORMAL
+	AimFocusInitial = 12
+	AimFocusDecay = 0.5
+	AimFocusOffsetScale = 0.35
+	AimfocusInterval = 0.6
+	LookAngleMaxAccelAttacking = 3000.0
+	LookAngleStiffnessAttacking = 150.0
+	LookAngleDampingAttacking = 30.0
+End
+
+Template Hard
+	Skill = 90
+	Aggression = 80
+	ReactionTime = 0.2
+	AttackDelay = 0
+	Difficulty = HARD
+	AimFocusInitial = 2
+	AimFocusDecay = 0.2
+	AimFocusOffsetScale = 0.15
+	AimfocusInterval = 0.2
+	LookAngleMaxAccelAttacking = 3000.0
+	LookAngleStiffnessAttacking = 150.0
+	LookAngleDampingAttacking = 30.0
+End
+
+Template Expert
+	Skill = 100
+	Aggression = 95
+	ReactionTime = 0
+	AttackDelay = 0
+	Difficulty = EXPERT
+	AimFocusInitial = 0.1
+	AimFocusDecay = 0.05
+	AimFocusOffsetScale = 0.01
+	AimfocusInterval = 0.02
+	LookAngleMaxAccelAttacking = 12000.0
+	LookAngleStiffnessAttacking = 600.0
+	LookAngleDampingAttacking = 49.0
+End
+
+Easy+Rifle Acorn
+	Skin = 1
+End
+
+Easy+Rifle Biscuit
+	Skin = 2
+End
+
+Easy+Rifle Clover
+	Skin = 3
+End
+
+Easy+Rifle Dumpling
+	Skin = 4
+End
+
+Easy+Sniper Fern
+	Skin = 1
+End
+
+Easy+Rifle Gravy
+	Skin = 2
+End
+
+Easy+Rifle Hazel
+	Skin = 3
+End
+
+Easy+Rifle Ivy
+	Skin = 4
+End
+
+Easy+Rifle Jelly
+	Skin = 1
+End
+
+Easy+Sniper Kiwi
+	Skin = 2
+End
+
+Easy+Rifle Lentil
+	Skin = 3
+End
+
+Easy+Rifle Muffin
+	Skin = 4
+End
+
+Easy+Rifle Noodle
+	Skin = 1
+End
+
+Easy+Rifle Pickle
+	Skin = 2
+End
+
+Easy+Sniper Radish
+	Skin = 3
+End
+
+Easy+Rifle Sprout
+	Skin = 4
+End
+
+Normal+Rifle Alder
+	Skin = 1
+End
+
+Normal+Rifle Birch
+	Skin = 2
+End
+
+Normal+Rifle Copper
+	Skin = 3
+End
+
+Normal+Rifle Dune
+	Skin = 4
+End
+
+Normal+Sniper Ferry
+	Skin = 1
+End
+
+Normal+Rifle Garnet
+	Skin = 2
+End
+
+Normal+Rifle Heron
+	Skin = 3
+End
+
+Normal+Rifle Inlet
+	Skin = 4
+End
+
+Normal+Rifle Juniper
+	Skin = 1
+End
+
+Normal+Sniper Kelp
+	Skin = 2
+End
+
+Normal+Rifle Larch
+	Skin = 3
+End
+
+Normal+Rifle Marble
+	Skin = 4
+End
+
+Normal+Rifle Orchard
+	Skin = 1
+End
+
+Normal+Rifle Pebble
+	Skin = 2
+End
+
+Normal+Sniper Reed
+	Skin = 3
+End
+
+Normal+Rifle Willow
+	Skin = 4
+End
+
+Hard+Rifle Arrow
+	Skin = 1
+End
+
+Hard+Rifle Boulder
+	Skin = 2
+End
+
+Hard+Rifle Cutter
+	Skin = 3
+End
+
+Hard+Rifle Dagger
+	Skin = 4
+End
+
+Hard+Sniper Falcon
+	Skin = 1
+End
+
+Hard+Rifle Gale
+	Skin = 2
+End
+
+Hard+Rifle Hammer
+	Skin = 3
+End
+
+Hard+Rifle Iron
+	Skin = 4
+End
+
+Hard+Rifle Javelin
+	Skin = 1
+End
+
+Hard+Sniper Kodiak
+	Skin = 2
+End
+
+Hard+Rifle Mast
+	Skin = 3
+End
+
+Hard+Rifle Otter
+	Skin = 4
+End
+
+Hard+Rifle Pike
+	Skin = 1
+End
+
+Hard+Rifle Rook
+	Skin = 2
+End
+
+Hard+Sniper Spur
+	Skin = 3
+End
+
+Hard+Rifle Timber
+	Skin = 4
+End
+
+Expert+Rifle Anvil
+	Skin = 1
+End
+
+Expert+Rifle Basalt
+	Skin = 2
+End
+
+Expert+Rifle Cinder
+	Skin = 3
+End
+
+Expert+Rifle Drift
+	Skin = 4
+End
+
+Expert+Sniper Ember
+	Skin = 1
+End
+
+Expert+Rifle Flint
+	Skin = 2
+End
+
+Expert+Rifle Granite
+	Skin = 3
+End
+
+Expert+Rifle Harrow
+	Skin = 4
+End
+
+Expert+Rifle Ingot
+	Skin = 1
+End
+
+Expert+Sniper Jackal
+	Skin = 2
+End
+
+Expert+Rifle Kestrel
+	Skin = 3
+End
+
+Expert+Rifle Lynx
+	Skin = 4
+End
+
+Expert+Rifle Nomad
+	Skin = 1
+End
+
+Expert+Rifle Onyx
+	Skin = 2
+End
+
+Expert+Sniper Raptor
+	Skin = 3
+End
+
+Expert+Rifle Talon
+	Skin = 4
+End

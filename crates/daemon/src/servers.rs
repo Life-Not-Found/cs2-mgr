@@ -2222,6 +2222,9 @@ impl ServerHub {
             if let Err(e) = crate::addons::sync_gameinfo(&csgo, false) { self.push("manager", e); }
             return;
         }
+        if cfg.capture {
+            if let Err(e) = crate::bots::write(&csgo) { self.push("manager", format!("Bot skills: {e}")); }
+        }
         match crate::addons::sync_gameinfo(&csgo, cfg.capture) {
             Ok(Some(m)) => self.push("manager", m),
             Ok(None) => {}

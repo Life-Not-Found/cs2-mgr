@@ -57,6 +57,22 @@ public partial class CaptureThrowsPlugin
     }
   }
 
+  /// <summary>
+  /// Every tick: Expert bots do not wait between shots. CS2's bots pause about 0.4 s after each one on anything but a close
+  /// enemy, whatever their skill, which made even the best ones harmless (measured: twice the kills without it).
+  /// </summary>
+  private void KeepFiring()
+  {
+    var now = Server.CurrentTime;
+    foreach (var b in Bots().Where(b => b.PawnBotDifficulty == 3 && !_placed.ContainsKey(b.UserId ?? -1)))
+    {
+      if (AlivePawn(b) is not { } pawn) continue;
+      CCSBot? bot;
+      try { bot = pawn.Bot; } catch { continue; }
+      if (bot != null && bot.Handle != IntPtr.Zero && bot.IsEnemyVisible && bot.FireWeaponTimestamp > now) bot.FireWeaponTimestamp = now;
+    }
+  }
+
   // The AI still turned them (0.77.1 alone did not do it): their eye angles are also set after each of their commands
   // (PostThink), from this map of pawn -> placed yaw, refilled every tick; and after the entities' think the eyes and the
   // body (its rotation swung toward the player while the eyes held: seen with css_cs2m_gaze) are put back.

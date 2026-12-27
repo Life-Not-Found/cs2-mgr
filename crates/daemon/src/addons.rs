@@ -274,6 +274,7 @@ pub fn install(install_dir: &Path, data_dir: &Path, say: &dyn Fn(String)) -> Res
     say(format!("Installed SharpTimer {} (surf timer and HUD) and cs2-tags {}; they stay loaded and stay out of the way in presets that do not use SharpTimer", SHARPTIMER.version, TAGS.version));
 
     std::fs::write(csgo.join("addons").join(STATE_FILE), serde_json::to_vec_pretty(&versions).unwrap()).map_err(|e| e.to_string())?;
+    crate::bots::write(&csgo)?;
     if let Some(m) = sync_gameinfo(&csgo, true)? {
         say(m);
     }
@@ -524,28 +525,23 @@ pub fn write_admins(csgo: &Path, admins: &[Admin]) -> Result<bool, String> {
     Ok(true)
 }
 
-fn is_metamod_line(l: &str) -> bool {
+fn is_path_line(l: &str, path: &str) -> bool {
     let mut w = l.split("//").next().unwrap_or("").split_whitespace();
-    w.next() == Some("Game") && w.next() == Some(MMS_LINE) && w.next().is_none()
+    w.next() == Some("Game") && w.next() == Some(path) && w.next().is_none()
 }
 
 fn has_metamod_line(text: &str) -> bool {
-    text.lines().any(is_metamod_line)
+    text.lines().any(|l| is_path_line(l, MMS_LINE))
 }
 
-/// Adds the Metamod search path (enabled) or removes it (disabled). Returns the new text, or None if nothing changes.
-/// The line goes right after `Game_LowViolence`, or before the first `Game` line inside SearchPaths.
+/// Adds the search paths of Metamod and the manager's bots (enabled) or removes them (disabled). Returns the new text, or
+/// None if nothing changes. They go right after `Game_LowViolence`, or before the first `Game` line inside SearchPaths.
 pub fn patch_gameinfo(text: &str, enabled: bool) -> Option<String> {
     let nl = if text.contains("\r\n") { "\r\n" } else { "\n" };
-    let lines: Vec<&str> = text.split(nl).collect();
+    let ours = [MMS_LINE, crate::bots::LINE];
+    let lines: Vec<&str> = text.split(nl).filter(|l| !ours.iter().any(|p| is_path_line(l, p))).collect();
     if !enabled {
-        if !has_metamod_line(text) {
-            return None;
-        }
-        return Some(lines.into_iter().filter(|l| !is_metamod_line(l)).collect::<Vec<_>>().join(nl));
-    }
-    if has_metamod_line(text) {
-        return None;
+        return Some(lines.join(nl)).filter(|new| new != text);
     }
     let start = lines.iter().position(|l| l.trim() == "SearchPaths")?;
     let first = |pred: &dyn Fn(&str) -> bool| lines.iter().enumerate().skip(start).find(|(_, l)| pred(l.trim())).map(|(i, _)| i);
@@ -555,8 +551,8 @@ pub fn patch_gameinfo(text: &str, enabled: bool) -> Option<String> {
     };
     let indent: String = lines[anchor].chars().take_while(|c| c.is_whitespace()).collect();
     let mut out: Vec<String> = lines.iter().map(|s| s.to_string()).collect();
-    out.insert(at, format!("{indent}Game\t{MMS_LINE}"));
-    Some(out.join(nl))
+    out.splice(at..at, ours.map(|p| format!("{indent}Game\t{p}")));
+    Some(out.join(nl)).filter(|new| new != text)
 }
 
 /// Applies patch_gameinfo to the file. Returns a message when the file changed.
@@ -672,8 +668,10 @@ mod tests {
     #[test]
     fn adds_after_low_violence_once() {
         let a = patch_gameinfo(GI, true).unwrap();
-        assert!(a.contains("csgo_lv // Perfect World content override\n\t\t\tGame\tcsgo/addons/metamod\n\n\t\t\tGame\tcsgo\n"), "{a}");
+        assert!(a.contains("csgo_lv // Perfect World content override\n\t\t\tGame\tcsgo/addons/metamod\n\t\t\tGame\tcsgo/addons/cs2m-bots\n\n\t\t\tGame\tcsgo\n"), "{a}");
         assert_eq!(patch_gameinfo(&a, true), None);
+        // from before the bots had one
+        assert_eq!(patch_gameinfo(&a.replace("\t\t\tGame\tcsgo/addons/cs2m-bots\n", ""), true).unwrap(), a);
     }
 
     #[test]
@@ -687,7 +685,7 @@ mod tests {
     fn without_low_violence_goes_before_first_game() {
         let gi = GI.replace("\t\t\tGame_LowViolence\tcsgo_lv // Perfect World content override\n", "");
         let a = patch_gameinfo(&gi, true).unwrap();
-        assert!(a.contains("{\n\n\t\t\tGame\tcsgo/addons/metamod\n\t\t\tGame\tcsgo\n"), "{a}");
+        assert!(a.contains("{\n\n\t\t\tGame\tcsgo/addons/metamod\n\t\t\tGame\tcsgo/addons/cs2m-bots\n\t\t\tGame\tcsgo\n"), "{a}");
     }
 
     #[test]

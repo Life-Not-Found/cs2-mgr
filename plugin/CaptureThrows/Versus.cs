@@ -199,7 +199,8 @@ public partial class CaptureThrowsPlugin
   private void Ready(CCSPlayerController p, string arg = "")
   {
     if (!DraftOn) { p.PrintToChat(Tag + "No versus series in this gamemode."); return; }
-    if (arg == "skip")
+    // Someone who watches two teams of bots: there is no side to win for, so all three draw the winner.
+    if (arg == "skip" || arg is "win" or "lose" && _series != null && Everyone.All(IsBot))
     {
       if (_series is not { } s || _tourMatch == null || !Everyone.All(IsBot)) p.PrintToChat(Tag + "Only while two teams of bots play a tournament match.");
       else if (Humans().Count() > 1 && !IsAdmin(p)) p.PrintToChat(Tag + "With others here only an admin skips a match.");
@@ -210,7 +211,6 @@ public partial class CaptureThrowsPlugin
     if (arg is "win" or "lose")
     {
       if (_series == null || _bots == 0) p.PrintToChat(Tag + "Only while you play against bots.");
-      else if (Everyone.All(IsBot)) p.PrintToChat(Tag + "Only bots play this one: \u0004/ready skip\u0001 draws the winner.");
       else if (!InSeries(p)) p.PrintToChat(Tag + "Only for the players of this match.");
       else if (!MaySkip(p)) p.PrintToChat(Tag + "Players are on both sides: only an admin skips a map.");
       else if (_phase == Phase.Changing) p.PrintToChat(Tag + "Once the map is loaded.");
