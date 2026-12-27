@@ -95,9 +95,10 @@ class ES { constructor() {} addEventListener() {} close() {} }
   key1("Enter"); ok(ticked("de_inferno") && $("pladd").value === "", "Enter ticks the first match");
   type("pladd", "de_inferno"); key1("Enter"); ok(ticked("de_inferno") && $("plnotes").textContent.includes("Already"), "Enter on a ticked map does not take it out");
   const groups = () => [...$("plpick").querySelectorAll("h4")].map(h => h.textContent).join("|");
-  ok(groups() === "Defusal|Wingman|Hostage|Arms Race|Rush|Workshop maps in your gamemodes|Wingman, no longer in CS2|Defusal, no longer in CS2|Hostage, no longer in CS2", "CS2's maps are grouped by game type, then the Workshop's: " + groups());
-  type("pladd", "wingman"); ok(chip("de_debris") && chip("3071005299") && !chip("de_dust2") && !chip("ar_shoots"), "a game type is a search word too");
-  chip("3071005299").click(); ok($("pllist").children.length === 3 && ticked("3071005299") && /Assembly/.test($("pllist").textContent) && groups().endsWith("Wingman, no longer in CS2"), "a map that left CS2 is added from the Workshop, by name, and stays where it was"); chip("3071005299").click();
+  ok(groups() === "Defusal|Wingman|Hostage|Arms Race|Rush|Workshop maps in your gamemodes|Wingman, no longer in CS2|Defusal, no longer in CS2|Hostage, no longer in CS2|Wingman, from CS:GO (made for CS2 by players)", "CS2's maps are grouped by game type, then the Workshop's: " + groups());
+  type("pladd", "wingman"); ok(chip("de_debris") && chip("de_inferno") && chip("3071005299") && chip("3483894219") && !chip("de_dust2") && !chip("ar_shoots"), "a game type is a search word too");
+  chip("3071005299").click(); ok($("pllist").children.length === 3 && ticked("3071005299") && /Assembly/.test($("pllist").textContent) && groups().includes("Wingman, no longer in CS2"), "a map that left CS2 is added from the Workshop, by name, and stays where it was"); chip("3071005299").click();
+  type("pladd", ""); { const two = [...$("plpick").querySelectorAll('[data-map="de_nuke"]')]; two[1].click(); ok(two.length === 2 && two.every(b => b.getAttribute("aria-pressed") === "true"), "Nuke is a Defusal and a Wingman map, ticked in both places"); two[0].click(); }
   type("pladd", "rush_001"); chip("rush_001").click(); ok(/game type above to Rush/.test($("plneed").textContent), "Complex says that it needs the Rush game type"); chip("rush_001").click(); ok(!$("plneed").textContent, "and nothing without it");
   type("pladd", "");
   chip("de_dust2").click();

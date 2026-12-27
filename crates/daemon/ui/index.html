@@ -3301,13 +3301,15 @@ function workshopMaps(ui) {
   for (const p of presetsSt.presets) if (p.id !== selPreset) ((p.playlist && p.playlist.maps) || []).forEach(e => put(e, p.name));
   return [...ui.seen.values()];
 }
-/* CS2's own maps by game type, and maps Valve took out again: those are on the Workshop, put there by their makers. */
-const MAP_KINDS = [["Defusal", m => /^de_/.test(m) && !WINGMAN_ONLY.includes(m)], ["Wingman", m => WINGMAN_ONLY.includes(m)], ["Hostage", m => /^cs_/.test(m)], ["Arms Race", m => /^ar_/.test(m)], ["Rush", m => /^rush_/.test(m)]];
-const WINGMAN_ONLY = ["de_debris", "de_eldorado", "de_poseidon"];
+/* CS2's own maps by game type; maps Valve took out again, which their makers have on the Workshop; and CS:GO's Wingman
+   maps, which players brought over. */
+const MAP_KINDS = [["Defusal", m => /^de_/.test(m) && !WINGMAN_ONLY.includes(m)], ["Wingman", m => WINGMAN.includes(m)], ["Hostage", m => /^cs_/.test(m)], ["Arms Race", m => /^ar_/.test(m)], ["Rush", m => /^rush_/.test(m)]];
+const WINGMAN_ONLY = ["de_debris", "de_eldorado", "de_poseidon"], WINGMAN = [...WINGMAN_ONLY, "de_cbble", "de_inferno", "de_nuke", "de_overpass", "de_vertigo"];   // gamemodes.txt
 const LEFT_CS2 = [
   ["Wingman, no longer in CS2", { Assembly: "3071005299", Brewery: "3070290240", Dogtown: "3414036782", Memento: "3165559377", Palais: "3257582863", Rooftop: "3536622725", Sanctum: "3643331442", Transit: "3542662073", Whistle: "3308613773" }],
   ["Defusal, no longer in CS2", { Basalt: "3329258290", Boulder: "3663186989", Edin: "3328169568", Fachwerk: "3442040035", Golden: "3286163323", Grail: "3246527710", Jura: "3261289969", Mills: "3152430710", Palacio: "3249860053", Stronghold: "3477094554", Thera: "3121217565", Warden: "3256988376" }],
   ["Hostage, no longer in CS2", { Agency: "3339983232", Alpine: "3221491619", Shelter: "3737179295" }],
+  ["Wingman, from CS:GO (made for CS2 by players)", { "Short Dust": "3483894219", Bank: "3070581293", Lake: "3219506727", Rialto: "3085490518", Safehouse: "3070550406", "St. Marc": "3070562370", Sugarcane: "3070579459" }],
 ].map(([kind, l]) => [kind, Object.entries(l).map(([title, map]) => ({ map, title }))]);
 const LEFT_IDS = new Set(LEFT_CS2.flatMap(([, l]) => l.map(e => e.map)));
 function drawPick(ui) {
@@ -3324,15 +3326,18 @@ function drawPick(ui) {
     if (e.from) b.append(Object.assign(document.createElement("small"), { textContent: e.from.join(", ") || "only here" }));
     return b;
   };
-  const part = ([name, l]) => { const h = document.createElement("h4"), g = document.createElement("div"); h.textContent = name; g.className = "mtiles"; g.append(...l.map(tile)); return [h, g]; };
+  const part = ([name, l]) => { const h = document.createElement("h4"), g = document.createElement("div"); h.textContent = name; g.className = "mtiles"; g.append(...l.map(tile));
+    const note = name === "Wingman" && $("ptype").value !== "wingman" ? [Object.assign(document.createElement("div"), { className: "mute small", textContent: "These play as Wingman maps (one bomb site) when the gamemode's game type is Wingman." })] : [];
+    return [h, ...note, g]; };
+  const once = new Set(), first = e => !q || !once.has(e.map) && once.add(e.map);   // in a search, a map of two game types is there once
   const stock = modesInfo.stockMaps || [], full = l => l.filter(([, m]) => m.length);
-  const own = full(MAP_KINDS.map(([kind, is]) => [kind, match(stock.filter(is).map(map => ({ map })), kind)]));
+  const own = full(MAP_KINDS.map(([kind, is]) => [kind, match(stock.filter(is).map(map => ({ map })), kind).filter(first)]));
   const ws = full([["Workshop maps in your gamemodes", match(workshopMaps(ui).filter(e => !LEFT_IDS.has(e.map)))]]);
   const left = full(LEFT_CS2.map(([kind, l]) => [kind, match(l, kind)])), none = !own.length && !ws.length && !left.length;
   const key = J([own, ws, left]);
   if (key !== ui.key) {
     ui.key = key; box.replaceChildren(...[...own, ...ws].flatMap(part));
-    if (left.length) box.append(Object.assign(document.createElement("div"), { className: "mute small", textContent: "The maps below were in CS2 for a while. They come from the Workshop now, from the people who made them: up to 2.8 GB each, which the server and every player download the first time." }), ...left.flatMap(part));
+    if (left.length) box.append(Object.assign(document.createElement("div"), { className: "mute small", textContent: "The maps below are not part of CS2 now. They come from the Workshop, up to 2.8 GB each, which the server and every player download the first time." }), ...left.flatMap(part));
   }
   const have = new Set(ui.list().maps.map(e => e.map));
   box.querySelectorAll("button").forEach(b => {   // ticks change in place, so nothing moves or reloads
