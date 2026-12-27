@@ -22,7 +22,22 @@ const BUILTIN: [(&str, &str); 8] = [
     ("prophunt", include_str!("../modes/prophunt.toml")),
     ("versus", include_str!("../modes/versus.toml")),
 ];
-pub const GAME_ALIASES: [&str; 5] = ["competitive", "casual", "wingman", "deathmatch", "custom"];
+pub const GAME_ALIASES: [&str; 6] = ["competitive", "casual", "wingman", "deathmatch", "custom", "rush"];
+
+/// The console lines that set a game type, for the command line and for a running server. CS2 has no alias for Rush.
+pub fn game_type_lines(alias: &str) -> Vec<(&'static str, String)> {
+    let (t, m) = game_type_mode(alias);
+    let mut v = vec![("game_type", t.to_string()), ("game_mode", m.to_string())];
+    if alias != "rush" {
+        v.insert(0, ("game_alias", alias.to_string()));
+    }
+    v
+}
+
+/// The cfg CS2 runs for a game type, without `.cfg`: gamemode_<alias>, but Wingman's has another name.
+pub fn mode_cfg(alias: &str) -> String {
+    format!("gamemode_{}", if alias == "wingman" { "competitive2v2" } else { alias })
+}
 
 /// game_type and game_mode for a game alias, to change the mode on a running server.
 pub fn game_type_mode(alias: &str) -> (u8, u8) {
@@ -30,6 +45,7 @@ pub fn game_type_mode(alias: &str) -> (u8, u8) {
         "competitive" => (0, 1),
         "wingman" => (0, 2),
         "deathmatch" => (1, 2),
+        "rush" => (0, 6),
         "custom" => (3, 0),
         _ => (0, 0),
     }
@@ -1379,7 +1395,7 @@ pub fn write_server_files(install_dir: &Path, game_alias: &str, plan: Option<&Pl
         None => crate::addons::sharptimer_values(false, &[]),
     };
     crate::addons::write_sharptimer_config(&install_dir.join("game/csgo"), &st)?;
-    for f in ["server.cfg".to_string(), format!("gamemode_{game_alias}_server.cfg")] {
+    for f in ["server.cfg".to_string(), format!("{}_server.cfg", mode_cfg(game_alias))] {
         let p = cfg.join(&f);
         let old = std::fs::read_to_string(&p).unwrap_or_default();
         let line = if f == "server.cfg" { "exec cs2m/resets.cfg\nexec cs2m/active.cfg" } else { "exec cs2m/active.cfg" };

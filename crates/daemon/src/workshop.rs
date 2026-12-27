@@ -17,16 +17,16 @@ enum Token {
     Id(String),
 }
 
-/// CS2's own maps in this server install (game/csgo/maps/*.vpk: de_, cs_, ar_), or the usual ones before it is installed.
+/// CS2's own maps in this server install (game/csgo/maps/*.vpk: de_, cs_, ar_, rush_), or the usual ones before it is installed.
 pub fn stock_maps(install_dir: &std::path::Path) -> Vec<String> {
     let mut v: Vec<String> = std::fs::read_dir(install_dir.join("game/csgo/maps")).into_iter().flatten().flatten()
         .filter_map(|e| e.file_name().to_str()?.strip_suffix(".vpk").map(str::to_string))
-        .filter(|n| ["de_", "cs_", "ar_"].iter().any(|p| n.starts_with(p)) && !n.ends_with("_vanity") && crate::presets::valid_map(n))
+        .filter(|n| ["de_", "cs_", "ar_", "rush_"].iter().any(|p| n.starts_with(p)) && !n.ends_with("_vanity") && crate::presets::valid_map(n))
         .collect();
     if v.is_empty() {
-        v = ["de_ancient", "de_ancient_night", "de_anubis", "de_cache", "de_cbble", "de_debris", "de_dust2", "de_eldorado", "de_inferno", "de_mirage", "de_nuke", "de_overpass", "de_poseidon", "de_train", "de_vertigo", "cs_italy", "cs_office", "ar_baggage", "ar_pool_day", "ar_shoots", "ar_shoots_night"].map(String::from).to_vec();
+        v = ["de_ancient", "de_ancient_night", "de_anubis", "de_cache", "de_cbble", "de_debris", "de_dust2", "de_eldorado", "de_inferno", "de_mirage", "de_nuke", "de_overpass", "de_poseidon", "de_train", "de_vertigo", "cs_italy", "cs_office", "ar_baggage", "ar_pool_day", "ar_shoots", "ar_shoots_night", "rush_001"].map(String::from).to_vec();
     }
-    v.sort_by_key(|m| (!m.starts_with("de_"), !m.starts_with("cs_"), m.clone()));
+    v.sort_by_key(|m| (!m.starts_with("de_"), !m.starts_with("cs_"), m.starts_with("rush_"), m.clone()));
     v
 }
 
@@ -161,15 +161,17 @@ pub fn details(ids: &[String]) -> Value {
             for d in v["response"]["publishedfiledetails"].as_array().into_iter().flatten() {
                 let Some(id) = d["publishedfileid"].as_str() else { continue };
                 let s = |k: &str| d[k].as_str().unwrap_or("").chars().filter(|c| !c.is_control()).take(300).collect::<String>();
-                let preview = s("preview_url");
-                // Only Steam's own image hosts, so a crafted answer cannot point the UI elsewhere.
-                let preview = if preview.starts_with("https://") && (preview.contains(".steamusercontent.com/") || preview.contains(".steamstatic.com/") || preview.contains("steamuserimages")) { preview } else { String::new() };
-                c.insert(id.to_string(), json!({ "title": s("title"), "preview": preview }));
+                c.insert(id.to_string(), json!({ "title": s("title"), "preview": picture(s("preview_url")) }));
             }
         }
     }
     let c = cache.lock().unwrap();
     Value::Object(ids.iter().filter_map(|i| c.get(i).map(|v| (i.clone(), v.clone()))).collect())
+}
+
+/// Only Steam's own image hosts, so a crafted answer cannot point the UI elsewhere.
+fn picture(url: String) -> String {
+    if url.starts_with("https://") && (url.contains(".steamusercontent.com/") || url.contains(".steamstatic.com/") || url.contains("steamuserimages")) { url } else { String::new() }
 }
 
 // ------------------------------------------------------------------ search
@@ -184,13 +186,43 @@ const COMMUNITY: &str = "https://steamcommunity.com";
 /// `{ items: [{map, title, author, authorId, preview, subs, desc, updated}], total, page, pages }`.
 pub const TAGS: [&str; 5] = ["Classic", "Deathmatch", "Wingman", "Armsrace", "Custom"];
 
+/// A text is looked for in titles. Sorted, Steam does not say how well a title fits and reads "1v1" as any 1 and v ("v4",
+/// "1Taps"), so there titles without one of the words are left out (`filtered`: `total` still counts them).
 pub fn search(text: &str, page: u32, sort: &str, days: i32, tag: &str) -> Result<Value, String> {
-    let base = std::env::var("CS2M_STEAM_COMMUNITY").unwrap_or_else(|_| COMMUNITY.to_string());
+    let mut v = browse(text, page, sort, days, tag, true)?;
+    let whole = plain_word(text);
+    let versus = whole.split_once('v').is_some_and(|(a, b)| [a, b].iter().all(|n| !n.is_empty() && n.bytes().all(|c| c.is_ascii_digit())));
+    let words: Vec<String> = if versus { vec![whole] } else { text.split_whitespace().map(plain_word).filter(|w| !w.is_empty()).collect() };   // "1 vs 1" is one word
+    if sort != "relevance" && !words.is_empty() {
+        let items = v["items"].as_array_mut().ok_or("no results")?;
+        let all = items.len();
+        items.retain(|i| { let t = plain_word(i["title"].as_str().unwrap_or("")); words.iter().any(|w| t.contains(w.as_str())) });
+        v["filtered"] = json!(all > v["items"].as_array().map_or(0, Vec::len));
+    }
+    Ok(v)
+}
+
+/// Letters and digits in lower case, without a plural s; 1vs1, 1x1 and 1on1 are 1v1.
+fn plain_word(s: &str) -> String {
+    let t: String = s.to_lowercase().chars().filter(|c| c.is_alphanumeric()).collect();
+    let mut out = String::new();
+    let mut rest = t.as_str();
+    while let Some(c) = rest.chars().next() {
+        let after_digit = out.ends_with(|c: char| c.is_ascii_digit());
+        let versus = ["vs", "on", "x"].iter().find(|v| after_digit && rest.strip_prefix(**v).is_some_and(|r| r.starts_with(|c: char| c.is_ascii_digit())));
+        match versus {
+            Some(v) => { out.push('v'); rest = &rest[v.len()..]; }
+            None => { out.push(c); rest = &rest[c.len_utf8()..]; }
+        }
+    }
+    if out.len() > 3 && out.ends_with('s') { out.pop(); }
+    out
+}
+
+fn browse(text: &str, page: u32, sort: &str, days: i32, tag: &str, titles: bool) -> Result<Value, String> {
     let page = page.clamp(1, 100).to_string();
     let text: String = text.trim().chars().take(100).collect();
-    let mut req = crate::http::get(&format!("{base}/workshop/browse/"))
-        .timeout(Duration::from_secs(20))
-        .set("User-Agent", "Mozilla/5.0 (cs2-mgr)")
+    let mut req = community("workshop/browse/")
         .query("appid", "730")
         .query("requiredtags[]", "Cs2")
         .query("requiredtags[]", "Map")
@@ -201,6 +233,9 @@ pub fn search(text: &str, page: u32, sort: &str, days: i32, tag: &str) -> Result
     }
     if !text.is_empty() {
         req = req.query("searchtext", &text);
+        if titles {
+            req = req.query("search_text_target", "1");
+        }
     }
     let days = if days == -1 { -1 } else { days.clamp(1, 365) }.to_string();
     req = match (sort, text.is_empty()) {
@@ -210,10 +245,259 @@ pub fn search(text: &str, page: u32, sort: &str, days: i32, tag: &str) -> Result
         ("trend", _) | (_, true) => req.query("browsesort", "trend").query("days", &days),
         _ => req.query("browsesort", "textsearch"),
     };
-    let resp = req.call().map_err(|e| format!("Steam Workshop did not answer: {e}"))?;
-    let mut html = String::new();
-    resp.into_reader().take(16 * 1024 * 1024).read_to_string(&mut html).map_err(|e| e.to_string())?;
-    parse_browse(&html).ok_or_else(|| "the Steam Workshop page changed: no search results found in it".to_string())
+    parse_browse(&body(req)?).ok_or_else(|| "the Steam Workshop page changed: no search results found in it".to_string())
+}
+
+fn community(path: &str) -> ureq::Request {
+    let base = std::env::var("CS2M_STEAM_COMMUNITY").unwrap_or_else(|_| COMMUNITY.to_string());
+    crate::http::get(&format!("{base}/{path}")).timeout(Duration::from_secs(20)).set("User-Agent", "Mozilla/5.0 (cs2-mgr)")
+}
+
+fn body(req: ureq::Request) -> Result<String, String> {
+    let resp = req.call().map_err(|e| match e {
+        ureq::Error::Status(429, _) => "Steam wants fewer requests from here for now. Try again in a few minutes.".to_string(),
+        e => format!("the Steam Workshop did not answer: {e}"),
+    })?;
+    let mut bytes = Vec::new();
+    resp.into_reader().take(16 * 1024 * 1024).read_to_end(&mut bytes).map_err(|e| e.to_string())?;
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
+}
+
+// ------------------------------------------------------------------ authors
+
+const PER_PAGE: usize = 30;
+
+/// People on Steam with that name who made CS2 maps: `{ authors: [{id, name, maps}] }`, the exact name first, then most
+/// maps. Steam has no such search (the Workshop's looks at titles and descriptions only), so names come from its people
+/// search and from the makers of maps that mention the text; who has no CS2 map is left out. A profile link, SteamID or
+/// custom profile address works too, for names many people have.
+pub fn authors(text: &str) -> Result<Value, String> {
+    let text: String = text.trim().chars().take(100).collect();
+    let low = text.to_lowercase();
+    if text.is_empty() {
+        return Ok(json!({ "authors": [] }));
+    }
+    // Each name costs Steam a dozen requests or two, and it stops answering who asks too much: answers are kept a while.
+    type Kept = std::collections::HashMap<String, (std::time::Instant, Value)>;
+    static KEPT: std::sync::OnceLock<std::sync::Mutex<Kept>> = std::sync::OnceLock::new();
+    let kept = KEPT.get_or_init(Default::default);
+    if let Some(k) = kept.lock().unwrap().get(&low).filter(|k| k.0.elapsed() < Duration::from_secs(900)) {
+        return Ok(k.1.clone());
+    }
+    let (link, own) = match profile_path(&text) {
+        Some(p) => (true, Some(p)),
+        None => (false, vanity(&text).map(|v| format!("id/{v}"))),
+    };
+    let mut found: Vec<(String, Option<String>)> = own.into_iter().map(|p| (p, None)).collect();
+    if !link {
+        let (people, makers) = std::thread::scope(|s| {
+            let people = s.spawn(|| people(&text));
+            let makers = browse(&text, 1, "relevance", 90, "", false);
+            (people.join().unwrap_or_else(|_| Err("the search for people failed".into())), makers)
+        });
+        if let (Err(e), Err(_)) = (&people, &makers) {
+            return Err(e.clone());
+        }
+        let makers = makers.unwrap_or_default();
+        let mut more: Vec<(String, String)> = makers["items"].as_array().into_iter().flatten()
+            .filter_map(|i| Some((format!("profiles/{}", i["authorId"].as_str().filter(|i| steam_id(i))?), i["author"].as_str()?.to_string())))
+            .chain(people.unwrap_or_default())
+            .filter(|(_, n)| n.to_lowercase().contains(&low))
+            .collect();
+        more.sort_by_key(|(_, n)| n.to_lowercase() != low);
+        for (p, n) in more {
+            if found.len() < 10 && !found.iter().any(|f| f.0 == p) {
+                found.push((p, Some(n)));
+            }
+        }
+    }
+    // How many maps each has, and their SteamID out of one of them.
+    let mut out: Vec<(String, String, usize)> = Vec::new();
+    let mut failed = None;
+    for part in found.chunks(8) {
+        let got: Vec<Result<Option<(String, String, usize)>, String>> = std::thread::scope(|s| {
+            let runs: Vec<_> = part.iter().map(|(path, name)| s.spawn(move || {
+                let (maps, ids) = made(path, 1)?;
+                let Some(first) = ids.first() else { return Ok(None) };
+                let v = post("GetPublishedFileDetails", "itemcount", std::slice::from_ref(first))?;
+                let Some(id) = v["response"]["publishedfiledetails"][0]["creator"].as_str().filter(|i| steam_id(i)) else { return Ok(None) };
+                let name = match name {
+                    Some(n) => n.clone(),
+                    None => body(community(path).query("xml", "1")).ok().and_then(|x| between(&x, "<steamID><![CDATA[", "]]>").map(clean)).unwrap_or_else(|| id.to_string()),
+                };
+                Ok(Some((id.to_string(), name, maps)))
+            })).collect();
+            runs.into_iter().map(|r| r.join().unwrap_or_else(|_| Err("a lookup failed".into()))).collect()
+        });
+        for r in got {
+            match r {
+                Ok(Some(a)) if !out.iter().any(|o| o.0 == a.0) => out.push(a),
+                Ok(_) => {}
+                Err(e) => failed = Some(e),
+            }
+        }
+    }
+    if let (true, Some(e)) = (out.is_empty(), &failed) {
+        return Err(e.clone());
+    }
+    out.sort_by_key(|(_, n, maps)| (n.to_lowercase() != low, std::cmp::Reverse(*maps)));
+    let v = json!({ "authors": out.iter().map(|(id, name, maps)| json!({ "id": id, "name": name, "maps": maps })).collect::<Vec<_>>() });
+    if failed.is_none() {
+        let mut k = kept.lock().unwrap();
+        k.retain(|_, v| v.0.elapsed() < Duration::from_secs(900));
+        k.insert(low, (std::time::Instant::now(), v.clone()));
+    }
+    Ok(v)
+}
+
+/// One author's CS2 maps, in the shape of `search`. Their Workshop page has no order to choose, so all are read (at most
+/// 300, kept for five minutes) and sorted here: new, updated, else most subscribed.
+pub fn by_author(id: &str, page: u32, sort: &str, tag: &str) -> Result<Value, String> {
+    type Kept = std::collections::HashMap<String, (std::time::Instant, Vec<Value>)>;
+    static KEPT: std::sync::OnceLock<std::sync::Mutex<Kept>> = std::sync::OnceLock::new();
+    if !steam_id(id) {
+        return Err("not a SteamID".into());
+    }
+    let kept = KEPT.get_or_init(Default::default);
+    let have = kept.lock().unwrap().get(id).filter(|k| k.0.elapsed() < Duration::from_secs(300)).map(|k| k.1.clone());
+    let mut items = match have {
+        Some(i) => i,
+        None => {
+            let i = all_by(id)?;
+            let mut k = kept.lock().unwrap();
+            k.retain(|_, v| v.0.elapsed() < Duration::from_secs(300));
+            k.insert(id.to_string(), (std::time::Instant::now(), i.clone()));
+            i
+        }
+    };
+    if TAGS.contains(&tag) {
+        items.retain(|i| i["tags"].as_array().is_some_and(|t| t.iter().any(|t| t == tag)));
+    }
+    let by = match sort { "new" => "created", "updated" => "updated", _ => "subs" };
+    items.sort_by_key(|i| std::cmp::Reverse(i[by].as_u64().unwrap_or(0)));
+    let (total, page) = (items.len(), page.clamp(1, 100) as usize);
+    let shown: Vec<Value> = items.into_iter().skip((page - 1) * PER_PAGE).take(PER_PAGE).collect();
+    Ok(json!({ "items": shown, "total": total, "page": page, "pages": total.div_ceil(PER_PAGE).max(1) }))
+}
+
+fn all_by(id: &str) -> Result<Vec<Value>, String> {
+    let path = format!("profiles/{id}");
+    let (total, mut ids) = made(&path, 1)?;
+    let pages = total.div_ceil(PER_PAGE).min(10);
+    let rest: Vec<Result<(usize, Vec<String>), String>> = std::thread::scope(|s| {
+        let runs: Vec<_> = (2..=pages).map(|p| { let path = &path; s.spawn(move || made(path, p)) }).collect();
+        runs.into_iter().map(|r| r.join().unwrap_or_else(|_| Err("a page failed".into()))).collect()
+    });
+    for r in rest {
+        ids.extend(r?.1);
+    }
+    let mut seen = std::collections::HashSet::new();
+    ids.retain(|i| seen.insert(i.clone()));
+    let mut out = Vec::new();
+    for part in ids.chunks(100) {
+        let v = post("GetPublishedFileDetails", "itemcount", part)?;
+        for d in v["response"]["publishedfiledetails"].as_array().into_iter().flatten() {
+            if d["result"].as_u64() != Some(1) || d["consumer_app_id"].as_u64() != Some(CS2_APP) {
+                continue;
+            }
+            let s = |k: &str| d[k].as_str().unwrap_or("").to_string();
+            let n = |k: &str| d[k].as_u64().unwrap_or(0);
+            out.push(json!({
+                "map": s("publishedfileid"), "title": clean(&s("title")), "author": null, "authorId": id, "preview": picture(s("preview_url")),
+                "desc": plain(&s("description")), "subs": n("subscriptions"), "updated": n("time_updated"), "created": n("time_created"),
+                "tags": d["tags"].as_array().into_iter().flatten().filter_map(|t| t["tag"].as_str()).collect::<Vec<_>>(),
+            }));
+        }
+    }
+    Ok(out)
+}
+
+/// A page of someone's CS2 maps on the Workshop: how many there are, and the IDs on this page.
+fn made(path: &str, page: usize) -> Result<(usize, Vec<String>), String> {
+    let html = body(community(&format!("{path}/myworkshopfiles/"))
+        .query("appid", "730").query("requiredtags[]", "Cs2").query("requiredtags[]", "Map")
+        .query("numperpage", &PER_PAGE.to_string()).query("p", &page.to_string()).query("l", "english"))?;
+    Ok(parse_made(&html))
+}
+
+fn parse_made(html: &str) -> (usize, Vec<String>) {
+    let mut ids: Vec<String> = Vec::new();
+    for part in html.split("data-publishedfileid=\"").skip(1) {
+        let id: String = part.chars().take_while(char::is_ascii_digit).collect();
+        if (1..=20).contains(&id.len()) && !ids.contains(&id) {
+            ids.push(id);
+        }
+    }
+    // "Showing 1-30 of 1,234 entries"
+    let total = between(html, "Showing ", " entries").and_then(|t| t.rsplit(' ').next()?.replace(',', "").parse().ok()).unwrap_or(0);
+    (if ids.is_empty() { 0 } else { ids.len().max(total) }, ids)
+}
+
+/// Steam's search for people, as (profile path, name). It wants the session cookie any visitor gets.
+fn people(text: &str) -> Result<Vec<(String, String)>, String> {
+    let resp = community("search/users/").call().map_err(|e| format!("Steam did not answer: {e}"))?;
+    let cookies: Vec<String> = resp.all("set-cookie").iter().filter_map(|c| c.split(';').next()).map(str::to_string).collect();
+    let session = cookies.iter().find_map(|c| c.strip_prefix("sessionid=")).ok_or("Steam gave no session to search people with")?;
+    let answer = body(community("search/SearchCommunityAjax").set("Cookie", &cookies.join("; "))
+        .query("text", text).query("filter", "users").query("sessionid", session).query("steamid_user", "false").query("page", "1"))?;
+    let v: Value = serde_json::from_str(&answer).map_err(|e| format!("unexpected answer from Steam: {e}"))?;
+    Ok(parse_people(v["html"].as_str().unwrap_or("")))
+}
+
+fn parse_people(html: &str) -> Vec<(String, String)> {
+    html.split("class=\"searchPersonaName\"").skip(1)
+        .filter_map(|p| Some((profile_path(between(p, "href=\"", "\"")?)?, clean(&unescape(between(p, ">", "<")?)))))
+        .collect()
+}
+
+/// `profiles/<SteamID>` or `id/<custom address>` out of a profile link or a bare SteamID.
+fn profile_path(text: &str) -> Option<String> {
+    if steam_id(text) {
+        return Some(format!("profiles/{text}"));
+    }
+    let rest = &text[text.find("steamcommunity.com/")? + "steamcommunity.com/".len()..];
+    let mut parts = rest.split(['/', '?', '#']);
+    match (parts.next()?, parts.next()?) {
+        ("profiles", id) if steam_id(id) => Some(format!("profiles/{id}")),
+        ("id", v) => vanity(v).map(|v| format!("id/{v}")),
+        _ => None,
+    }
+}
+
+fn steam_id(s: &str) -> bool {
+    s.len() == 17 && s.starts_with("7656") && s.bytes().all(|b| b.is_ascii_digit())
+}
+
+fn vanity(s: &str) -> Option<&str> {
+    ((2..=64).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')).then_some(s)
+}
+
+fn between<'a>(s: &'a str, a: &str, b: &str) -> Option<&'a str> {
+    let s = &s[s.find(a)? + a.len()..];
+    Some(&s[..s.find(b)?])
+}
+
+fn clean(s: &str) -> String {
+    s.chars().filter(|c| !c.is_control()).take(100).collect::<String>().trim().to_string()
+}
+
+fn unescape(s: &str) -> String {
+    [("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("&#039;", "'"), ("&#39;", "'"), ("&amp;", "&")].iter().fold(s.to_string(), |s, (a, b)| s.replace(a, b))
+}
+
+/// The start of a Workshop description without its [b]markup[/b].
+fn plain(s: &str) -> String {
+    let mut out = String::new();
+    let mut tag = false;
+    for c in s.chars().take(2000) {
+        match c {
+            '[' => tag = true,
+            ']' if tag => tag = false,
+            _ if tag => {}
+            c => out.push(c),
+        }
+    }
+    out.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(240).collect()
 }
 
 fn parse_browse(html: &str) -> Option<Value> {
@@ -287,6 +571,30 @@ mod tests {
         assert_eq!(r["items"][0]["subs"], 325258);
         assert_eq!((&r["items"][0]["author"], &r["items"][0]["authorId"]), (&json!("Some Mapper"), &json!("100")));
         assert!(parse_browse("<html>nothing</html>").is_none());
+    }
+
+    #[test]
+    fn titles_are_compared_loosely() {
+        for t in ["1 VS 1 AIM MAP", "duels_mirage_1x1", "aim_crashz_dust_1on1", "Aim_map1v1cfg", "1V1"] {
+            assert!(plain_word(t).contains(&plain_word("1v1")), "{t}");
+        }
+        for t in ["Aim Botz - Aim Training (CS2)", "Crosshair Generator v4", "prac_test1", "Reflex-Spray-1Taps", "x"] {
+            assert!(!plain_word(t).contains(&plain_word("1v1")), "{t}");
+        }
+        assert!(plain_word("PWUC RETAKE").contains(&plain_word("retakes")) && plain_word("Полярная арена").contains(&plain_word("Арена")));
+    }
+
+    #[test]
+    fn reads_an_authors_page_and_the_people_search() {
+        let item = |i: u32| format!("<a class=\"ugc\" data-publishedfileid=\"{i}\"></a><div data-publishedfileid=\"{i}\">");
+        assert_eq!(parse_made(&format!("Showing 1-2 of 1,253 entries {}{}", item(11), item(12))), (1253, vec!["11".into(), "12".into()]));
+        assert_eq!(parse_made("<html>This profile is private.</html>"), (0, vec![]));
+        let html = "<a class=\"searchPersonaName\" href=\"https://steamcommunity.com/id/some-one\">A &amp; B</a><br /><a class=\"searchPersonaName\" href=\"https://steamcommunity.com/profiles/76561190000000001\">&lt;C&gt;</a>";
+        assert_eq!(parse_people(html), vec![("id/some-one".to_string(), "A & B".to_string()), ("profiles/76561190000000001".to_string(), "<C>".to_string())]);
+        assert_eq!(profile_path("https://steamcommunity.com/id/some-one/myworkshopfiles/?appid=730").as_deref(), Some("id/some-one"));
+        assert_eq!(profile_path("76561190000000001").as_deref(), Some("profiles/76561190000000001"));
+        assert!(profile_path("some name").is_none() && profile_path("https://steamcommunity.com/id/../x").is_none() && profile_path("https://steamcommunity.com/app/730").is_none());
+        assert_eq!(plain("[h1]Hi[/h1]\r\n\r\nA [b]map[/b]"), "Hi A map");
     }
 
     #[test]

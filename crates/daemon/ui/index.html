@@ -619,13 +619,15 @@ const THEME = (() => {
 <div id="wsdlg" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="wstitle">
   <div class="mbox">
     <div class="row"><h3 id="wstitle" style="flex:1">Workshop maps</h3><span id="wsfor" class="mute small"></span><button id="wsclose" class="primary">Done</button></div>
-    <div class="row"><input id="wsq" type="search" placeholder="Map name, e.g. surf_mesa (empty: all CS2 maps)" style="flex:1" aria-label="Search Workshop maps"><button id="wsgo"><svg width="16" height="16"><use href="#i-search"/></svg>Search</button></div>
+    <div class="row"><label class="inl">Search by <select id="wsby"><option value="map">Map</option><option value="author">Author</option></select></label><input id="wsq" type="search" style="flex:1" aria-label="Search Workshop maps"><button id="wsgo"><svg width="16" height="16"><use href="#i-search"/></svg>Search</button></div>
     <div class="row chips" id="wschips"></div>
+    <div class="row chips" id="wsauth" hidden></div>
     <div class="row opts">
       <label class="inl">Sort <select id="wssort"><option value="relevance">Best match</option><option value="trend">Trending</option><option value="popular">Most subscribed</option><option value="new">Newest</option><option value="updated">Recently updated</option></select></label>
       <label class="inl" id="wsdaysl">Trending over <select id="wsdays"><option value="7">a week</option><option value="30">a month</option><option value="90" selected>3 months</option><option value="365">a year</option><option value="-1">all time</option></select></label>
       <label class="inl">Game mode <select id="wstag"><option value="">Any</option><option value="Classic">Classic</option><option value="Deathmatch">Deathmatch</option><option value="Wingman">Wingman</option><option value="Armsrace">Arms Race</option><option value="Custom">Custom</option></select></label>
-      <button type="button" class="q" data-tip="Only items tagged as CS2 maps are shown: CS:GO-era maps do not load in CS2. Results come from the Steam Workshop's own search page.">?</button>
+      <label class="inl">Per row <select id="wsrow"><option value="">Auto</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>8</option><option>10</option></select></label>
+      <button type="button" class="q" data-tip="Only items tagged as CS2 maps are shown: CS:GO-era maps do not load in CS2. Results come from the Steam Workshop itself. An author's name on a map shows their other maps.">?</button>
     </div>
     <div id="wsnote" class="mute small"></div>
     <div id="wsres" class="wsres"><div class="row" id="wsmore"></div></div>
@@ -652,7 +654,7 @@ const THEME = (() => {
         <label><span class="fh">Based on<button type="button" class="q" data-tip="The starting point: everything you have not changed here comes from it. Another one keeps your maps and what you changed.">?</button></span><select id="prules" aria-label="Based on"></select></label>
         <label id="ptypel">Game type<select id="ptype">
           <option value="casual">Casual</option><option value="competitive">Competitive</option><option value="wingman">Wingman</option>
-          <option value="deathmatch">Deathmatch</option><option value="custom">Custom (no game rules of its own)</option></select></label>
+          <option value="deathmatch">Deathmatch</option><option value="rush">Rush (for the map Complex)</option><option value="custom">Custom (no game rules of its own)</option></select></label>
         <label id="pmaxl">Max players<input id="pmax" type="number" min="1" max="64" step="1"></label>
       </div>
       <div id="pdesc" class="mute small"></div>
@@ -3170,7 +3172,7 @@ $("prules").onchange = async () => {
   } catch (e) { $("prules").value = p.mode; $("pmsg").textContent = "Not changed: " + e.message; }
 };
 $("prname").oninput = () => { draft.name = $("prname").value; dirty(); };
-$("ptype").onchange = () => { const m = modeOf(curPreset()); draft.gameAlias = m && $("ptype").value === m.launch.game_alias ? null : $("ptype").value; dirty(); };
+$("ptype").onchange = () => { const m = modeOf(curPreset()); draft.gameAlias = m && $("ptype").value === m.launch.game_alias ? null : $("ptype").value; dirty(); renderPlaylist(); };
 $("pmax").oninput = () => { const m = modeOf(curPreset()), n = Math.round(+$("pmax").value) || null; draft.maxPlayers = m && n === m.launch.max_players ? null : n; dirty(); };
 $("psave").onclick = savePreset;
 $("plaunch").onclick = () => launch(selPreset);
@@ -3257,7 +3259,7 @@ function mapUi(pre, listId, wsId, list, changed, label) {
   const show = on => {
     dlg.hidden = !on; if (!on) return $(pre + "open").focus();
     ui.seen.clear(); ui.key = ""; inp.value = ""; $(pre + "notes").textContent = ""; drawPick(ui); inp.focus();
-    wsLoad([...ui.seen.values()]).then(() => { if (!dlg.hidden) { ui.key = ""; drawPick(ui); } });
+    wsLoad([...ui.seen.values(), ...LEFT_CS2.flatMap(([, l]) => l)]).then(() => { if (!dlg.hidden) { ui.key = ""; drawPick(ui); } });
   };
   $(pre + "open").onclick = () => show(true); $(pre + "done").onclick = () => show(false);
   dlg.addEventListener("click", e => { if (e.target === dlg) show(false); });
@@ -3283,7 +3285,7 @@ function mapUi(pre, listId, wsId, list, changed, label) {
     $(pre + "addb").disabled = false;
   };
   $(wsId).onclick = () => {
-    const q = inp.value.trim(); if (q && !/\d{5}|[/,]/.test(q) && q !== $("wsq").value) { $("wsq").value = q; $("wsres").replaceChildren(); }
+    const q = inp.value.trim(); if (q && !/\d{5}|[/,]/.test(q) && q !== $("wsq").value) { wsBy("map"); $("wsq").value = q; $("wsres").replaceChildren($("wsmore")); }
     openWs(() => list().maps, changed, label());
   };
   $(pre + "shuf").onchange = () => { list().shuffle = !!$(pre + "shuf").value; changed(); };
@@ -3299,13 +3301,22 @@ function workshopMaps(ui) {
   for (const p of presetsSt.presets) if (p.id !== selPreset) ((p.playlist && p.playlist.maps) || []).forEach(e => put(e, p.name));
   return [...ui.seen.values()];
 }
+/* CS2's own maps by game type, and maps Valve took out again: those are on the Workshop, put there by their makers. */
+const MAP_KINDS = [["Defusal", m => /^de_/.test(m) && !WINGMAN_ONLY.includes(m)], ["Wingman", m => WINGMAN_ONLY.includes(m)], ["Hostage", m => /^cs_/.test(m)], ["Arms Race", m => /^ar_/.test(m)], ["Rush", m => /^rush_/.test(m)]];
+const WINGMAN_ONLY = ["de_debris", "de_eldorado", "de_poseidon"];
+const LEFT_CS2 = [
+  ["Wingman, no longer in CS2", { Assembly: "3071005299", Brewery: "3070290240", Dogtown: "3414036782", Memento: "3165559377", Palais: "3257582863", Rooftop: "3536622725", Sanctum: "3643331442", Transit: "3542662073", Whistle: "3308613773" }],
+  ["Defusal, no longer in CS2", { Basalt: "3329258290", Boulder: "3663186989", Edin: "3328169568", Fachwerk: "3442040035", Golden: "3286163323", Grail: "3246527710", Jura: "3261289969", Mills: "3152430710", Palacio: "3249860053", Stronghold: "3477094554", Thera: "3121217565", Warden: "3256988376" }],
+  ["Hostage, no longer in CS2", { Agency: "3339983232", Alpine: "3221491619", Shelter: "3737179295" }],
+].map(([kind, l]) => [kind, Object.entries(l).map(([title, map]) => ({ map, title }))]);
+const LEFT_IDS = new Set(LEFT_CS2.flatMap(([, l]) => l.map(e => e.map)));
 function drawPick(ui) {
   const text = $(ui.pre + "add").value.trim(), q = text.toLowerCase(), box = $(ui.pre + "pick"), n = ui.list().maps.length;
-  const match = l => l.filter(e => (mapTitle(e) + " " + e.map + " " + (e.from || []).join(" ")).toLowerCase().includes(q));
+  const match = (l, kind) => l.filter(e => (mapTitle(e) + " " + e.map + " " + (e.title || "") + " " + (kind || "") + " " + (e.from || []).join(" ")).toLowerCase().includes(q));
   const tile = e => {
     const b = btn("", false, () => {
       const maps = ui.list().maps, at = maps.findIndex(x => x.map === e.map);
-      at < 0 ? maps.push({ map: e.map, title: e.from ? mapTitle(e) : "" }) : maps.splice(at, 1);
+      at < 0 ? maps.push({ map: e.map, title: e.from || e.title ? mapTitle(e) : "" }) : maps.splice(at, 1);
       $(ui.pre + "notes").textContent = `${at < 0 ? "Added" : "Took out"} ${mapTitle(e)}.`; ui.changed();
     });
     const t = document.createElement("b"); t.append(Object.assign(document.createElement("span"), { textContent: mapTitle(e) }), document.createElement("i"));
@@ -3313,10 +3324,16 @@ function drawPick(ui) {
     if (e.from) b.append(Object.assign(document.createElement("small"), { textContent: e.from.join(", ") || "only here" }));
     return b;
   };
-  const part = (name, l) => { if (!l.length) return []; const h = document.createElement("h4"), g = document.createElement("div"); h.textContent = name; g.className = "mtiles"; g.append(...l.map(tile)); return [h, g]; };
-  const own = match((modesInfo.stockMaps || []).map(map => ({ map }))), ws = match(workshopMaps(ui)), none = !own.length && !ws.length;
-  const key = J([own, ws]);
-  if (key !== ui.key) { ui.key = key; box.replaceChildren(...part("CS2 maps", own), ...part("Workshop maps in your gamemodes", ws)); }
+  const part = ([name, l]) => { const h = document.createElement("h4"), g = document.createElement("div"); h.textContent = name; g.className = "mtiles"; g.append(...l.map(tile)); return [h, g]; };
+  const stock = modesInfo.stockMaps || [], full = l => l.filter(([, m]) => m.length);
+  const own = full(MAP_KINDS.map(([kind, is]) => [kind, match(stock.filter(is).map(map => ({ map })), kind)]));
+  const ws = full([["Workshop maps in your gamemodes", match(workshopMaps(ui).filter(e => !LEFT_IDS.has(e.map)))]]);
+  const left = full(LEFT_CS2.map(([kind, l]) => [kind, match(l, kind)])), none = !own.length && !ws.length && !left.length;
+  const key = J([own, ws, left]);
+  if (key !== ui.key) {
+    ui.key = key; box.replaceChildren(...[...own, ...ws].flatMap(part));
+    if (left.length) box.append(Object.assign(document.createElement("div"), { className: "mute small", textContent: "The maps below were in CS2 for a while. They come from the Workshop now, from the people who made them: up to 2.8 GB each, which the server and every player download the first time." }), ...left.flatMap(part));
+  }
   const have = new Set(ui.list().maps.map(e => e.map));
   box.querySelectorAll("button").forEach(b => {   // ticks change in place, so nothing moves or reloads
     const on = have.has(b.dataset.map); b.setAttribute("aria-pressed", on); b.querySelector("i").textContent = on ? "✓" : "+";
@@ -3347,7 +3364,7 @@ function drawMaps(pre, now) {
   $(pre + "vsw").textContent = `Versus is on, so ${pl.randomMaps ? "its maps are drawn at random from this list" : "the teams pick from these maps"}. Change it under Settings, Versus.`;
   $(pre + "when").title = pl.draft ? $(pre + "vsw").textContent : ""; $(pre + "vsw").hidden = !pl.draft; $(pre + "ordl").hidden = !!pl.draft;
   const need = pl.bestOf === 5 || pl.tournament && pl.finalBestOf === 5 ? 6 : 4;
-  $(pre + "need").textContent = pl.draft && pl.maps.length < need ? `Needs at least ${need} maps${need > 4 ? " for a best of 5" : ""} (${pl.maps.length} now).` : "";
+  $(pre + "need").textContent = pl.draft && pl.maps.length < need ? `Needs at least ${need} maps${need > 4 ? " for a best of 5" : ""} (${pl.maps.length} now).` : pl.maps.some(e => /^rush_/.test(e.map)) && $("ptype").value !== "rush" ? "Complex is a Rush map: set the game type above to Rush." : "";
   const n = pl.maps.length;
   $(pre + "sum").textContent = n ? `(${n} map${n > 1 ? "s" : ""}, ${pl.shuffle ? "shuffled" : "starts on " + mapTitle(pl.maps[0])})` : "(empty)";
   if (!$(pre + "dlg").hidden) drawPick(ui);
@@ -3362,9 +3379,9 @@ function renderPlaylist() {
 }
 mapUi("pl", "pllist", "plws", () => draft ? draft.playlist : { maps: [] }, () => { dirty(); renderPlaylist(); }, () => curPreset() ? curPreset().name + "'s maps" : "");
 /* Workshop browser: one panel for both playlists. Add puts a map at the end of the list it was opened for. */
-let wsTarget = null, wsPage = 1, wsBusy = false;
+let wsTarget = null, wsPage = 1, wsBusy = false, wsAgain = false;
 const WS_CHIPS = ["surf", "kz", "bhop", "aim", "1v1", "prefire", "retake", "awp", "hns", "deathrun", "minigame"];
-$("wschips").append(Object.assign(document.createElement("span"), { className: "mute small", textContent: "Quick:" }), ...WS_CHIPS.map(c => btn(c, false, () => { $("wsq").value = c; wsRun(1); })));
+$("wschips").append(Object.assign(document.createElement("span"), { className: "mute small", textContent: "Quick:" }), ...WS_CHIPS.map(c => btn(c, false, () => { wsBy("map"); $("wsq").value = c; wsRun(1); })));
 function openWs(list, added, label) {
   wsTarget = { list, added }; $("wsfor").textContent = label ? "Adding to " + label : "";
   $("wsdlg").hidden = false; $("wsq").focus(); wsSortUi();
@@ -3374,20 +3391,55 @@ const closeWs = () => { $("wsdlg").hidden = true; wsTarget = null; };
 $("wsclose").onclick = closeWs;
 $("wsdlg").addEventListener("click", e => { if (e.target === $("wsdlg")) closeWs(); });
 document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("wsdlg").hidden) closeWs(); });
+/* Search by map or by author. An author is picked from the people found (#wsauth); then their maps are the results. */
+let wsAuthor = null, wsSortWas = "";
+function wsBy(by) {
+  const author = by === "author", sort = $("wssort");
+  if ($("wsby").value !== by) $("wsby").value = by;
+  if (!author && wsAuthor && $("wsq").value === wsAuthor.name) $("wsq").value = "";
+  wsAuthor = null; $("wsauth").hidden = true;
+  $("wsq").placeholder = author ? "Author's name on Steam, or a link to their profile" : "Map name, e.g. surf_mesa (empty: all CS2 maps)";
+  for (const o of sort.options) if (o.value === "relevance" || o.value === "trend") o.hidden = author;   // an author's page has neither
+  if (author && sort.selectedOptions[0].hidden) { wsSortWas = sort.value; sort.value = "popular"; }
+  else if (!author && wsSortWas) { sort.value = wsSortWas; wsSortWas = ""; }
+  wsSortUi();
+}
+function drawAuthors(list) {
+  $("wsauth").hidden = false;
+  $("wsauth").replaceChildren(Object.assign(document.createElement("span"), { className: "mute small", textContent: list.length > 1 ? "Authors:" : "Author:" }), ...list.map(a => {
+    const b = btn(a.name + (a.maps ? ` (${a.maps})` : ""), false, () => { wsAuthor = a; drawAuthors(list); wsRun(1); });
+    b.setAttribute("aria-pressed", String(a.id === wsAuthor.id)); return b;
+  }), Object.assign(document.createElement("a"), { className: "small", href: `https://steamcommunity.com/profiles/${encodeURIComponent(wsAuthor.id)}/myworkshopfiles/?appid=730`, target: "_blank", rel: "noopener", textContent: "On Steam" }));
+}
+function showAuthor(a) { wsBy("author"); wsAuthor = a; $("wsq").value = a.name; drawAuthors([a]); wsRun(1); }
+$("wsby").onchange = () => {
+  const by = $("wsby").value; wsBy(by); $("wsq").focus();
+  if (by === "map") wsRun(1); else { $("wsq").select(); $("wsnote").textContent = "Type a name and press Enter."; }
+};
+function wsRow() {
+  const n = +$("wsrow").value;
+  $("wsres").style.gridTemplateColumns = n ? `repeat(${n},minmax(0,1fr))` : "";
+  $("wsdlg").firstElementChild.style.width = n * 180 > 1150 ? `min(${n * 180}px,100%)` : "";
+}
+$("wsrow").value = localStorage.getItem("cs2m-wsrow") || ""; if ($("wsrow").selectedIndex < 0) $("wsrow").value = "";
+$("wsrow").onchange = () => { localStorage.setItem("cs2m-wsrow", $("wsrow").value); wsRow(); };
+wsRow();
 const wsSort = () => $("wssort").value === "relevance" && !$("wsq").value.trim() ? "trend" : $("wssort").value;
 function wsSortUi() { $("wsdaysl").hidden = wsSort() !== "trend"; }
 $("wssort").onchange = $("wsdays").onchange = $("wstag").onchange = () => { wsSortUi(); wsRun(1); };
 $("wsgo").onclick = () => wsRun(1);
 $("wsq").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); wsRun(1); } };
-$("wsq").oninput = wsSortUi;
+$("wsq").oninput = () => { if (wsAuthor) { wsAuthor = null; $("wsauth").hidden = true; } wsSortUi(); };
+wsBy("map");
 function markWs(d) {
   const have = wsTarget && wsTarget.list().some(e => e.map === d.dataset.map), a = d.querySelector("button");
   d.classList.toggle("on", !!have); a.textContent = have ? "Added" : "Add"; a.setAttribute("aria-pressed", String(!!have));
 }
 function wsCard(it) {
   const d = document.createElement("div"); d.className = "it"; d.dataset.map = it.map;
-  d.innerHTML = `${it.preview ? `<img loading="lazy" alt="" src="${esc(it.preview)}">` : ""}<b title="${esc(it.title)}">${esc(it.title || it.map)}</b>${it.author ? `<span class="mute by">by <a href="https://steamcommunity.com/profiles/${encodeURIComponent(it.authorId)}/myworkshopfiles/?appid=730" target="_blank" rel="noopener" title="${esc(it.author)}: all their CS2 Workshop items">${esc(it.author)}</a></span>` : ""}<span class="mute">${(it.subs || 0).toLocaleString()} subscribers${it.updated ? " · " + new Date(it.updated * 1000).toLocaleDateString() : ""}</span>`;
+  d.innerHTML = `${it.preview ? `<img loading="lazy" alt="" src="${esc(it.preview)}">` : ""}<b title="${esc(it.title)}">${esc(it.title || it.map)}</b>${it.author ? `<span class="mute by">by <a href="https://steamcommunity.com/profiles/${encodeURIComponent(it.authorId)}/myworkshopfiles/?appid=730" target="_blank" rel="noopener" title="${esc(it.author)}: show all their CS2 maps">${esc(it.author)}</a></span>` : ""}<span class="mute">${(it.subs || 0).toLocaleString()} subscribers${it.updated ? " · " + new Date(it.updated * 1000).toLocaleDateString() : ""}</span>`;
   d.title = it.desc || "";
+  const by = d.querySelector(".by a"); if (by) by.onclick = e => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); showAuthor({ id: it.authorId, name: it.author }); };
   const r = document.createElement("div"), a = btn("Add", false, () => {
     if (!wsTarget || wsTarget.list().some(e => e.map === it.map)) return;
     wsTarget.list().push({ map: it.map, title: it.title }); markWs(d); wsTarget.added();
@@ -3398,20 +3450,33 @@ function wsCard(it) {
   return d;
 }
 async function wsRun(p) {
-  if (wsBusy) return; wsBusy = true; $("wsgo").disabled = true; $("wsnote").textContent = "Searching…"; wsSortUi();
-  const q = $("wsq").value.trim();
+  if (wsBusy) { if (p === 1) wsAgain = true; return; }   // asked for something else meanwhile: that comes right after
+  wsBusy = true; $("wsnote").textContent = "Searching…"; wsSortUi();
+  const q = $("wsq").value.trim(), author = $("wsby").value === "author", res = $("wsres"), tag = $("wstag").value;
+  const none = text => { res.replaceChildren($("wsmore")); $("wsmore").replaceChildren(); $("wsnote").textContent = text; };
   try {
-    const j = await srvCall("GET", `/api/workshop/search?q=${encodeURIComponent(q)}&page=${p}&sort=${wsSort()}&days=${$("wsdays").value}&tag=${encodeURIComponent($("wstag").value)}`);
-    wsPage = j.page || p;
-    if (p === 1) { $("wsres").replaceChildren($("wsmore")); $("wsres").scrollTop = 0; }
-    const cards = j.items.map(wsCard);
-    $("wsmore").before(...cards);
-    $("wsnote").textContent = j.total ? `${(+j.total).toLocaleString()} CS2 maps${q ? ` matching “${q}”` : ""}${$("wstag").value ? ", " + $("wstag").selectedOptions[0].textContent : ""}. Showing ${$("wsres").querySelectorAll(".it").length}.` : "No CS2 maps found.";
-    const shown = $("wsres").querySelectorAll(".it").length;
-    $("wsmore").replaceChildren(...(wsPage < (j.pages || 1) ? [btn("Show more", false, e => { if (wsBusy) return; e.currentTarget.textContent = "Loading…"; e.currentTarget.disabled = true; wsRun(wsPage + 1); }),
-      Object.assign(document.createElement("span"), { className: "mute small", textContent: j.total ? `${shown.toLocaleString()} of ${(+j.total).toLocaleString()} shown` : "" })] : []));
-  } catch (e) { $("wsnote").textContent = "Search failed: " + e.message; const b = $("wsmore").querySelector("button"); if (b) { b.textContent = "Show more"; b.disabled = false; } }
-  wsBusy = false; $("wsgo").disabled = false;
+    let who = wsAuthor;
+    if (author && !who) {
+      const l = q ? (await srvCall("GET", "/api/workshop/authors?q=" + encodeURIComponent(q))).authors : [];
+      if (wsAgain) throw 0;
+      if (l.length) { who = wsAuthor = l[0]; drawAuthors(l); }
+      else { $("wsauth").hidden = true; none(q ? `Found nobody called “${q}” who made CS2 maps. A link to their Steam profile works too.` : "Type a name and press Enter."); }
+    }
+    if (!author || who) {
+      const j = await srvCall("GET", `/api/workshop/search?${author ? "author=" + encodeURIComponent(who.id) : "q=" + encodeURIComponent(q)}&page=${p}&sort=${wsSort()}&days=${$("wsdays").value}&tag=${encodeURIComponent(tag)}`);
+      if (wsAgain) throw 0;
+      wsPage = j.page || p;
+      if (p === 1) { res.replaceChildren($("wsmore")); res.scrollTop = 0; res.dataset.filtered = ""; }
+      if (j.filtered) res.dataset.filtered = "1";
+      $("wsmore").before(...j.items.map(wsCard));
+      const shown = res.querySelectorAll(".it").length, total = (+j.total || 0).toLocaleString(), in_ = tag ? ", " + $("wstag").selectedOptions[0].textContent : "";
+      const loose = res.dataset.filtered === "1";   // maps Steam counted were left out, so its total says nothing
+      $("wsnote").textContent = !+j.total ? "No CS2 maps found." : (author ? `${total} CS2 map${total === "1" ? "" : "s"} by ${who.name}` : loose ? `CS2 maps with “${q}” in the name` : `${total} CS2 maps${q ? ` with “${q}” in the name` : ""}`) + `${in_}. Showing ${shown}.`;
+      $("wsmore").replaceChildren(...(wsPage < (j.pages || 1) ? [btn("Show more", false, e => { if (wsBusy) return; e.currentTarget.textContent = "Loading…"; e.currentTarget.disabled = true; wsRun(wsPage + 1); }),
+        Object.assign(document.createElement("span"), { className: "mute small", textContent: loose ? `${shown} shown` : `${shown.toLocaleString()} of ${total} shown` })] : []));
+    }
+  } catch (e) { if (!wsAgain) $("wsnote").textContent = "Search failed: " + e.message; const b = $("wsmore").querySelector("button"); if (b) { b.textContent = "Show more"; b.disabled = false; } }
+  wsBusy = false; if (wsAgain) { wsAgain = false; wsRun(1); }
 }
 
 $("pcmds").oninput = () => { draft.commands = $("pcmds").value; dirty(); };

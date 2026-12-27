@@ -30,7 +30,7 @@ const APP_ID: &str = "730";
 const LOG_LINES: usize = 3000;
 const STEAMCMD_URL_WINDOWS: &str = "https://steamcdn-a.akamaihd.net/client/installer/steamcmd.zip";
 const STEAMCMD_URL_LINUX: &str = "https://steamcdn-a.akamaihd.net/client/installer/steamcmd_linux.tar.gz";
-use crate::presets::{Changes, Plan, Playlist, PlaylistMap, Wait, GAME_ALIASES};
+use crate::presets::{game_type_lines, mode_cfg, Changes, Plan, Playlist, PlaylistMap, Wait, GAME_ALIASES};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -1772,8 +1772,11 @@ impl ServerHub {
             "-dedicated".into(), "-console".into(), "-usercon".into(),
             "-port".into(), cfg.port.to_string(),
             "-maxplayers".into(), max_players.to_string(),
-            "+game_alias".into(), alias,
         ];
+        // The alias alone sets type and mode; Rush has none.
+        let lines = game_type_lines(&alias);
+        let n = if lines[0].0 == "game_alias" { 1 } else { 2 };
+        args.extend(lines.into_iter().take(n).flat_map(|(k, v)| [format!("+{k}"), v]));
         if cfg!(windows) {
             args.extend(["+rcon_password".into(), self.rcon_for_run()]);
         }
@@ -2655,17 +2658,22 @@ impl ServerHub {
         let mut from = mark;
         loop {
             tokio::time::sleep(Duration::from_secs(1)).await;
-            let (woke, alias) = {
+            let (woke, rush, alias) = {
                 let g = self.inner.lock().unwrap();
                 let Some(r) = g.run.as_ref().filter(|r| r.pid == pid) else { return };
                 let alias = r.plan.as_ref().map(|p| p.game_alias.clone()).unwrap_or_else(|| g.cfg.game_alias.clone());
                 let woke = g.log.iter().filter(|l| l.id >= from && l.kind == "server").any(|l| l.text.contains("Server waking up from hibernation"));
+                // Every other game type's cfg is followed by its _server.cfg, which runs the gamemode's settings.
+                let rush = alias == "rush" && g.log.iter().filter(|l| l.id >= from && l.kind == "server").any(|l| l.text.starts_with("execing gamemode_rush.cfg"));
                 from = g.next_id;
-                (woke, alias)
+                (woke, rush, alias)
             };
+            if rush && !woke {
+                let _ = self.command("exec gamemode_rush_server.cfg").await;
+            }
             if woke && GAME_ALIASES.contains(&alias.as_str()) {
                 self.push("manager", "The server woke up: applying the gamemode's settings again");
-                for f in ["server.cfg".to_string(), format!("gamemode_{alias}.cfg"), format!("gamemode_{alias}_server.cfg")] {
+                for f in ["server.cfg".to_string(), format!("{}.cfg", mode_cfg(&alias)), format!("{}_server.cfg", mode_cfg(&alias))] {
                     let _ = self.command(&format!("exec {f}")).await;
                 }
             }
@@ -2673,10 +2681,10 @@ impl ServerHub {
     }
 
     async fn send_game_mode(&self, alias: &str) -> Result<(), String> {
-        let (t, m) = crate::presets::game_type_mode(alias);
-        self.command(&format!("game_alias {alias}")).await?;
-        self.command(&format!("game_type {t}")).await?;
-        self.command(&format!("game_mode {m}")).await
+        for (k, v) in game_type_lines(alias) {
+            self.command(&format!("{k} {v}")).await?;
+        }
+        Ok(())
     }
 
     /// Leaving a Workshop map, unmounting the addon puts the game mode back to the launch one, so the next map loads in
@@ -2684,7 +2692,7 @@ impl ServerHub {
     /// gamemode cfg it runs: when it is the wrong one, wait until the players have finished loading (a second change
     /// while a client still loads drops it: NETWORK_DISCONNECT_CREATE_SERVER_FAILED), then set the mode and load again.
     async fn check_game_mode(&self, pid: u32, mark: u64, alias: &str, change: &str) {
-        let want = format!("execing gamemode_{alias}.cfg");
+        let want = format!("execing {}.cfg", mode_cfg(alias));
         let mut wrong: Option<String> = None;
         let mut waited = 0;
         for _ in 0..360 {

@@ -40,6 +40,7 @@ echo "Server started"
 echo "Gameserver logged on to Steam, assigned identity steamid:1"
 echo "SV:  ServerSteamID=[A:1:123456:789] (90000000000000001)."
 alias=casual; prev=""; for a in "$@"; do [ "$prev" = +game_alias ] && alias=$a; prev=$a; done; old=$alias
+case " $* " in *" +game_type 0 +game_mode 6 "*) alias=rush; old=rush;; esac
 # $FAKE_WAKE appearing: a player joins the hibernating server.
 if [ -n "$FAKE_WAKE" ]; then
   ( while :; do [ -e "$FAKE_WAKE" ] && { rm -f "$FAKE_WAKE"; echo "Server waking up from hibernation"; }; sleep 0.2; done ) &
@@ -65,11 +66,13 @@ while IFS= read -r line; do
   fi
   # A map change runs the mode's cfg; with $FAKE_STUCK present, once in the old mode (like leaving a Workshop map).
   case "$line" in
-    "game_alias "*) alias=${line#game_alias } ;;
+    "game_alias "*) alias=${line#game_alias }; [ "$alias" = rush ] && alias=competitive ;;   # CS2 has no such alias
+    "game_mode 6") alias=rush ;;
     changelevel*|host_workshop_map*)
       run=$alias; if [ -n "$FAKE_STUCK" ] && [ -e "$FAKE_STUCK" ]; then rm -f "$FAKE_STUCK"; run=$old; fi
       case "$line" in changelevel*) m=${line#changelevel }; echo "Host activate: Changelevel ($m)";; esac
-      echo "execing gamemode_$run.cfg"; echo "execing gamemode_${run}_server.cfg"; old=$run ;;
+      old=$run; [ "$run" = wingman ] && run=competitive2v2   # the name CS2 gives Wingman's; Rush has no _server.cfg
+      echo "execing gamemode_$run.cfg"; [ "$run" = rush ] || echo "execing gamemode_${run}_server.cfg" ;;
   esac
   [ "$line" = "echo sleep" ] && echo "Server is hibernating"   # the last player left
   if [ "$line" = quit ]; then

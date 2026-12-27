@@ -167,6 +167,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/server/map/find", get(server_map_find))
         .route("/server/match-end", post(server_match_end))
         .route("/workshop/search", get(workshop_search))
+        .route("/workshop/authors", get(workshop_authors))
         .route("/workshop/details", get(workshop_details))
         .route("/tools/cs2-settings", get(cs2_settings))
         .route("/desktop", get(desktop))
@@ -1334,7 +1335,18 @@ async fn workshop_search(axum::extract::Query(q): axum::extract::Query<std::coll
     let sort = q.get("sort").cloned().unwrap_or_else(|| "relevance".into());
     let days = q.get("days").and_then(|d| d.parse().ok()).unwrap_or(90);
     let tag = q.get("tag").cloned().unwrap_or_default();
-    let out = tokio::task::spawn_blocking(move || crate::workshop::search(&text, page, &sort, days, &tag)).await.map_err(|e| fail(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    let author = q.get("author").cloned();
+    let out = tokio::task::spawn_blocking(move || match author {
+        Some(a) => crate::workshop::by_author(&a, page, &sort, &tag),
+        None => crate::workshop::search(&text, page, &sort, days, &tag),
+    });
+    out.await.map_err(|e| fail(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?.map(Json).map_err(|e| fail(StatusCode::BAD_GATEWAY, e))
+}
+
+/// ?q=: who made CS2 maps under that name (or behind that profile link).
+async fn workshop_authors(axum::extract::Query(q): axum::extract::Query<std::collections::HashMap<String, String>>) -> ApiResult {
+    let text = q.get("q").cloned().unwrap_or_default();
+    let out = tokio::task::spawn_blocking(move || crate::workshop::authors(&text)).await.map_err(|e| fail(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
     out.map(Json).map_err(|e| fail(StatusCode::BAD_GATEWAY, e))
 }
 

@@ -59,6 +59,8 @@ A preset stores only what differs from its mode (`overrides`, by cvar; `values` 
 | `POST /api/server/match-end` | the plugin reports a match end (next map when the playlist says so) |
 | `POST /api/server/goto`, `GET`, `DELETE` | Go to in CS2: `{lineup}` starts the server on the lineup's map, changes to it, or (same map) asks the plugin now; the plugin reads the waiting lineup and clears it |
 | `POST /api/workshop/resolve` | `{text}`: map names, Workshop IDs, links, collections -> `{maps:[{map,title}], notes}` (Steam Web API, no key) |
+| `GET /api/workshop/search?q=&page=&sort=&days=&tag=` | CS2 maps on the Workshop with the text in their title: `sort` relevance, trend (over `days`), popular, new, updated; `tag` a game mode. `{items: [{map, title, author, authorId, preview, subs, desc, updated}], total, page, pages}`; `filtered` = some that Steam counted in `total` were left out, their titles do not have the text. `author=<SteamID>` instead of `q`: that person's maps |
+| `GET /api/workshop/authors?q=` | who made CS2 maps under that name on Steam, or behind that profile link: `{authors: [{id, name, maps}]}` |
 | `POST /api/server/command` | send one console command |
 | `GET /api/server/log?since=N` | log lines (manager, install and server output) |
 | `GET /api/viewmodel`, `GET /api/viewmodel/{weapon}?side=t\|ct` | the Tools tab's viewmodel preview: `{ready, weapons}`, and one weapon in CS2's own hands as triangles and textures, read from the installed server (404 with the reason when it is not there) |
