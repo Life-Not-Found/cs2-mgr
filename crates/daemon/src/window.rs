@@ -33,14 +33,14 @@ enum Say {
     TimeUp(u32),
 }
 
-/// Windows shows the window unless told otherwise (a double-click on the exe); elsewhere `--open` asks for it.
+/// The window opens unless told otherwise, or when there is no screen (a server, SSH).
 pub fn wanted(args: &[String]) -> bool {
     let has = |names: &[&str]| args.iter().any(|a| names.contains(&a.as_str()));
     if has(&["--browser", "--headless", "--stop", "--version", "-V", "--help", "-h"]) {
         return false;
     }
     let set = |k: &str| std::env::var_os(k).is_some_and(|v| !v.is_empty());
-    cfg!(windows) || (has(&["--open"]) && (cfg!(target_os = "macos") || set("WAYLAND_DISPLAY") || set("DISPLAY")))
+    cfg!(any(windows, target_os = "macos")) || set("WAYLAND_DISPLAY") || set("DISPLAY")
 }
 
 /// Runs the manager in its window. Returns only when there is no display to put one on.
@@ -594,7 +594,7 @@ fn entry_text(exe: &Path, icon: &Path, mark: &str) -> String {
         }
     }
     let icon = icon.to_string_lossy().replace('\\', "\\\\");
-    format!("[Desktop Entry]\nType=Application\nName=CS2//MGR\nExec=\"{cmd}\" --open\nIcon={icon}\nStartupWMClass=cs2-mgr\nNoDisplay=true\n{mark}\n")
+    format!("[Desktop Entry]\nType=Application\nName=CS2//MGR\nExec=\"{cmd}\"\nIcon={icon}\nStartupWMClass=cs2-mgr\nNoDisplay=true\n{mark}\n")
 }
 
 /// ui/icon.svg as pixels: a frame with four ticks and a dot, on a 32 x 32 grid.
@@ -617,7 +617,7 @@ mod tests {
     #[test]
     fn the_desktop_entry_quotes_its_program() {
         let t = entry_text(Path::new("/opt/my games/50%$x/cs2-mgr"), Path::new("/d/icon.svg"), "X-Mark=true");
-        assert!(t.contains("\nExec=\"/opt/my games/50%%\\\\$x/cs2-mgr\" --open\n"), "{t}");
+        assert!(t.contains("\nExec=\"/opt/my games/50%%\\\\$x/cs2-mgr\"\n"), "{t}");
         assert!(t.contains("\nIcon=/d/icon.svg\n") && t.contains("\nX-Mark=true\n"), "{t}");
     }
 
@@ -656,7 +656,8 @@ mod tests {
     #[test]
     fn flags_decide_where_the_page_goes() {
         let w = |a: &[&str]| wanted(&a.iter().map(|s| s.to_string()).collect::<Vec<_>>());
-        assert!(!w(&["--browser"]) && !w(&["--headless"]) && !w(&["--open", "--version"]) && !w(&["--stop"]));
-        assert_eq!(w(&[]), cfg!(windows));
+        assert!(!w(&["--browser"]) && !w(&["--headless"]) && !w(&["--version"]) && !w(&["--stop"]));
+        let screen = ["WAYLAND_DISPLAY", "DISPLAY"].iter().any(|k| std::env::var_os(k).is_some_and(|v| !v.is_empty()));
+        assert_eq!(w(&[]), cfg!(any(windows, target_os = "macos")) || screen);
     }
 }

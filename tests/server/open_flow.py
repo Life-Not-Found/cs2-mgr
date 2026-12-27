@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""--open (start and show the page, or only show it when a manager runs) and --stop, as the .desktop file uses them.
+"""--browser (start and show the page, or only show it when a manager runs) and --stop, in a build without the window.
 The browser is a fake xdg-open that notes the address. Linux only. Run from the repo root:
    python3 tests/server/open_flow.py target/debug/cs2-mgr"""
 import os, subprocess, sys, tempfile, time, urllib.error, urllib.request
@@ -22,10 +22,10 @@ with tempfile.TemporaryDirectory() as tmp:
     opened = lambda: open(log).read().split() if os.path.exists(log) else []
     run = lambda *a: subprocess.run([BIN, *a], env=env, capture_output=True, text=True, timeout=15)
     r = run("--stop"); ok(r.returncode == 0 and "not running" in r.stdout, "--stop with nothing running says so")
-    m = subprocess.Popen([BIN, "--open"], env=env, stdout=subprocess.DEVNULL)
+    m = subprocess.Popen([BIN, "--browser"], env=env, stdout=subprocess.DEVNULL)
     try:
-        ok(wait(lambda: opened() == [BASE + "/?token=s3cret"]), "--open starts the manager and shows its page")
-        r = run("--open"); ok(r.returncode == 0 and wait(lambda: len(opened()) == 2) and m.poll() is None, "--open again only shows the page")
+        ok(wait(lambda: opened() == [BASE + "/?token=s3cret"]), "--browser starts the manager and shows its page")
+        r = run("--browser"); ok(r.returncode == 0 and wait(lambda: len(opened()) == 2) and m.poll() is None, "--browser again only shows the page")
         def quit(headers, body=b"{}"):
             try: return urllib.request.urlopen(urllib.request.Request(BASE + "/api/quit", method="POST", data=body, headers=headers)).status
             except urllib.error.HTTPError as e: return e.code

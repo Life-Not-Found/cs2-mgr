@@ -76,13 +76,13 @@ with tempfile.TemporaryDirectory() as tmp:
     gone = lambda p, secs=10: wait(lambda: p.poll() is not None, secs)
     procs = []
     try:
-        m = start("--open"); procs.append(m)
-        ok(wait(windows, 20), "--open opens a window"); ok(page("srv = srv, JSON.stringify(cs2mWin)", 25) == '{"mine":true,"stopsServer":false}', "the page knows it is in the window that owns the manager")
+        m = start(); procs.append(m)
+        ok(wait(windows, 20), "it opens a window"); ok(page("srv = srv, JSON.stringify(cs2mWin)", 25) == '{"mine":true,"stopsServer":false}', "the page knows it is in the window that owns the manager")
         ok(not opened(), "and no browser")
         ok(wait(lambda: page("!!srv") is True), "the page reaches the manager (with its token)")
         entry = home + "/.local/share/applications/cs2-mgr.desktop"; t = open(entry).read() if os.path.exists(entry) else ""
-        ok(f'Exec="{BIN}" --open' in t and "NoDisplay=true" in t and open(t.split("Icon=")[1].split("\n")[0]).read().startswith("<svg"), "the desktop finds its icon")
-        r = run("--open"); ok(r.returncode == 0 and m.poll() is None and len(windows()) == 1 and not opened(), "a second start only shows that window")
+        ok(f'Exec="{BIN}"\n' in t and "NoDisplay=true" in t and open(t.split("Icon=")[1].split("\n")[0]).read().startswith("<svg"), "the desktop finds its icon")
+        r = run(); ok(r.returncode == 0 and m.poll() is None and len(windows()) == 1 and not opened(), "a second start only shows that window")
         click("<button onclick=open('https://example.com/a','_blank','noopener')>button</button>"); ok(wait(lambda: opened() == ["https://example.com/a"]), "a new tab goes to the browser")
         page("location.href = 'steam://connect/1.2.3.4:27015'; 1"); ok(wait(lambda: len(opened()) == 2 and opened()[1] == "steam://connect/1.2.3.4:27015"), "a steam:// link goes to Steam")
         click("<a href='https://example.com/b' target='_blank' rel='noopener'>link</a>"); click("<a href='https://example.com/c'>link</a>"); ok(wait(lambda: opened()[2:] == ["https://example.com/b", "https://example.com/c"]), "links go to the browser")
@@ -110,25 +110,25 @@ with tempfile.TemporaryDirectory() as tmp:
         # a page that hangs cannot keep the window open
         pkg = os.path.join(tmp, "pkg"); os.makedirs(pkg + "/applications"); open(pkg + "/applications/cs2-mgr.desktop", "w").close(); dirs = pkg + ":" + env.get("XDG_DATA_DIRS", "/usr/share")
         json.dump({"width": 1000.0, "height": 700.0, "maximized": False}, open(data + "/window.json", "w"))
-        m = start("--open", XDG_DATA_DIRS=dirs); procs.append(m); wait(windows, 20); ok(not os.path.exists(entry), "an installed package's icon replaces ours"); at = page("innerWidth + \"x\" + innerHeight", 25); ok(at == "1000x700", f"it opens at the size it had: {at}")
+        m = start(XDG_DATA_DIRS=dirs); procs.append(m); wait(windows, 20); ok(not os.path.exists(entry), "an installed package's icon replaces ours"); at = page("innerWidth + \"x\" + innerHeight", 25); ok(at == "1000x700", f"it opens at the size it had: {at}")
         todo.put("for (;;) {}"); time.sleep(1); t = time.time(); close(); ok(gone(m, 12), f"a page that hangs does not keep it open ({time.time() - t:.1f} s)")
 
         # a manager without a window
         while not todo.empty(): todo.get()
         s = start("--headless"); procs.append(s); ok(wait(health), "--headless runs without one"); ok(not windows(), "no window")
-        w1 = start("--open"); procs.append(w1); ok(wait(windows, 20) and page("cs2mWin.mine", 25) is False, "--open then opens a window on it")
+        w1 = start(); procs.append(w1); ok(wait(windows, 20) and page("cs2mWin.mine", 25) is False, "started again, it opens a window on it")
         close(); ok(gone(w1) and w1.returncode == 0 and health(), "closing that one leaves the manager running")
         r = run("--browser"); ok(r.returncode == 0 and wait(lambda: opened()[4:] == [BASE + "/?token=s3cret"]), "--browser shows it in the browser")
         run("--stop"); ok(gone(s), "--stop")
 
-        m = start("--open"); procs.append(m); ok(wait(windows, 20) and page("1", 25) == 1, "a window again")
+        m = start(); procs.append(m); ok(wait(windows, 20) and page("1", 25) == 1, "a window again")
         r = run("--stop"); ok(r.returncode == 0 and gone(m) and m.returncode == 0, "--stop closes the window with the manager")
-        m = start("--open"); procs.append(m); wait(windows, 20); m.send_signal(signal.SIGTERM); ok(gone(m) and m.returncode == 0, "SIGTERM too")
-        m = start("--open", CS2M_BIND="nonsense"); procs.append(m); ok(wait(windows, 20) and m.poll() is None, "a start that fails says so in a window")
+        m = start(); procs.append(m); wait(windows, 20); m.send_signal(signal.SIGTERM); ok(gone(m) and m.returncode == 0, "SIGTERM too")
+        m = start(CS2M_BIND="nonsense"); procs.append(m); ok(wait(windows, 20) and m.poll() is None, "a start that fails says so in a window")
         close(); ok(gone(m) and m.returncode == 1 and "bind must look like" in m.stderr.read(), "and exits with 1")
-        two = [start("--open"), start("--open")]; procs += two; ok(wait(lambda: any(p.poll() == 0 for p in two), 20) and wait(windows, 20) and len(windows()) == 1, "two starts at once give one window")
+        two = [start(), start()]; procs += two; ok(wait(lambda: any(p.poll() == 0 for p in two), 20) and wait(windows, 20) and len(windows()) == 1, "two starts at once give one window")
         run("--stop"); ok(all(gone(p) for p in two), "closed")
-        r = subprocess.run([BIN, "--open"], env={**env, "DISPLAY": ":987", "CS2M_BIND": "nonsense"}, capture_output=True, text=True, timeout=20); ok(r.returncode == 1 and "bind must" in r.stderr, "no display: it goes on without a window")
+        r = subprocess.run([BIN], env={**env, "DISPLAY": ":987", "CS2M_BIND": "nonsense"}, capture_output=True, text=True, timeout=20); ok(r.returncode == 1 and "bind must" in r.stderr, "no display: it goes on without a window")
     finally:
         for p in procs:
             if p.poll() is None: p.kill()

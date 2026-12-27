@@ -60,7 +60,7 @@ Needs Rust 1.80 or newer:
     cargo run --release
 
 then open <http://127.0.0.1:7878> in your browser. For its own window instead, install WebKitGTK 4.1 (Arch:
-`webkit2gtk-4.1`, Debian and Ubuntu: `libwebkit2gtk-4.1-dev`) and run `cargo run --release --features window -- --open`.
+`webkit2gtk-4.1`, Debian and Ubuntu: `libwebkit2gtk-4.1-dev`) and run `cargo run --release --features window`.
 
 Notes for each system are in [docs/platforms.md](docs/platforms.md).
 
@@ -91,7 +91,7 @@ Or only for your user: `nix profile install github:Life-Not-Found/cs2-mgr`. To t
 `nix run github:Life-Not-Found/cs2-mgr`.
 
 **CS2//MGR** is then in your application menu. It opens in its own window, and closing the window closes the
-manager; a game server with players on it runs on until they leave. `cs2-mgr` in a terminal starts it without a window.
+manager; a game server with players on it runs on until they leave. `cs2-mgr` in a terminal does the same.
 SteamCMD and `steam-run` come with it. They are unfree, but you do not have to allow that in your own configuration.
 
 ### Playing with friends
@@ -131,12 +131,12 @@ How it shows up:
 
 | Flag | |
 |---|---|
-| `--open` | opens the window, or shows the one that is open. On Windows that happens without a flag |
+| none | opens the window, or shows the one that is open |
 | `--browser` | opens the page in your browser |
-| `--headless` | no window (a server without a screen, or autostart); on Linux that happens without a flag |
+| `--headless` | no window, for autostart or a service. Without a screen that happens by itself |
 | `--stop` | closes the manager |
 
-A build without the window (plain `cargo run`) opens the browser for `--open`. While the manager runs, <http://127.0.0.1:7878>
+A build without the window (plain `cargo run`) opens nothing by itself. While the manager runs, <http://127.0.0.1:7878>
 works in any browser too, window or not.
 
 The manager only listens on your own PC. Any other address is refused unless you set an access token.

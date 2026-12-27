@@ -54,14 +54,14 @@ fn runtime() -> tokio::runtime::Runtime {
     tokio::runtime::Builder::new_multi_thread().enable_all().build().expect("tokio runtime")
 }
 
-/// Without a window: a server in a terminal, or with --open / --browser its page in the browser.
+/// Without a window: a server in a terminal, or with --browser its page in the browser.
 fn start(args: &[String]) -> Result<(), String> {
     let cfg = config::Config::load()?;
     let flag = |name: &str| args.iter().any(|a| a == name);
     if flag("--stop") {
         return open::stop(&cfg);
     }
-    let page = flag("--open") || flag("--browser");
+    let page = flag("--browser");
     if page && open::running(&cfg) {
         open::page(&cfg);
         return Ok(());

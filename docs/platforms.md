@@ -66,7 +66,7 @@ clients could not connect by the relay address.
   (good, bad, libav). Tested on X11 and Wayland with AMD graphics.
 - NVIDIA: the driver and WebKitGTK can disagree on Wayland (a blank window, or it closes at once). The manager sets
   `__NV_DISABLE_EXPLICIT_SYNC=1` for itself when it finds the driver; untested. If the window stays blank, try
-  `WEBKIT_DISABLE_DMABUF_RENDERER=1 cs2-mgr --open` (slow on a large screen), or use `cs2-mgr --browser`.
+  `WEBKIT_DISABLE_DMABUF_RENDERER=1 cs2-mgr` (slow on a large screen), or use `cs2-mgr --browser`.
 - The desktop takes the window's icon from `cs2-mgr.desktop`. A package installs it; otherwise the window writes a hidden one to
   `~/.local/share/applications` at each start, and takes it away once a package has brought its own.
 - Its size and what the page remembers (key binds, folded cards) are in `window.json` and `window/` in the data folder.

@@ -1,6 +1,5 @@
-//! For starting the manager from an application menu, where there is no terminal: `--open` shows the page in the
-//! browser or in the manager's own window (window.rs), and starts no second manager when one is running; `--stop` closes
-//! the running one.
+//! Reaching a manager that already runs: a second start shows its page, in the browser (`--browser`) or in the manager's
+//! own window (window.rs), and `--stop` closes it.
 
 use crate::config::Config;
 use std::{process::{Command, Stdio}, time::Duration};

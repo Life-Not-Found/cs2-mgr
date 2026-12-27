@@ -123,11 +123,7 @@ pub fn clean_up() {
 /// Starts the new program with this one's arguments. A page open in the browser reloads itself, so it is not opened
 /// again; the manager's own window closed with this program, and the new one opens it.
 pub fn relaunch(exe: &Path) -> Result<(), String> {
-    let args: Vec<String> = std::env::args().skip(1).filter_map(|a| match a.as_str() {
-            "--browser" => Some("--headless".into()),
-            "--open" if !cfg!(feature = "window") => None,
-            _ => Some(a),
-        }).collect();
+    let args: Vec<String> = std::env::args().skip(1).map(|a| if a == "--browser" { "--headless".into() } else { a }).collect();
     start(exe, &args).map_err(|e| format!("updated, but could not start {}: {e}. Start it yourself", exe.display()))
 }
 

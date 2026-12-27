@@ -34,7 +34,7 @@
               desktopName = "CS2//MGR";
               genericName = "CS2 server manager and playbook";
               comment = "Counter-Strike 2 playbook and practice server";
-              exec = "cs2-mgr --open";
+              exec = "cs2-mgr";
               icon = "cs2-mgr";
               categories = [ "Game" "Utility" ];
               keywords = [ "cs2" "manager" "counter-strike" "lineup" "server" ];
@@ -92,7 +92,7 @@
             git curl jq
             steamcmd steam-run   # the manager runs the CS2 server through steam-run automatically on NixOS
           ];
-          buildInputs = windowLibs pkgs;   # cargo run --features window -- --open
+          buildInputs = windowLibs pkgs;   # cargo run --features window
           RUST_SRC_PATH = "${pkgs.rustPlatform.rustLibSrc}";
           GIO_EXTRA_MODULES = "${pkgs.glib-networking}/lib/gio/modules";   # https in the window
           # GTK's file chooser ends the program when it cannot find its settings.
@@ -100,7 +100,7 @@
           shellHook = ''
             echo "CS2//MGR dev shell"
             echo "  cargo run                 start the manager on http://127.0.0.1:7878"
-            echo "  cargo run --features window -- --open   the same in its own window"
+            echo "  cargo run --features window   the same in its own window"
             echo "  cargo build && python3 tests/server/server_flow.py target/debug/cs2-mgr"
             echo "  steam-run and steamcmd are on PATH; the manager starts the CS2 server through steam-run automatically"
             echo "  nix develop .#plugin      adds the .NET SDK for plugin/CaptureThrows"
